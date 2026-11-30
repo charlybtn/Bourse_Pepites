@@ -12,8 +12,8 @@
    "strategie": "explosif",
    "prix_achat_max": 4.54,
    "duree_estimee_seances": 15,
-   "prix_actuel": 4.618,
-   "seances": 2,
+   "prix_actuel": 4.608,
+   "seances": 3,
    "statut": "en_cours",
    "historique": [
     [
@@ -535,6 +535,10 @@
     [
      "2026-11-27",
      4.618
+    ],
+    [
+     "2026-11-30",
+     4.608
     ]
    ]
   },
@@ -550,8 +554,8 @@
    "strategie": "5 voyants",
    "prix_achat_max": 7.55,
    "duree_estimee_seances": 14,
-   "prix_actuel": 7.4,
-   "seances": 1,
+   "prix_actuel": 7.44,
+   "seances": 2,
    "statut": "en_cours",
    "historique": [
     [
@@ -1073,6 +1077,10 @@
     [
      "2026-11-27",
      7.4
+    ],
+    [
+     "2026-11-30",
+     7.44
     ]
    ]
   },
@@ -1088,9 +1096,9 @@
    "strategie": "explosif",
    "prix_achat_max": 20.96,
    "duree_estimee_seances": 14,
-   "prix_actuel": 21.85,
-   "seances": 1,
-   "statut": "en_cours",
+   "prix_actuel": 22.4,
+   "seances": 2,
+   "statut": "cible_atteinte",
    "historique": [
     [
      "2026-06-01",
@@ -1611,8 +1619,14 @@
     [
      "2026-11-27",
      21.85
+    ],
+    [
+     "2026-11-30",
+     22.4
     ]
-   ]
+   ],
+   "prix_cloture": 22.83,
+   "date_cloture": "2026-11-30"
   },
   {
    "ticker": "BAYN.DE",
@@ -1626,8 +1640,8 @@
    "strategie": "5 voyants",
    "prix_achat_max": 53.39,
    "duree_estimee_seances": 13,
-   "prix_actuel": 52.86,
-   "seances": 0,
+   "prix_actuel": 53.1,
+   "seances": 1,
    "statut": "en_cours",
    "historique": [
     [
@@ -2149,6 +2163,10 @@
     [
      "2026-11-27",
      52.86
+    ],
+    [
+     "2026-11-30",
+     53.1
     ]
    ]
   },
@@ -2164,8 +2182,8 @@
    "strategie": "5 voyants",
    "prix_achat_max": 18.61,
    "duree_estimee_seances": 17,
-   "prix_actuel": 18.43,
-   "seances": 0,
+   "prix_actuel": 18.66,
+   "seances": 1,
    "statut": "en_cours",
    "historique": [
     [
@@ -2687,6 +2705,10 @@
     [
      "2026-11-27",
      18.43
+    ],
+    [
+     "2026-11-30",
+     18.66
     ]
    ]
   },
@@ -2702,8 +2724,8 @@
    "strategie": "5 voyants",
    "prix_achat_max": 68.58,
    "duree_estimee_seances": 15,
-   "prix_actuel": 67.9,
-   "seances": 0,
+   "prix_actuel": 68.85,
+   "seances": 1,
    "statut": "en_cours",
    "historique": [
     [
@@ -3221,6 +3243,10 @@
     [
      "2026-11-27",
      67.9
+    ],
+    [
+     "2026-11-30",
+     68.85
     ]
    ]
   },
@@ -3236,8 +3262,8 @@
    "strategie": "5 voyants",
    "prix_achat_max": 32.38,
    "duree_estimee_seances": 11,
-   "prix_actuel": 32.06,
-   "seances": 0,
+   "prix_actuel": 32.22,
+   "seances": 1,
    "statut": "en_cours",
    "historique": [
     [
@@ -3759,6 +3785,10 @@
     [
      "2026-11-27",
      32.06
+    ],
+    [
+     "2026-11-30",
+     32.22
     ]
    ]
   },
@@ -3774,8 +3804,8 @@
    "strategie": "5 voyants",
    "prix_achat_max": 7.65,
    "duree_estimee_seances": 15,
-   "prix_actuel": 7.57,
-   "seances": 0,
+   "prix_actuel": 7.605,
+   "seances": 1,
    "statut": "en_cours",
    "historique": [
     [
@@ -4297,6 +4327,10 @@
     [
      "2026-11-27",
      7.57
+    ],
+    [
+     "2026-11-30",
+     7.605
     ]
    ]
   },
@@ -4312,8 +4346,8 @@
    "strategie": "5 voyants",
    "prix_achat_max": 6.16,
    "duree_estimee_seances": 17,
-   "prix_actuel": 6.095,
-   "seances": 0,
+   "prix_actuel": 6.02,
+   "seances": 1,
    "statut": "en_cours",
    "historique": [
     [
@@ -4835,6 +4869,10 @@
     [
      "2026-11-27",
      6.095
+    ],
+    [
+     "2026-11-30",
+     6.02
     ]
    ]
   },
@@ -4850,8 +4888,8 @@
    "strategie": "explosif",
    "prix_achat_max": 29.29,
    "duree_estimee_seances": 21,
-   "prix_actuel": 29.0,
-   "seances": 0,
+   "prix_actuel": 29.05,
+   "seances": 1,
    "statut": "en_cours",
    "historique": [
     [
@@ -5373,9 +5411,13 @@
     [
      "2026-11-27",
      29.0
+    ],
+    [
+     "2026-11-30",
+     29.05
     ]
    ]
   }
  ],
- "maj": "2026-11-30T09:05:57.314286+01:00"
+ "maj": "2026-11-30T11:07:07.496832+01:00"
 }
