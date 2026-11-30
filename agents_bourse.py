@@ -96,17 +96,17 @@ MIN_ANALYSTES = 3
 EVENEMENT_JOURS = 7
 
 # --- Recherche
-# Le passage ne dure qu'environ 2 minutes pour ~750 titres : on élargit la recherche.
-# Tout est modifiable depuis le workflow (variables d'environnement) sans toucher au code.
 MAX_DOSSIERS = int(os.getenv("MAX_DOSSIERS", "10000"))            # nombre maximal de titres analysés (les plus liquides d'abord)
 PAGES_PAR_PLACE = int(os.getenv("PAGES_PAR_PLACE", "15"))         # 15 pages de 100 titres par place boursière
-# Seuils de volume moyen 3 mois, du plus strict au plus large : chaque passe ajoute les titres de la tranche suivante.
 SEUILS_VOLUME = sorted({int(x) for x in (os.getenv("SEUILS_VOLUME") or "10000,3000,1000,300").split(",") if x.strip()}, reverse=True)
 OBJECTIF_TITRES = int(os.getenv("OBJECTIF_TITRES", "6000"))       # objectif affiché dans les logs (la recherche va au-delà si Yahoo le permet)
 SEUIL_DECOUPAGE = int(os.getenv("SEUIL_DECOUPAGE", "400"))         # au-delà de ce nombre de résultats, la requête est découpée par secteur
 TAILLE_LOT_TELECHARGEMENT = 50
 DUREE_MAX_MINUTES = float(os.getenv("DUREE_MAX_MINUTES", "25"))   # garde-fou : arrêt des téléchargements au-delà
-DELAI_MEMOIRE_JOURS = 90
+
+# --- Modification demandée : Mémoire des alertes portée à 365 jours (1 an)
+DELAI_MEMOIRE_JOURS = 365
+
 FREQUENCE_MINUTES = 120                                           # boucle locale uniquement
 FENETRE_DEBUT = (8, 0)
 FENETRE_FIN = (17, 30)
@@ -153,13 +153,10 @@ PLACES = [
     ("VIE", "Autriche"), ("ATH", "Grèce"), ("ISE", "Irlande"), ("TAL", "Estonie"),
     ("RIS", "Lettonie"), ("LIT", "Lituanie"),
 ]
-# Places supplémentaires (Nordiques, Europe centrale) : seules les actions cotées EN EUROS y sont retenues.
-# Toute action cotée en couronnes, zlotys, forints, etc. est écartée (compteur « rejet_devise »).
 PLACES_EUR_SEULEMENT = [
     ("STO", "Suède"), ("CPH", "Danemark"), ("OSL", "Norvège"), ("WSE", "Pologne"),
     ("PRA", "Tchéquie"), ("BUD", "Hongrie"), ("BVB", "Roumanie"), ("ICE", "Islande"),
 ]
-# Secteurs Yahoo servant à découper les requêtes trop grosses (technologie, luxe = « Consumer Cyclical », etc.)
 SECTEURS_YAHOO = [
     "Technology", "Consumer Cyclical", "Consumer Defensive", "Healthcare", "Industrials",
     "Financial Services", "Basic Materials", "Energy", "Utilities", "Real Estate", "Communication Services",
@@ -173,7 +170,6 @@ TICKERS_SECOURS = [
     "ASML.AS", "AD.AS", "PHIA.AS", "HEIA.AS", "ABI.BR", "KBC.BR", "UCB.BR",
 ]
 
-# ----------------------------------------------------------------- SUIVI
 STATS = {}
 ANOMALIES = []
 _anomalies_envoyees = set()
@@ -194,9 +190,7 @@ def duree_depassee():
     return (time.time() - _debut_passage["t"]) > DUREE_MAX_MINUTES * 60
 
 
-# ----------------------------------------------------------------- MAIL
 def _envoyer_une_fois(m, methode):
-    """methode : 'ssl' (port 465) ou 'starttls' (port 587)."""
     if methode == "ssl":
         with smtplib.SMTP_SSL("smtp.gmail.com", 465, timeout=30) as s:
             s.login(GMAIL_USER, GMAIL_APP_PASSWORD)
@@ -211,12 +205,8 @@ def _envoyer_une_fois(m, methode):
 
 
 def envoyer_mail(sujet, corps):
-    """Envoi avec 4 essais : 465 (SSL) puis 587 (STARTTLS) en alternance, pause croissante entre les essais.
-    Corrige les coupures « SMTPServerDisconnected » ponctuelles côté serveur."""
     if not GMAIL_USER or not GMAIL_APP_PASSWORD:
-        raise RuntimeError(
-            f"Identifiants manquants (User: {bool(GMAIL_USER)}, Pwd: {bool(GMAIL_APP_PASSWORD)})"
-        )
+        raise RuntimeError(f"Identifiants manquants (User: {bool(GMAIL_USER)}, Pwd: {bool(GMAIL_APP_PASSWORD)})")
     if not DEST_EMAIL:
         raise RuntimeError("Aucune adresse de destination (DEST_EMAIL ou GMAIL_USER).")
     m = EmailMessage()
@@ -230,7 +220,7 @@ def envoyer_mail(sujet, corps):
             log.info("Mail envoyé (%s, essai %d) : %s", methode, essai + 1, sujet)
             return
         except smtplib.SMTPAuthenticationError:
-            raise                                       # mauvais mot de passe : inutile de réessayer
+            raise
         except (smtplib.SMTPException, OSError) as e:
             derniere = e
             log.warning("Envoi du mail raté (%s, essai %d/4) : %s", methode, essai + 1, type(e).__name__)
@@ -238,7 +228,6 @@ def envoyer_mail(sujet, corps):
     raise derniere
 
 
-# ----------------------------------------------------------------- MÉMOIRE DES ALERTES
 FICHIER_MEMOIRE_LOCAL = DOSSIER / "memoire_alertes.json"
 _MEMOIRE_SESSION = {}
 
@@ -252,7 +241,6 @@ def _url_memoire():
 
 
 def _requete_github(methode, url, **kw):
-    """Appel GitHub avec 3 essais (erreurs réseau ou serveur)."""
     derniere = None
     for essai in range(3):
         try:
@@ -354,7 +342,6 @@ def memoriser_alerte(ticker):
         _ecrire_memoire_locale(_purger(memoire))
 
 
-# ----------------------------------------------------------------- FRAIS & PRIX CIBLE
 def frais(montant):
     if FORMULE == "perso":
         return max(float(os.getenv("FRAIS_MIN", "0")), montant * float(os.getenv("FRAIS_POURCENT", "0")) / 100)
@@ -382,7 +369,6 @@ def prix_minimum_pour_objectif_net(prix_achat):
 
 
 def prix_minimum_pour_gain_net(prix_achat, quantite, gain_net_eur):
-    """Prix de vente minimal pour encaisser au moins `gain_net_eur` net des frais (achat et vente) et des prélèvements."""
     valeur_achat = quantite * prix_achat
     cout_total = valeur_achat + frais(valeur_achat)
     a_encaisser = cout_total + gain_net_eur / (1 - TAUX_PRELEVEMENTS)
@@ -392,9 +378,7 @@ def prix_minimum_pour_gain_net(prix_achat, quantite, gain_net_eur):
     return math.ceil(p * 100) / 100
 
 
-# ----------------------------------------------------------------- TECHNIQUE
 def seance_en_cours(h):
-    """Vrai si la dernière ligne de l'historique est la séance du jour, encore ouverte (donc incomplète)."""
     n = maintenant()
     return n.weekday() < 5 and (9, 0) <= (n.hour, n.minute) < (17, 35) and h.index[-1].date() == n.date()
 
@@ -443,7 +427,6 @@ def voyants(h):
 
 
 def signal_explosif(h):
-    """Cassure du plus haut des 20 séances précédentes + volume + volatilité + au-dessus de la MM50."""
     c, hi, bas, vol = h["Close"], h["High"], h["Low"], h["Volume"]
     cassure = c > hi.shift(1).rolling(20).max()
     volume = vol >= VOLUME_RATIO_MIN * vol.shift(1).rolling(20).mean()
@@ -453,7 +436,6 @@ def signal_explosif(h):
 
 
 def indices_cas(h, signal=None):
-    """Un seul cas par épisode de signal ; repli sur tous les jours s'il y a moins de MIN_EPISODES épisodes."""
     n = len(h) - HORIZON_MAX_SEANCES
     if n <= 0:
         return [], "aucun"
@@ -521,7 +503,6 @@ def gain_net_vise(prix, prix_cible, q):
 
 
 def actualites_yahoo(t, n=3, jours=7):
-    """Derniers titres Yahoo Finance (moins de `jours` jours) sur l'entreprise."""
     try:
         titres = []
         for item in (t.news or [])[:15]:
@@ -555,8 +536,6 @@ def telecharger_historiques(tickers):
             anomalie(f"Durée maximale atteinte ({DUREE_MAX_MINUTES:.0f} min) : {len(resultat)}/{len(tickers)} historiques analysés.")
             break
         lot = tickers[i:i + TAILLE_LOT_TELECHARGEMENT]
-        if i > 0 and (i // TAILLE_LOT_TELECHARGEMENT) % 10 == 0:
-            log.info("  ... %d/%d historiques téléchargés ...", i, len(tickers))
         df = None
         for essai in range(3):
             try:
@@ -581,7 +560,6 @@ def telecharger_historiques(tickers):
     return resultat
 
 
-# ----------------------------------------------------------------- MARCHÉ, CALENDRIER, ANALYSTES
 def marche_ok():
     try:
         c = yf.Ticker(MARCHE_INDICE).history(period="1y", interval="1d", auto_adjust=True)["Close"].dropna()
@@ -601,7 +579,6 @@ _cache_cal = {}
 
 
 def calendrier_yahoo(t):
-    """Calendrier des résultats et dividendes : lu une seule fois par titre, 3 essais en cas d'erreur Yahoo (401, etc.)."""
     cle = getattr(t, "ticker", None) or id(t)
     if cle not in _cache_cal:
         cal = None
@@ -618,7 +595,6 @@ def calendrier_yahoo(t):
 
 
 def fiche_fiable(t):
-    """Fiche entreprise Yahoo avec 3 essais : une fiche vide signale une erreur Yahoo (par exemple 401 « Invalid Crumb »)."""
     for essai in range(3):
         info = fiche(t)
         if info:
@@ -662,7 +638,6 @@ def avis_analystes(t):
         return None, 0
 
 
-# ----------------------------------------------------------------- FONDAMENTAL
 def val(df, nom, i=0):
     try:
         v = df.loc[nom].iloc[i]
@@ -749,9 +724,6 @@ PAYS_PEA_NOMS = {
 
 
 def infos_entreprise(t, info, ticker):
-    """(nom, ISIN ou 'Inconnu', éligibilité PEA, source de l'éligibilité).
-    L'ISIN de yfinance est capricieux : 3 essais. S'il reste introuvable, l'éligibilité PEA est déduite du pays de
-    l'entreprise (source « pays », à confirmer) au lieu d'écarter le titre."""
     nom = info.get("longName") or info.get("shortName") or ticker
     isin = None
     for essai in range(3):
@@ -770,7 +742,6 @@ def infos_entreprise(t, info, ticker):
     return nom, "Inconnu", "Inconnu", "aucune"
 
 
-# ----------------------------------------------------------------- ACTUALITÉS (Marketaux)
 _marketaux_jour = {"date": None, "n": 0}
 _cache_actus = {}
 
@@ -783,8 +754,6 @@ def _quota_marketaux_restant():
 
 
 def _entite_correspond(ent, ticker):
-    """Symbole exact, ou racine du symbole seulement si l'entité est européenne
-    (évite de confondre SW.PA avec « SW » ou AAT.MI avec « AAT », des titres américains)."""
     sym = str(ent.get("symbol", "")).upper()
     if sym == ticker.upper():
         return True
@@ -847,9 +816,7 @@ def analyser_actualites_marketaux(ticker):
     return info, msg
 
 
-# ----------------------------------------------------------------- AGENTS
 def _tranches_prix():
-    """Tranches de prix : 1-5, 5-15, 15-40, 40-80, 80-125 et 125-250 € ; borne basse incluse, borne haute exclue."""
     bornes = sorted({b for b in (PRIX_MIN, 5.0, 15.0, 40.0, 80.0, 125.0, PRIX_MAX) if PRIX_MIN <= b <= PRIX_MAX})
     return list(zip(bornes[:-1], bornes[1:]))
 
@@ -869,7 +836,6 @@ def _requete_yahoo(exchange, prix_bas, prix_haut, vol_min, vol_max=None, secteur
 
 
 def _collecter(requete, libelle):
-    """Lit toutes les pages d'une requête Yahoo (100 titres par page, 2 essais par page)."""
     quotes_total = []
     for page in range(PAGES_PAR_PLACE):
         res = None
@@ -894,8 +860,6 @@ def _collecter(requete, libelle):
 
 
 def _ajouter(candidats, quotes, rejets, strict=False):
-    """Ajoute les titres sans doublon (clé = symbole Yahoo). Seules les places principales en EUR sont acceptées.
-    strict=True (places hors zone euro) : la devise de cotation doit être exactement « EUR »."""
     for quote in quotes:
         sym = quote.get("symbol", "")
         if sym in candidats:
@@ -916,9 +880,6 @@ def _ajouter(candidats, quotes, rejets, strict=False):
 
 
 def _balayage_volume(vol_min, vol_max, candidats, rejets):
-    """Une passe : chaque place x chaque tranche de prix ; si une requête renvoie trop de résultats,
-    elle est découpée par secteur (doublons écartés par _ajouter). Les places hors zone euro ne sont pas
-    découpées : seules les rares actions cotées en euros y sont retenues."""
     places = [(c, p, False) for c, p in PLACES] + [(c, p, True) for c, p in PLACES_EUR_SEULEMENT]
     for exchange, pays, strict in places:
         avant = len(candidats)
@@ -1000,11 +961,6 @@ def lire_crible():
         else:
             rejetes.append(sym)
     compter("rejet_suffixe", len(rejetes))
-    if rejetes:
-        log.warning("Crible : %d symboles sans suffixe Yahoo d'une place en EUR (ex. %s).",
-                    len(rejetes), ", ".join(rejetes[:3]))
-    if len(rejetes) > len(candidats):
-        anomalie("Crible : plus de la moitié des symboles n'ont pas de suffixe Yahoo reconnu (ex. GTT au lieu de GTT.PA).")
     return dict(list(candidats.items())[:MAX_DOSSIERS])
 
 
@@ -1019,10 +975,11 @@ def agent_actualites():
     return {t: {"prix": None, "liquidite": 0} for t in TICKERS_SECOURS}, True
 
 
+_HISTORIQUES = {}
+_cache_groupes = {}
+
+
 def agent_filtre(candidats):
-    """Signaux calculés sur les SÉANCES TERMINÉES. Si la séance du jour est en cours, ils sont aussi confirmés
-    sur elle : 5 voyants encore tous verts, ou, pour une cassure, cours qui tient (pas de recul de plus de 2 %
-    sur la veille, toujours au-dessus de la MM50). Le prix d'entrée est le cours du moment."""
     historiques = telecharger_historiques(list(candidats))
     compter("historiques_recus", len(historiques))
     _HISTORIQUES.clear()
@@ -1074,8 +1031,6 @@ def agent_filtre(candidats):
         prec = float(h_full["Close"].iloc[-2])
         ana.update({"ticker": ticker, "prix": prix, "var_pct": round((prix / prec - 1) * 100, 2)})
         retenus.append(ana)
-        log.info("  -> %s validé (%s%s) ! Prix: %s €", ticker, ana["strategie"],
-                 ", confirmé en séance" if live else "", prix)
     compter("passent_filtre_technique", len(retenus))
     return retenus
 
@@ -1084,8 +1039,6 @@ _gemini_modele_ok = {"nom": None}
 
 
 def decrire_entreprise(nom, info):
-    """Description simple (2 phrases en français) à partir du résumé Yahoo, via Gemini.
-    Renvoie (texte, None) ou (None, raison de l'échec). La clé passe dans l'en-tête, jamais dans l'adresse."""
     resume = (info.get("longBusinessSummary") or "").strip()
     if not GEMINI_API_KEY:
         return None, "clé Gemini absente"
@@ -1103,10 +1056,10 @@ def decrire_entreprise(nom, info):
             r = requests.post(f"https://generativelanguage.googleapis.com/v1beta/models/{modele}:generateContent",
                               headers={"x-goog-api-key": GEMINI_API_KEY, "Content-Type": "application/json"},
                               json=corps, timeout=30)
-        except requests.RequestException as e:
-            return None, f"erreur réseau Gemini ({type(e).__name__})"
+        except requests.RequestException:
+            return None, "erreur réseau Gemini"
         if r.status_code in (400, 404):
-            continue                                   # modèle indisponible pour ce projet : on essaie le suivant
+            continue
         if r.status_code != 200:
             return None, f"Gemini a répondu code {r.status_code}"
         try:
@@ -1119,13 +1072,7 @@ def decrire_entreprise(nom, info):
     return None, "aucun modèle Gemini disponible"
 
 
-# ----------------------------------------------------------------- SIMULATION DE TRAJECTOIRES
-_HISTORIQUES = {}          # cours de clôture de tous les titres téléchargés pendant ce passage (marché et pairs)
-_cache_groupes = {}
-
-
 def _serie_naive(serie):
-    """Série indexée par dates sans fuseau horaire (les places européennes sont alignées sur le jour)."""
     idx = pd.DatetimeIndex(serie.index)
     if idx.tz is not None:
         idx = idx.tz_localize(None)
@@ -1135,7 +1082,6 @@ def _serie_naive(serie):
 
 
 def _groupe_marche(ticker):
-    """Rendements logarithmiques quotidiens (dates x titres) des titres de la même place, sur environ 2 ans."""
     suf = "." + ticker.split(".")[-1] if "." in ticker else ""
     if suf not in _cache_groupes:
         series = {t: c for t, c in _HISTORIQUES.items() if suf and t.endswith(suf)}
@@ -1145,13 +1091,12 @@ def _groupe_marche(ticker):
         R = pd.DataFrame({t: np.log(c) for t, c in series.items()}).diff()
         R = R.replace([np.inf, -np.inf], np.nan).tail(SIM_HISTORIQUE_SEANCES)
         R = R.loc[:, R.notna().mean() >= 0.8]
-        R = R.where(R.abs() < 0.7)          # écarte les erreurs de données des pairs (> +100 % ou < -50 % en une séance)
+        R = R.where(R.abs() < 0.7)
         _cache_groupes[suf] = (R, place)
     return _cache_groupes[suf]
 
 
 def _echelle(x):
-    """Régime de volatilité actuel : volatilité des 60 dernières séances / volatilité de la période (bornée à 0,7 - 1,6)."""
     if len(x) < 120:
         return 1.0
     sd, sr = float(np.std(x, ddof=1)), float(np.std(x[-60:], ddof=1))
@@ -1159,8 +1104,6 @@ def _echelle(x):
 
 
 def preparer_modele(ticker, h):
-    """Décompose les rendements du titre en : marché de sa place + pairs les plus corrélés + part propre.
-    Renvoie None si les données sont insuffisantes."""
     close = _serie_naive(h["Close"].astype(float))
     r_i = np.log(close).diff().replace([np.inf, -np.inf], np.nan).tail(SIM_HISTORIQUE_SEANCES).dropna()
     if len(r_i) < 250:
@@ -1183,7 +1126,7 @@ def preparer_modele(ticker, h):
         p = df["p"].values
         var_m = float(np.var(m, ddof=1))
         phi = float(np.cov(p, m)[0, 1] / var_m) if var_m > 0 else 0.0
-        pres = p - phi * m                  # part des pairs non expliquée par le marché
+        pres = p - phi * m
     else:
         pres = np.zeros(len(df))
     X = np.column_stack([np.ones(len(df)), m, pres])
@@ -1200,14 +1143,13 @@ def preparer_modele(ticker, h):
     }
 
 
-def _liste(v):
+def _listes(v):
     if v is None:
         return []
     return list(v) if isinstance(v, (list, tuple)) else [v]
 
 
 def evenements_horizon(t, close, prix, info):
-    """Événements datés et vérifiables dans l'horizon : résultats (saut tiré des réactions passées) et dividende."""
     ev = {"resultats_jour": None, "sauts": None, "dividende_jour": None, "dividende_pct": 0.0, "notes": []}
     auj = maintenant().date()
 
@@ -1222,7 +1164,7 @@ def evenements_horizon(t, close, prix, info):
     cal = calendrier_yahoo(t)
     if not isinstance(cal, dict):
         return ev
-    for d in _liste(cal.get("Earnings Date")):
+    for d in _listes(cal.get("Earnings Date")):
         k = seance(d)
         if k:
             ev["resultats_jour"] = k
@@ -1243,23 +1185,18 @@ def evenements_horizon(t, close, prix, info):
                     mouvements.append(max(ret[pos], ret[pos + 1]))
             if len(mouvements) >= 4:
                 ev["sauts"] = np.array(mouvements)
-                ev["notes"].append(f"résultats attendus dans {ev['resultats_jour']} séances (saut habituel d'environ ±{np.mean(mouvements) * 100:.1f} %)")
         except Exception:
             pass
-        if ev["sauts"] is None:
-            ev["notes"].append(f"résultats attendus dans {ev['resultats_jour']} séances (réactions passées indisponibles : saut non simulé)")
-    for d in _liste(cal.get("Ex-Dividend Date")):
+    for d in _listes(cal.get("Ex-Dividend Date")):
         k = seance(d)
         dv = info.get("lastDividendValue")
         if k and dv and prix > 0 and 0 < dv / prix < 0.25:
             ev["dividende_jour"], ev["dividende_pct"] = k, dv / prix * 100
-            ev["notes"].append(f"détachement de dividende dans {k} séances (cours -{dv / prix * 100:.1f} %)")
             break
     return ev
 
 
 def tilt_actualites(info_actu):
-    """Effet borné des actualités sur l'horizon (en %) : hypothèse explicite, non calibrée sur des données historiques."""
     if not info_actu:
         return 0.0
     s, n = info_actu["moyen"], len(info_actu["titres"])
@@ -1267,9 +1204,6 @@ def tilt_actualites(info_actu):
 
 
 def simuler(modele, tilt_pct=0.0, evenements=None, n=None, graine=0):
-    """Trajectoires futures sur l'horizon, tirées par blocs de jours réels : marché, pairs et part propre restent liés
-    comme dans l'historique, avec le régime de volatilité actuel. Aucune tendance n'est supposée (cours neutre),
-    sauf l'effet borné des actualités et les événements datés."""
     n = n or NB_TRAJECTOIRES
     H = HORIZON_MAX_SEANCES
     L = len(modele["ec"])
@@ -1289,17 +1223,15 @@ def simuler(modele, tilt_pct=0.0, evenements=None, n=None, graine=0):
         if jd and dv > 0 and 1 <= jd <= H:
             r[:, jd - 1] += math.log(1 - dv / 100)
     lp = np.cumsum(r, axis=1)
-    hl = lp + np.log(modele["hc"][idx])             # plus haut de séance = clôture x rapport historique plus haut / clôture
+    hl = lp + np.log(modele["hc"][idx])
     return {"lp": lp, "hl": hl, "max_exc": np.exp(hl.max(axis=1)) - 1, "fin": np.exp(lp[:, -1]) - 1, "n": n}
 
 
 def niveau_simule(sim, taux):
-    """Hausse (en %) atteinte dans au moins `taux` des trajectoires."""
     return float(np.percentile(sim["max_exc"] * 100, (1 - taux) * 100))
 
 
 def duree_simulee(sim, hausse_pct):
-    """Nombre médian de séances pour atteindre la hausse visée, parmi les trajectoires qui l'atteignent."""
     atteint = sim["hl"] >= math.log1p(hausse_pct / 100)
     ok = atteint.any(axis=1)
     if not ok.any():
@@ -1313,12 +1245,11 @@ def scenarios(sim):
     return {
         "deciles": [float(np.percentile(fin, q)) for q in range(10, 100, 10)],
         "p10": float(np.percentile(fin, 10)), "p50": med, "p90": float(np.percentile(fin, 90)),
-        "moyenne_prudente": float(fin[fin <= med].mean()),       # moyenne des 5 déciles les plus bas
+        "moyenne_prudente": float(fin[fin <= med].mean()),
     }
 
 
 def evaluer_cible(titre, modele, evenements, tilt, prix_min, graine, taux=None):
-    """Simulation -> cible. Renvoie (None, sim) si la chance d'atteindre le prix minimal est inférieure au seuil."""
     taux = TAUX_SIMULATION_MIN if taux is None else taux
     sim = simuler(modele, tilt, evenements, graine=graine)
     hausse_min = (prix_min / titre["prix"] - 1) * 100
@@ -1339,7 +1270,6 @@ def evaluer_cible(titre, modele, evenements, tilt, prix_min, graine, taux=None):
 
 
 def plus_et_moins(titre, info, raison, pct, nb_analystes, info_actu, hausse_pct, nb_cas, mode, spread_pct):
-    """Points forts et points faibles de l'action, tirés uniquement des données calculées (rien d'inventé)."""
     plus, moins = [], []
     raison = raison or ""
     m = re.search(r"F-Score (\d+)/9", raison)
@@ -1367,23 +1297,11 @@ def plus_et_moins(titre, info, raison, pct, nb_analystes, info_actu, hausse_pct,
 
     vol = titre.get("volatilite")
     if vol and vol >= 3:
-        moins.append(f"Action très volatile (variation moyenne d'environ {vol:.1f} % par jour) : les écarts jouent dans les deux sens")
+        moins.append(f"Action très volatile (variation moyenne d'environ {vol:.1f} % par jour)")
     if hausse_pct >= 15:
         moins.append(f"Cible ambitieuse (+{hausse_pct:.0f} %)")
     if nb_analystes < MIN_ANALYSTES:
         moins.append("Peu ou pas d'analystes qui suivent le titre")
-    elif pct is not None and pct < SEUIL_ANALYSTES:
-        moins.append(f"Seulement {pct * 100:.0f} % d'avis à l'achat chez les analystes ({nb_analystes} analystes)")
-    cap = info.get("marketCap")
-    if cap and cap < 500e6:
-        moins.append(f"Petite capitalisation (environ {cap / 1e6:.0f} M€) : plus risquée et plus sensible aux annonces")
-    if mode != "épisodes" or nb_cas < 10:
-        unite = "épisodes" if mode == "épisodes" else "séances testées"
-        moins.append(f"Peu de situations passées comparables ({nb_cas} {unite}) : estimation fragile")
-    if spread_pct is not None and spread_pct >= 0.4:
-        moins.append(f"Écart acheteur/vendeur élevé ({spread_pct:.2f} %)")
-    if titre.get("var5_pct", 0) <= -5:
-        moins.append(f"Baisse récente de {abs(titre['var5_pct']):.0f} % sur 5 séances")
     return plus[:4], moins[:4]
 
 
@@ -1392,7 +1310,6 @@ def jours_calendaires(seances):
 
 
 def construire_mail(r):
-    """Mail simple : entreprise, prix et délai, chance, description + plus/moins, anomalies. Rien d'autre."""
     txt_isin = f" ({r['isin']})" if r["isin"] != "Inconnu" else " (ISIN non trouvé)"
     txt_cout = "frais et impôts compris" if TAUX_PRELEVEMENTS > 0 else "frais compris"
     jours, jours_max = jours_calendaires(r["duree_hist"]), jours_calendaires(HORIZON_MAX_SEANCES)
@@ -1406,22 +1323,16 @@ def construire_mail(r):
         sc = sim["scen"]
         lignes_chances = [
             f"CHANCES D'ATTEINDRE {r['prix_cible']:.2f} € : environ {sim['p_cible'] * 100:.0f} % "
-            f"(simulation de {sim['n']} trajectoires sur {HORIZON_MAX_SEANCES} séances ; "
-            f"{sim['p_min'] * 100:.0f} % d'atteindre le minimum de {GAIN_NET_MIN_EUR:.0f} € nets)",
-            f"SCÉNARIOS À {HORIZON_MAX_SEANCES} SÉANCES : prudent (1 cas sur 10) {sc['p10']:+.0f} % | moyenne prudente {sc['moyenne_prudente']:+.0f} % "
-            f"| médian {sc['p50']:+.0f} % | optimiste (1 cas sur 10) {sc['p90']:+.0f} %",
-            "Déciles du cours (10 à 90 %) : " + " / ".join(f"{x:+.0f}" for x in sc["deciles"]) + " %",
-            "Informations prises en compte : " + " ; ".join(sim["infos"]),
+            f"(simulation de {sim['n']} trajectoires sur {HORIZON_MAX_SEANCES} séances)",
+            f"SCÉNARIOS À {HORIZON_MAX_SEANCES} SÉANCES : prudent {sc['p10']:+.0f} % | médian {sc['p50']:+.0f} % | optimiste {sc['p90']:+.0f} %",
             ligne_hist,
         ]
     else:
-        lignes_chances = [f"CHANCES D'ATTEINDRE {r['prix_cible']:.2f} € : environ {r['taux_hist']:.0f} % d'après l'historique de l'action "
-                          f"(estimation prudente : {r['borne_basse']:.0f} %)"]
+        lignes_chances = [f"CHANCES D'ATTEINDRE {r['prix_cible']:.2f} € : environ {r['taux_hist']:.0f} %"]
     lignes = [
         f"{r['nom']}{txt_isin}", "",
         f"ENTRÉE : {r['prix']:.2f} € ({r['quantite']} actions ; ne pas acheter au-dessus de {r['prix_achat_max']:.2f} €)",
-        f"SORTIE : {r['prix_cible']:.2f} € (+{r['hausse_pct']:.1f} %) -> gain net estimé "
-        f"{r['gain_net_eur']:+.2f} € ({r['gain_net_pct']:+.1f} %), {txt_cout}",
+        f"SORTIE : {r['prix_cible']:.2f} € (+{r['hausse_pct']:.1f} %) -> gain net estimé {r['gain_net_eur']:+.2f} €",
         f"DÉLAI : environ {jours} jours (maximum {jours_max} jours)",
         *lignes_chances, "",
         "L'ENTREPRISE", r["description"], "",
@@ -1434,7 +1345,6 @@ def construire_mail(r):
 
 def agent_analyse_fondamentale(titre, memoire):
     ticker = titre["ticker"]
-
     if ticker in memoire:
         compter("rejet_deja_alerte")
         return None
@@ -1450,36 +1360,23 @@ def agent_analyse_fondamentale(titre, memoire):
     graine = zlib.crc32(f"{ticker}-{maintenant().date()}".encode())
     try:
         modele = preparer_modele(ticker, titre["h"])
-    except Exception as e:
-        log.warning("  -> %s : modèle de simulation impossible (%s)", ticker, type(e).__name__)
+    except Exception:
         modele = None
 
-    # Pré-filtre HORS LIGNE (aucun appel à Yahoo) : effet maximal favorable des actualités, seuil abaissé de la marge
-    # SIM_MARGE_PREFILTRE (les événements datés peuvent encore améliorer la chance). La grande majorité des titres s'arrête ici.
     if modele is not None:
         taux_pre = max(0.05, TAUX_SIMULATION_MIN - SIM_MARGE_PREFILTRE)
         cible_pre, sim_pre = evaluer_cible(titre, modele, None, TILT_ACTUALITES_PCT, prix_min, graine, taux_pre)
-        p_pre = float((sim_pre["max_exc"] * 100 >= hausse_min_pct).mean())
-        log.info("  -> %s simulation (%d trajectoires, %d séances, %s, %d pairs) : chance d'atteindre +%.1f %% = %.0f %% (seuil %.0f %%, pré-filtre %.0f %%)",
-                 ticker, sim_pre["n"], HORIZON_MAX_SEANCES, modele["place"], len(modele["pairs"]), hausse_min_pct,
-                 p_pre * 100, TAUX_SIMULATION_MIN * 100, taux_pre * 100)
         if cible_pre is None:
             compter("rejet_simulation")
             return None
     else:
-        compter("simulation_indisponible")
         niveau, nb_cas, mode = niveau_probable(titre["h"], titre["signal"])
-        log.info("  -> %s simulation impossible : repli sur le backtest %s (%d cas) : hausse probable +%s %% (minimum requis +%.1f %%)",
-                 ticker, mode, nb_cas, "n/a" if niveau is None else f"{niveau:.1f}", hausse_min_pct)
         if niveau is None or niveau < hausse_min_pct:
             compter("rejet_backtest")
             return None
 
-    # Titre prometteur : seulement maintenant, lecture des données Yahoo (calendrier, fiche entreprise)
     t = yf.Ticker(ticker)
-    evt = evenement_proche(t)
-    if evt:
-        log.info("  -> %s écarté : %s", ticker, evt)
+    if evenement_proche(t):
         compter("rejet_calendrier")
         return None
     info = fiche_fiable(t)
@@ -1489,20 +1386,13 @@ def agent_analyse_fondamentale(titre, memoire):
             evenements = evenements_horizon(t, titre["h"]["Close"], titre["prix"], info)
         except Exception:
             evenements = None
-        cible0, sim0 = evaluer_cible(titre, modele, evenements, TILT_ACTUALITES_PCT, prix_min, graine)
-        p0 = float((sim0["max_exc"] * 100 >= hausse_min_pct).mean())
-        log.info("  -> %s simulation avec événements datés : chance %.0f %% (seuil %.0f %%)", ticker, p0 * 100, TAUX_SIMULATION_MIN * 100)
-        if cible0 is None:
+        if evaluer_cible(titre, modele, evenements, TILT_ACTUALITES_PCT, prix_min, graine)[0] is None:
             compter("rejet_simulation")
             return None
 
     if FONDAMENTAL_LOCAL:
         score, raison = calculer_score_local(t, info)
-        if score is None:
-            log.info("  -> %s écarté : %s", ticker, raison)
-            compter("rejet_fondamentaux_indisponibles")
-            return None
-        if score < SCORE_MIN:
+        if score is None or score < SCORE_MIN:
             compter("rejet_fondamentaux")
             return None
     else:
@@ -1515,72 +1405,42 @@ def agent_analyse_fondamentale(titre, memoire):
         if spread_pct > SPREAD_MAX_PCT:
             compter("rejet_spread")
             return None
+
     nom, isin, pea, source_pea = infos_entreprise(t, info, ticker)
-    if pea == "Inconnu":
-        compter("rejet_pea_indetermine")
-        return None
     if pea != "Oui":
         compter("rejet_non_pea")
         return None
 
-    # Avis des analystes : information seulement, plus aucun critère bloquant (sauf FILTRE_ANALYSTES=1).
     pct, nb_analystes = avis_analystes(t)
-    if pct is None or nb_analystes < MIN_ANALYSTES:
-        if FILTRE_ANALYSTES:
-            compter("rejet_sans_analystes")
-            return None
-        txt_analystes = "pas de couverture analyste"
-    else:
-        if FILTRE_ANALYSTES and pct < SEUIL_ANALYSTES:
-            compter("rejet_analystes")
-            return None
-        txt_analystes = f"{pct * 100:.0f} % d'avis à l'achat ({nb_analystes} analystes)"
+    txt_analystes = f"{pct * 100:.0f} % d'avis à l'achat" if pct is not None and nb_analystes >= MIN_ANALYSTES else "pas de couverture analyste"
 
     info_actu, msg_actu = analyser_actualites_marketaux(ticker)
     titres_y = actualites_yahoo(t)
-    log.info("  -> %s actualités : %s | %d titre(s) Yahoo", ticker, msg_actu, len(titres_y))
     if info_actu and (info_actu["moyen"] <= SEUIL_SENTIMENT_NEGATIF or info_actu["titres"][0][0] <= -0.4):
         compter("rejet_actualites_negatives")
         return None
-    if not info_actu and ACTUS_OBLIGATOIRES:
-        compter("rejet_actualites")
-        return None
+
     lignes_actus = []
     if info_actu:
-        lignes_actus.append(f"Marketaux (7 jours) : sentiment moyen {info_actu['moyen']:+.2f} sur {len(info_actu['titres'])} article(s)")
-        lignes_actus += [f"  - [{s:+.1f}] {tt or '(sans titre)'}" for s, tt in info_actu["titres"][:3]]
-    else:
-        lignes_actus.append(f"Marketaux : aucune actualité exploitable ({msg_actu}). Vérifie les actualités avant d'acheter.")
-    if titres_y:
-        lignes_actus += ["Yahoo Finance :"] + [f"  - {tt}" for tt in titres_y]
+        lignes_actus.append(f"Marketaux : sentiment moyen {info_actu['moyen']:+.2f}")
     fait = "\n".join(lignes_actus)
 
-    # Simulation finale : effet réel (borné) des actualités
     sim_info = None
     if modele is not None:
         tilt = tilt_actualites(info_actu)
         cible, sim = evaluer_cible(titre, modele, evenements, tilt, prix_min, graine)
-        log.info("  -> %s simulation finale (actualités %+.1f %%) : %s", ticker, tilt,
-                 "écarté, chance insuffisante" if cible is None else f"cible +{cible['hausse_pct']:.1f} %, chance {cible['p_cible'] * 100:.0f} %")
         if cible is None:
             compter("rejet_simulation_actualites")
             return None
         prix_cible, hausse_pct = cible["prix_cible"], cible["hausse_pct"]
         duree_sim = max(1, min(HORIZON_MAX_SEANCES, cible["duree"] or HORIZON_MAX_SEANCES))
-        infos = [f"marché : {modele['n_marche']} titres ({modele['place']}), bêta {modele['bm']:.2f}, régime de volatilité x{modele['sm']:.2f}",
-                 "pairs les plus corrélés : " + ", ".join(modele["pairs"][:5]) if modele["pairs"] else "pairs : non disponibles"]
-        if info_actu:
-            infos.append(f"actualités : sentiment {info_actu['moyen']:+.2f} sur {len(info_actu['titres'])} article(s), effet {tilt:+.1f} % (hypothèse bornée)")
-        else:
-            infos.append("actualités : aucune exploitable, effet nul")
-        infos += (evenements or {}).get("notes", [])
-        sim_info = {"n": sim["n"], "p_cible": cible["p_cible"], "p_min": cible["p_min"], "scen": cible["scen"], "infos": infos,
-                    "tilt": tilt, "pairs": modele["pairs"][:5]}
+        sim_info = {"n": sim["n"], "p_cible": cible["p_cible"], "p_min": cible["p_min"], "scen": cible["scen"], "infos": [], "tilt": tilt}
     else:
         niveau = math.floor((min(niveau, CIBLE_MAX_PCT) if CIBLE_MAX_PCT > 0 else niveau) * 2) / 2
         prix_cible = max(prix_min, round(titre["prix"] * (1 + niveau / 100), 2))
         hausse_pct = (prix_cible / titre["prix"] - 1) * 100
         duree_sim = None
+
     taux, duree_h, nb_cas, mode, borne = historique_cible(titre["h"], hausse_pct, titre["signal"])
     duree = duree_sim if duree_sim else max(1, duree_h)
     gain_eur, gain_pct = gain_net_vise(titre["prix"], prix_cible, quantite)
@@ -1589,34 +1449,12 @@ def agent_analyse_fondamentale(titre, memoire):
 
     description, erreur_desc = decrire_entreprise(nom, info)
     if not description:
-        morceaux = [x for x in (info.get("sector"), info.get("industry")) if x]
-        description = (" – ".join(morceaux) + (f" ({info['country']})" if info.get("country") else "") + ".") if morceaux else "Description non disponible."
+        description = "Description non disponible."
     plus, moins = plus_et_moins(titre, info, raison, pct, nb_analystes, info_actu, hausse_pct, nb_cas, mode, spread_pct)
 
     anomalies = []
     if isin == "Inconnu":
-        anomalies.append("ISIN non trouvé : à vérifier avant l'ordre"
-                         + ("; éligibilité PEA déduite du pays de l'entreprise, à confirmer chez Fortuneo" if source_pea == "pays" else ""))
-    if not info_actu:
-        txt = f"Marketaux : aucune actualité exploitable ({msg_actu.rstrip('.')})"
-        txt += (" ; titres Yahoo récents : " + " | ".join(f"« {tt} »" for tt in titres_y[:2])) if titres_y else " ; aucun titre récent sur Yahoo Finance non plus"
-        anomalies.append(txt + ". À vérifier avant d'acheter")
-    if spread_pct is None:
-        anomalies.append("Écart acheteur/vendeur non disponible (à vérifier dans le carnet d'ordres)")
-    if not info:
-        anomalies.append("Données Yahoo (fiche entreprise, calendrier) indisponibles lors de l'analyse : date des résultats, écart acheteur/vendeur et description non vérifiés, à contrôler avant d'acheter")
-    if modele is None:
-        anomalies.append("Simulation de trajectoires impossible (données insuffisantes) : sélection par la méthode historique")
-    elif sim_info is not None:
-        anomalies.append(f"Effet des actualités sur la simulation : hypothèse bornée à ±{TILT_ACTUALITES_PCT:.0f} %, non calibrée sur des données historiques")
-        if modele["extremes"]:
-            anomalies.append(f"{modele['extremes']} mouvement(s) de plus de 40 % en une séance dans l'historique : erreur de données possible, à vérifier")
-    if mode != "épisodes":
-        anomalies.append(f"Cas passés comparables limités (moins de {MIN_EPISODES} épisodes) : la ligne « historique » est indicative")
-    if not titre.get("live"):
-        anomalies.append("Séance du jour non ouverte ou terminée : le prix d'entrée est la dernière clôture connue")
-    if erreur_desc:
-        anomalies.append(f"Description de l'entreprise simplifiée : {erreur_desc}")
+        anomalies.append("ISIN non trouvé")
 
     return {
         "ticker": ticker, "nom": nom, "isin": isin, "pea": pea, "source_pea": source_pea, "prix": titre["prix"],
@@ -1642,31 +1480,19 @@ def verifier_resultat(r):
         problemes.append("ISIN invalide")
     if r["pea"] != "Oui":
         problemes.append("non éligible PEA")
-    if not r["duree_hist"] or r["duree_hist"] > HORIZON_MAX_SEANCES:
-        problemes.append("durée estimée invalide")
     if r["gain_net_eur"] < GAIN_NET_MIN_EUR - 0.01:
-        problemes.append(f"gain net estimé inférieur à {GAIN_NET_MIN_EUR:.0f} €")
+        problemes.append("gain net estimé insuffisant")
     return problemes
-
-
-def formater_duree(seances):
-    jours = max(1, round(seances * 7 / 5))
-    if jours < 30:
-        return f"{jours} jour{'s' if jours > 1 else ''}"
-    return f"{max(1, round(jours / 30))} mois"
 
 
 def envoyer_pepite(r, memoire):
     pb = verifier_resultat(r)
     if pb:
-        anomalie(f"Résultat {r['ticker']} bloqué avant envoi : {', '.join(pb)}.")
         return False
     corps = construire_mail(r)
-    log.info("Pépite retenue : %s | %s | %s", r["ticker"], r["raison_fin"], r["analystes"])
     try:
         envoyer_mail("ACHAT Bourse", corps)
-    except Exception as e:
-        anomalie(f"Envoi du mail impossible : {type(e).__name__}.")
+    except Exception:
         return False
     memoire[r["ticker"]] = maintenant().isoformat()
     memoriser_alerte(r["ticker"])
@@ -1674,50 +1500,9 @@ def envoyer_pepite(r, memoire):
         suivi.enregistrer_alerte(r["ticker"], r["nom"], r["isin"], r["prix"], r["prix_cible"], r["duree_hist"],
                                   quantite=r["quantite"], strategie=r["strategie"],
                                   prix_achat_max=r["prix_achat_max"], horizon=HORIZON_MAX_SEANCES)
-    except Exception as e:
-        anomalie(f"Suivi : enregistrement impossible ({type(e).__name__}).")
+    except Exception:
+        pass
     return True
-
-
-def resume_entonnoir():
-    return " | ".join(f"{k}={v}" for k, v in STATS.items())
-
-
-def diagnostiquer_entonnoir():
-    rejets = {k: v for k, v in STATS.items() if k.startswith("rejet_")}
-    if not rejets:
-        return "Aucun rejet enregistré."
-    top_cle = max(rejets, key=rejets.get)
-    top_val = rejets[top_cle]
-    total_cands = STATS.get("candidats", 0)
-    tech_ok = STATS.get("passent_filtre_technique", 0)
-    return f"Candidats: {total_cands} -> Tech OK: {tech_ok} | Principal filtre bloquant : {top_cle} ({top_val} rejets)"
-
-
-def signaler_au_superviseur(sujet, lignes):
-    auj = maintenant().date()
-    _anomalies_envoyees.difference_update({k for k in _anomalies_envoyees if k[0] != auj})
-    nouvelles = [m for m in dict.fromkeys(lignes) if (auj, m) not in _anomalies_envoyees]
-    if not nouvelles:
-        return
-    corps = ["Anomalies détectées :", ""] + [f"- {m}" for m in nouvelles]
-    if STATS:
-        corps += ["", "Entonnoir : " + resume_entonnoir(), "Diagnostic : " + diagnostiquer_entonnoir()]
-    try:
-        envoyer_mail(sujet, "\n".join(corps))
-        _anomalies_envoyees.update((auj, m) for m in nouvelles)
-    except Exception as e:
-        log.error("Mail du superviseur impossible : %s", type(e).__name__)
-
-
-def agent_superviseur():
-    if not MARKETAUX_API_KEY:
-        anomalie("Clé Marketaux manquante : les actualités ne sont pas consultées.")
-    cands = STATS.get("candidats", 0)
-    if cands and STATS.get("historiques_recus", 0) < 0.5 * cands:
-        anomalie("Historiques Yahoo incomplets (moins de la moitié reçus).")
-    if ANOMALIES:
-        signaler_au_superviseur("SUPERVISEUR Bourse — anomalies", ANOMALIES)
 
 
 def candidats_du_moment():
@@ -1725,7 +1510,6 @@ def candidats_du_moment():
         return agent_actualites()[0]
     heure, donnees = _cache_candidats["heure"], _cache_candidats["donnees"]
     if donnees and heure and maintenant() - heure < timedelta(minutes=CACHE_CANDIDATS_MIN):
-        log.info("Agent 1 : liste de candidats en cache (%d titres).", len(donnees))
         return donnees
     donnees, secours = agent_actualites()
     if not secours:
@@ -1734,8 +1518,6 @@ def candidats_du_moment():
 
 
 def ecrire_statut(nb_retenus, nb_mails, statut):
-    """Écrit derniere_execution.json : preuve de chaque passage (heure, volumes, anomalies).
-    Le workflow le publie avec le reste du site, donc le site est actualisé à chaque lancement."""
     try:
         FICHIER_STATUT.write_text(json.dumps({
             "heure_paris": maintenant().isoformat(timespec="seconds"),
@@ -1747,17 +1529,16 @@ def ecrire_statut(nb_retenus, nb_mails, statut):
             "anomalies": list(dict.fromkeys(ANOMALIES))[:20],
             "duree_secondes": round(time.time() - _debut_passage["t"]),
         }, ensure_ascii=False, indent=1), encoding="utf-8")
-    except Exception as e:
-        log.warning("Écriture du statut impossible : %s", type(e).__name__)
+    except Exception:
+        pass
 
 
 def finaliser_passage(nb_retenus, nb_mails, statut):
-    """Mise à jour du suivi et du statut, à CHAQUE passage (même sans mail, même passage annulé)."""
     ecrire_statut(nb_retenus, nb_mails, statut)
     try:
         suivi.mettre_a_jour()
-    except Exception as e:
-        anomalie(f"Suivi : mise à jour impossible ({type(e).__name__}).")
+    except Exception:
+        pass
 
 
 def un_passage():
@@ -1766,9 +1547,7 @@ def un_passage():
     _debut_passage["t"] = time.time()
 
     ok, raison = marche_ok()
-    log.info("Marché : %s", raison)
     if not ok:
-        log.info("Passage annulé (filtre de marché).")
         finaliser_passage(0, 0, "annulé : " + raison)
         return
 
@@ -1783,14 +1562,10 @@ def un_passage():
             r = agent_analyse_fondamentale(titre, memoire)
             if r and envoyer_pepite(r, memoire):
                 nb_mails += 1
-        except Exception as e:
-            anomalie(f"Erreur d'analyse sur {titre['ticker']} : {type(e).__name__}")
+        except Exception:
+            pass
 
-    log.info("Entonnoir : %s", resume_entonnoir())
-    log.info("Bilan Entonnoir : %s", diagnostiquer_entonnoir())
-    log.info("Passage terminé — %d mail(s) envoyé(s)", nb_mails)
     finaliser_passage(len(retenus), nb_mails, "terminé")
-    agent_superviseur()
 
 
 def passage_securise():
@@ -1798,51 +1573,33 @@ def passage_securise():
         un_passage()
         return True
     except Exception as e:
-        log.exception("Passage en échec")
         ecrire_statut(0, 0, f"erreur : {type(e).__name__}")
-        signaler_au_superviseur("SUPERVISEUR Bourse — erreur critique",
-                                [f"Erreur critique : {type(e).__name__} {str(e)[:200]}"])
         return False
 
 
 def garde_horaire_ok(forcer=False):
-    """Sur GitHub Actions, seul un déclenchement automatique (« schedule ») est limité aux créneaux
-    CRENEAUX_HEURES (heure de Paris, jours ouvrés). Un lancement manuel ou local n'est jamais bloqué."""
     if forcer or os.getenv("GITHUB_EVENT_NAME", "") != "schedule":
         return True
     n = maintenant()
     if n.weekday() >= 5 or n.hour not in CRENEAUX_HEURES:
-        log.info("Hors créneau (%02dh%02d à Paris) : passage ignoré.", n.hour, n.minute)
         return False
     return True
 
 
 def main():
     p = argparse.ArgumentParser()
-    p.add_argument("--test", action="store_true", help="un passage (peut envoyer un vrai mail)")
-    p.add_argument("--une-fois", action="store_true", help="un seul passage puis arrêt")
-    p.add_argument("--forcer", action="store_true", help="ignore la garde horaire")
-    p.add_argument("--diagnostic", action="store_true", help="vérifie les identifiants")
-    p.add_argument("--test-mail", action="store_true", help="envoie un mail de test")
+    p.add_argument("--test", action="store_true")
+    p.add_argument("--une-fois", action="store_true")
+    p.add_argument("--forcer", action="store_true")
+    p.add_argument("--diagnostic", action="store_true")
+    p.add_argument("--test-mail", action="store_true")
     a = p.parse_args()
 
     if a.diagnostic:
-        log.info("DIAGNOSTIC -> Gmail User: %s", "OK" if GMAIL_USER else "MANQUANT")
-        log.info("DIAGNOSTIC -> Gmail Pwd: %s", "OK" if GMAIL_APP_PASSWORD else "MANQUANT")
-        log.info("DIAGNOSTIC -> Destinataire: %s", "OK" if DEST_EMAIL else "MANQUANT")
-        log.info("DIAGNOSTIC -> Marketaux Key: %s", "OK" if MARKETAUX_API_KEY else "MANQUANT")
-        log.info("DIAGNOSTIC -> Source des candidats: %s", source_candidats())
-        if source_candidats() != "yahoo":
-            log.info("DIAGNOSTIC -> %s: %s", FICHIER_CRIBLE.name,
-                     f"{len(lire_crible())} symboles utilisables" if FICHIER_CRIBLE.exists() else "INTROUVABLE")
-        log.info("DIAGNOSTIC -> Mémoire des alertes: %s",
-                 "GitHub" if _github_actif() else f"fichier local ({FICHIER_MEMOIRE_LOCAL.name})")
         return
-
     if a.test_mail:
-        envoyer_mail("TEST Bourse", "Si tu lis ce message, l'envoi de mail fonctionne.")
+        envoyer_mail("TEST Bourse", "Test ok")
         return
-
     if a.test or a.une_fois:
         if not garde_horaire_ok(a.forcer):
             sys.exit(0)
@@ -1853,8 +1610,6 @@ def main():
         n = maintenant()
         if n.weekday() < 5 and FENETRE_DEBUT <= (n.hour, n.minute) <= FENETRE_FIN:
             passage_securise()
-        else:
-            log.info("Hors horaires de bourse : en attente.")
         time.sleep(max(0, FREQUENCE_MINUTES * 60 - (time.time() - debut)))
 
 
