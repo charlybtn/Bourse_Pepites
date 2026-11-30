@@ -85,13 +85,13 @@ NB_TRAJECTOIRES = int(os.getenv("NB_TRAJECTOIRES", "3000"))
 NB_PAIRS = int(os.getenv("NB_PAIRS", "10"))
 TILT_ACTUALITES_PCT = float(os.getenv("TILT_ACTUALITES_PCT", "3"))
 
-# --- Modification demandée : Marge de pré-filtre ramenée à 6 % (0.06)
+# --- Marge de pré-filtre ramenée à 6 % (0.06)
 SIM_MARGE_PREFILTRE = float(os.getenv("SIM_MARGE_PREFILTRE", "0.06"))
 
 SIM_HISTORIQUE_SEANCES = 500
 SIM_BLOC = 5
 VOLATILITE_MIN = 1.5
-GAIN_NET_MIN_EUR = float(os.getenv("GAIN_NET_MIN_EUR", "60"))
+GAIN_NET_MIN_EUR = float(os.getenv("GAIN_NET_MIN_EUR", "50"))
 SEUIL_ANALYSTES = 0.60
 MIN_ANALYSTES = 3
 EVENEMENT_JOURS = 7
@@ -105,7 +105,7 @@ SEUIL_DECOUPAGE = int(os.getenv("SEUIL_DECOUPAGE", "400"))
 TAILLE_LOT_TELECHARGEMENT = 50
 DUREE_MAX_MINUTES = float(os.getenv("DUREE_MAX_MINUTES", "25"))
 
-# --- Modification demandée : Mémoire des alertes / anti-mail fixé à 30 jours (1 mois)
+# --- Mémoire des alertes / anti-mail fixé à 30 jours (1 mois)
 DELAI_MEMOIRE_JOURS = 30
 
 FREQUENCE_MINUTES = 120
@@ -1364,7 +1364,6 @@ def agent_analyse_fondamentale(titre, memoire):
         modele = None
 
     if modele is not None:
-        # Modification demandée : Marge de pré-filtre à 6 % (0.06)
         taux_pre = max(0.05, TAUX_SIMULATION_MIN - SIM_MARGE_PREFILTRE)
         cible_pre, sim_pre = evaluer_cible(titre, modele, None, TILT_ACTUALITES_PCT, prix_min, graine, taux_pre)
         if cible_pre is None:
