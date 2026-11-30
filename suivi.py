@@ -1,10 +1,6 @@
 """
 Suivi des alertes pour l'application mobile : tient à jour suivi.json
 (dans le dépôt GitHub si GITHUB_TOKEN/GITHUB_REPOSITORY existent, sinon en fichier local).
-
-Deux fonctions à appeler depuis le script principal :
-  enregistrer_alerte(...)  -> juste après l'envoi d'un mail
-  mettre_a_jour()          -> à la fin de chaque passage (limité à 1 écriture par heure)
 """
 import base64, json, os, time
 from datetime import datetime, timedelta
@@ -15,14 +11,13 @@ import requests
 import yfinance as yf
 
 PARIS = ZoneInfo("Europe/Paris")
-BUDGET = float(os.getenv("BUDGET_PAR_TRADE", "250"))   # euros investis par action alertée
-HORIZON = int(os.getenv("HORIZON_SEANCES", "30"))       # valeur par défaut ; le script principal envoie l'horizon de chaque alerte
-MAJ_MINUTES = 60                                        # au plus une mise à jour des cours par heure
+BUDGET = float(os.getenv("BUDGET_PAR_TRADE", "250"))
+HORIZON = int(os.getenv("HORIZON_SEANCES", "30"))
+MAJ_MINUTES = 60
 FICHIER = Path(__file__).resolve().parent / "suivi.json"
 
 
 def _requete(methode, url, **kw):
-    """Appel GitHub avec 3 essais (erreurs réseau ou serveur)."""
     derniere = None
     for essai in range(3):
         try:
@@ -75,14 +70,14 @@ def _ecrire(data, sha, message):
 
 
 def _historique(h):
-    """Cours de clôture sur 6 mois, pour le graphique de l'appli."""
     h = h.dropna(subset=["Close"])
     return [[d.isoformat(), round(float(c), 3)] for d, c in zip(h.index.date, h["Close"])]
 
 
+# --- Modification demandée : Période passée à "1y" (1 an) pour les graphiques
 def _historique_ticker(ticker):
     try:
-        return _historique(yf.Ticker(ticker).history(period="6mo", interval="1d", auto_adjust=True))
+        return _historique(yf.Ticker(ticker).history(period="1y", interval="1d", auto_adjust=True))
     except Exception:
         return []
 
@@ -110,14 +105,15 @@ def mettre_a_jour(force=False):
         return
     for a in ouvertes:
         try:
-            h = yf.Ticker(a["ticker"]).history(period="6mo", interval="1d", auto_adjust=True)
+            # --- Modification demandée : Mise à jour sur 1 an ("1y")
+            h = yf.Ticker(a["ticker"]).history(period="1y", interval="1d", auto_adjust=True)
             h = h.dropna(subset=["Close"])
             a["historique"] = _historique(h)
             debut = datetime.fromisoformat(a["date_alerte"]).date()
             h = h[[d >= debut for d in h.index.date]]
             if h.empty:
                 continue
-            apres = h.iloc[1:]                          # séances après le jour de l'alerte
+            apres = h.iloc[1:]
             a["prix_actuel"] = round(float(h["Close"].iloc[-1]), 3)
             a["seances"] = len(apres)
             touche = apres[apres["High"] >= a["prix_cible"]]
