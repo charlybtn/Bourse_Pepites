@@ -554,7 +554,7 @@
    "strategie": "5 voyants",
    "prix_achat_max": 7.55,
    "duree_estimee_seances": 14,
-   "prix_actuel": 7.44,
+   "prix_actuel": 7.42,
    "seances": 2,
    "statut": "en_cours",
    "historique": [
@@ -1080,7 +1080,7 @@
     ],
     [
      "2026-11-30",
-     7.44
+     7.42
     ]
    ]
   },
@@ -1640,7 +1640,7 @@
    "strategie": "5 voyants",
    "prix_achat_max": 53.39,
    "duree_estimee_seances": 13,
-   "prix_actuel": 53.1,
+   "prix_actuel": 53.12,
    "seances": 1,
    "statut": "en_cours",
    "historique": [
@@ -2166,7 +2166,7 @@
     ],
     [
      "2026-11-30",
-     53.1
+     53.12
     ]
    ]
   },
@@ -2182,7 +2182,7 @@
    "strategie": "5 voyants",
    "prix_achat_max": 18.61,
    "duree_estimee_seances": 17,
-   "prix_actuel": 18.66,
+   "prix_actuel": 18.625,
    "seances": 1,
    "statut": "en_cours",
    "historique": [
@@ -2708,7 +2708,7 @@
     ],
     [
      "2026-11-30",
-     18.66
+     18.625
     ]
    ]
   },
@@ -2724,7 +2724,7 @@
    "strategie": "5 voyants",
    "prix_achat_max": 68.58,
    "duree_estimee_seances": 15,
-   "prix_actuel": 68.85,
+   "prix_actuel": 68.55,
    "seances": 1,
    "statut": "en_cours",
    "historique": [
@@ -3246,7 +3246,7 @@
     ],
     [
      "2026-11-30",
-     68.85
+     68.55
     ]
    ]
   },
@@ -3262,7 +3262,7 @@
    "strategie": "5 voyants",
    "prix_achat_max": 32.38,
    "duree_estimee_seances": 11,
-   "prix_actuel": 32.22,
+   "prix_actuel": 31.98,
    "seances": 1,
    "statut": "en_cours",
    "historique": [
@@ -3788,7 +3788,7 @@
     ],
     [
      "2026-11-30",
-     32.22
+     31.98
     ]
    ]
   },
@@ -3804,7 +3804,7 @@
    "strategie": "5 voyants",
    "prix_achat_max": 7.65,
    "duree_estimee_seances": 15,
-   "prix_actuel": 7.605,
+   "prix_actuel": 7.62,
    "seances": 1,
    "statut": "en_cours",
    "historique": [
@@ -4330,7 +4330,7 @@
     ],
     [
      "2026-11-30",
-     7.605
+     7.62
     ]
    ]
   },
@@ -4346,7 +4346,7 @@
    "strategie": "5 voyants",
    "prix_achat_max": 6.16,
    "duree_estimee_seances": 17,
-   "prix_actuel": 6.02,
+   "prix_actuel": 6.035,
    "seances": 1,
    "statut": "en_cours",
    "historique": [
@@ -4872,7 +4872,7 @@
     ],
     [
      "2026-11-30",
-     6.02
+     6.035
     ]
    ]
   },
@@ -4888,7 +4888,7 @@
    "strategie": "explosif",
    "prix_achat_max": 29.29,
    "duree_estimee_seances": 21,
-   "prix_actuel": 29.05,
+   "prix_actuel": 29.1,
    "seances": 1,
    "statut": "en_cours",
    "historique": [
@@ -5414,10 +5414,10 @@
     ],
     [
      "2026-11-30",
-     29.05
+     29.1
     ]
    ]
   }
  ],
- "maj": "2026-11-30T11:07:07.496832+01:00"
+ "maj": "2026-11-30T13:06:47.633950+01:00"
 }
