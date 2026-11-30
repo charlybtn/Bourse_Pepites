@@ -56,12 +56,11 @@ svg.gr{width:100%;height:auto;display:block;margin-bottom:4px}
   <label>Prélèvements sociaux sur les gains (%)</label><input id="prel" type="number" step="0.1" inputmode="decimal" onchange="majPrel(this.value)"></div>
 </main>
 <script>
-// Le nom du dépôt est lu dans l'adresse de la page : rien à modifier si tu le renommes.
 const RAW = location.hostname.endsWith("github.io")
   ? `https://raw.githubusercontent.com/${location.hostname.split(".")[0]}/${location.pathname.split("/")[1]}/main/suivi.json`
   : "suivi.json";
-const RAW_STATUT = RAW.replace("suivi.json", "derniere_execution.json");   // écrit par le script à CHAQUE passage
-const HORIZON = 30;   // valeur par défaut ; chaque alerte porte son propre horizon
+const RAW_STATUT = RAW.replace("suivi.json", "derniere_execution.json");
+const HORIZON = 30;
 const $ = s => document.querySelector(s);
 const eur = n => n.toLocaleString("fr-FR", {style: "currency", currency: "EUR"});
 const esc = s => String(s ?? "").replace(/[&<>"]/g, c => ({"&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;"}[c]));
@@ -73,22 +72,12 @@ let DATA = {alertes: []}, OUVERT = null, MASQUEES = false, STATUT = null;
 let REG = {};
 try { REG = JSON.parse(localStorage.getItem("reglages")) || {}; } catch (e) {}
 const sauver = () => { try { localStorage.setItem("reglages", JSON.stringify(REG)); } catch (e) {} };
-const PREL_PCT = () => REG.prelPct ?? 17.2;   // prélèvements sociaux, appliqués seulement aux gains
-const FRAIS_PCT = () => REG.fraisPct ?? 0.35;   // forfait Starter : 0,35 % du montant, à l'achat et à la vente
+const PREL_PCT = () => REG.prelPct ?? 17.2;
+const FRAIS_PCT = () => REG.fraisPct ?? 0.35;
 const ov = a => (REG.a || {})[CLE(a)] || {};
 const trouver = k => DATA.alertes.find(a => CLE(a) === k);
 
-function serie(n, d, f) {
-  return Array.from({length: n}, (_, i) => [new Date(Date.now() - (n - i) * 864e5).toISOString().slice(0, 10),
-    +(d + (f - d) * i / (n - 1) + Math.sin(i / 4) * d * 0.04).toFixed(2)]);
-}
-const DEMO = {maj: new Date().toISOString(), alertes: [
-  {ticker: "GTT.PA", nom: "GTT SA", date_alerte: new Date(Date.now() - 12 * 864e5).toISOString(), prix_alerte: 20, prix_cible: 23.5, quantite: 12, prix_actuel: 22.1, seances: 8, statut: "en_cours", historique: serie(120, 17, 22.1)},
-  {ticker: "SW.PA", nom: "Sodexo", date_alerte: new Date(Date.now() - 40 * 864e5).toISOString(), prix_alerte: 55, prix_cible: 63, quantite: 4, prix_cloture: 63, seances: 20, statut: "cible_atteinte", historique: serie(120, 50, 63)}
-]};
-
 async function charger() {
-  if (location.search.includes("demo")) return DEMO;
   try {
     const r = await fetch(RAW + "?t=" + Date.now(), {cache: "no-store"});
     if (!r.ok && r.status !== 404) throw new Error(r.status);
@@ -103,16 +92,13 @@ async function charger() {
   }
 }
 
-// Dernier passage du script (heure, titres analysés, mails) : ne bloque jamais l'affichage s'il est absent
 async function chargerStatut() {
-  if (location.search.includes("demo")) return null;
   try {
     const r = await fetch(RAW_STATUT + "?t=" + Date.now(), {cache: "no-store"});
     return r.ok ? await r.json() : null;
   } catch (e) { return null; }
 }
 
-// Gain net = (sortie - entrée) x quantité - frais d'achat - frais de vente (estimés tant que la position est ouverte)
 function calc(a) {
   const o = ov(a), entree = o.entree ?? a.prix_alerte, qte = o.qte ?? a.quantite;
   const statut = o.sortie != null ? "vendue" : a.statut, fin = statut !== "en_cours";
@@ -132,12 +118,12 @@ function graphique(a, c) {
   const jour = String(a.date_alerte).slice(0, 10);
   let ia = h.findIndex(x => x[0] >= jour); if (ia < 0) ia = n - 1;
   const hl = (v, col) => `<line x1="${P}" x2="${W - P}" y1="${Y(v)}" y2="${Y(v)}" stroke="${col}" stroke-dasharray="4 3"/>`;
-  return `<svg class="gr" viewBox="0 0 ${W} ${H}" role="img" aria-label="Cours sur plusieurs mois">
+  return `<svg class="gr" viewBox="0 0 ${W} ${H}" role="img" aria-label="Cours sur un an">
     ${hl(a.prix_cible, "var(--ok)")}${hl(c.entree, "var(--mut)")}
     <line x1="${X(ia).toFixed(1)}" x2="${X(ia).toFixed(1)}" y1="${P}" y2="${H - P}" stroke="var(--acc)" stroke-dasharray="2 3"/>
     <polyline points="${h.map((x, i) => X(i).toFixed(1) + "," + Y(x[1])).join(" ")}" fill="none" stroke="var(--txt)" stroke-width="1.6"/>
   </svg>
-  <div class="ligne"><span>${fd(h[0][0])}</span><span><b class="pos">- -</b> cible · <b>- -</b> entrée · alerte ┆</span><span>${fd(h[n - 1][0])}</span></div>`;
+  <div class="ligne"><span>${fd(h[0][0])}</span><span>cible · entrée</span><span>${fd(h[n - 1][0])}</span></div>`;
 }
 
 function detail(a, c) {
@@ -155,8 +141,14 @@ function detail(a, c) {
 
 function carte(a) {
   const c = calc(a), cls = c.net >= 0 ? "pos" : "neg", sg = c.net >= 0 ? "+" : "", k = esc(CLE(a));
+  
+  // --- Modification demandée : Voyant vert ou rouge selon l'atteinte de l'objectif
+  let voyant = "⚪";
+  if (c.statut === "cible_atteinte" || c.statut === "vendue") voyant = "🟢";
+  else if (c.statut === "delai_depasse") voyant = "🔴";
+
   return `<div class="carte"><div class="clic" onclick="basculer('${k}')">
-    <div class="haut"><div><span class="nom">${esc(a.nom)}</span> <span class="tick">${esc(a.ticker)}${a.strategie ? " · " + esc(a.strategie) : ""}</span></div>
+    <div class="haut"><div><span class="nom">${voyant} ${esc(a.nom)}</span> <span class="tick">${esc(a.ticker)}${a.strategie ? " · " + esc(a.strategie) : ""}</span></div>
       <span class="badge ${c.statut}">${LABEL[c.statut] || esc(c.statut)}</span></div>
     <div class="barre"><i style="width:${c.prog.toFixed(0)}%"></i></div>
     <div class="ligne"><span>Entrée ${eur(c.entree)}</span><span>${c.fin ? "Sortie" : "Actuel"} ${eur(c.px)}</span><span>Sortie visée ${eur(a.prix_cible)} (+${((a.prix_cible / a.prix_alerte - 1) * 100).toFixed(0)} %)</span></div>
@@ -175,15 +167,6 @@ function afficher() {
     <div><b class="${total >= 0 ? "pos" : "neg"}">${total >= 0 ? "+" : ""}${eur(total)}</b><span>gain net estimé (frais et prélèvements inclus)</span></div>
     <div><b>${fin.length ? Math.round(gagnees / fin.length * 100) + " %" : "—"}</b><span>réussite (${gagnees}/${fin.length} terminées)</span></div>
     <div><b>${masquees.length}</b><span>non prises (masquées)</span></div>`;
-  const grp = {};
-  fin.forEach(([a, c]) => { const k = a.strategie || "5 voyants"; (grp[k] = grp[k] || []).push(c.net); });
-  const moy = t => t.length ? t.reduce((s, x) => s + x, 0) / t.length : 0;
-  $("#bilan").innerHTML = Object.keys(grp).length ? "<h2>Bilan par stratégie (terminées)</h2>" + Object.entries(grp).map(([k, v]) => {
-    const g = v.filter(x => x > 0), p = v.filter(x => x <= 0);
-    return `<div class="carte"><div class="haut"><span class="nom">${esc(k)}</span><span class="tick">${v.length} trades${v.length < 20 ? " · échantillon trop faible (< 20)" : ""}</span></div>
-      <div class="ligne"><span>Réussite ${Math.round(g.length / v.length * 100)} %</span><span>Gain moyen ${eur(moy(g))}</span><span>Perte moyenne ${eur(moy(p))}</span></div>
-      <div class="ligne" style="margin-top:6px"><span>Espérance par trade</span><span class="gain ${moy(v) >= 0 ? "pos" : "neg"}">${eur(moy(v))}</span></div></div>`;
-  }).join("") : "";
   let html = "";
   if (ouv.length) html += "<h2>En cours</h2>" + ouv.map(([a]) => carte(a)).join("");
   if (fin.length) html += "<h2>Terminées</h2>" + fin.map(([a]) => carte(a)).join("");
@@ -193,10 +176,10 @@ function afficher() {
   }
   $("#liste").innerHTML = html || '<div class="vide">Aucune alerte pour l\'instant.</div>';
   const m = DATA.maj ? new Date(DATA.maj).toLocaleString("fr-FR", {dateStyle: "short", timeStyle: "short"}) : "jamais";
-  let texte = "Cours mis à jour : " + m + (DATA.hors_ligne ? " (hors ligne)" : "") + " · cours différés";
+  let texte = "Cours mis à jour : " + m + (DATA.hors_ligne ? " (hors ligne)" : "");
   if (STATUT && STATUT.heure_paris) {
     const p = new Date(STATUT.heure_paris).toLocaleString("fr-FR", {dateStyle: "short", timeStyle: "short"});
-    texte += ` · Dernier passage du script : ${p} (${STATUT.historiques_recus ?? 0} titres analysés, ${STATUT.passent_filtre_technique ?? 0} retenus au filtre technique, ${STATUT.mails_envoyes ?? 0} mail(s))`;
+    texte += ` · Dernier passage : ${p} (${STATUT.historiques_recus ?? 0} titres analysés)`;
   }
   $("#maj").textContent = texte;
   $("#frais").value = FRAIS_PCT();
