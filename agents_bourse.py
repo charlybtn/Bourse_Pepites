@@ -61,7 +61,6 @@ GMAIL_APP_PASSWORD = os.getenv("GMAIL_APP_PASSWORD")
 DEST_EMAIL = os.getenv("DEST_EMAIL") or GMAIL_USER
 MARKETAUX_API_KEY = os.getenv("MARKETAUX_API_KEY")
 GEMINI_API_KEY = os.getenv("GEMINI_API_KEY")
-# Modèles essayés dans l'ordre (le premier qui répond est gardé). Modifiable : GEMINI_MODEL="modele1,modele2"
 GEMINI_MODELES = [m.strip() for m in (os.getenv("GEMINI_MODEL") or "gemini-3.5-flash-lite,gemini-3.6-flash,gemini-3.8-flash,gemini-2.5-flash").split(",") if m.strip()]
 
 GITHUB_TOKEN = os.getenv("GITHUB_TOKEN")
@@ -72,45 +71,47 @@ GITHUB_HEADERS = {
 }
 
 # --- Critères de l'utilisateur
-PRIX_MAX = float(os.getenv("PRIX_MAX", "250"))                           # prix maximal d'une action (budget : 250 € par achat ; au-dessus de 125 €, une seule action)
+PRIX_MAX = float(os.getenv("PRIX_MAX", "250"))
 PRIX_MIN = 1.0
 SCORE_MIN = 65
 FORMULE = (os.getenv("FORMULE_FORTUNEO") or "starter").lower()
 BUDGET_PAR_TRADE = float(os.getenv("BUDGET_PAR_TRADE", "250"))
-OBJECTIF_NET = float(os.getenv("OBJECTIF_NET", "0.06"))           # +6 % net de frais et de prélèvements
+OBJECTIF_NET = float(os.getenv("OBJECTIF_NET", "0.06"))
 TAUX_PRELEVEMENTS = float(os.getenv("TAUX_PRELEVEMENTS", "0.172"))
-HORIZON_MAX_SEANCES = int(os.getenv("HORIZON_SEANCES", "40"))        # durée maximale visée, en séances de bourse (40 séances = environ 56 jours)
-TAUX_REUSSITE_MIN = float(os.getenv("TAUX_REUSSITE_MIN", "0.45"))        # méthode historique : uniquement en repli si la simulation est impossible
-# --- Simulation de trajectoires (critère principal de sélection)
-TAUX_SIMULATION_MIN = float(os.getenv("TAUX_SIMULATION_MIN", "0.50"))    # chance minimale d'atteindre le prix de vente minimal (50 % = 1 chance sur 2)
-NB_TRAJECTOIRES = int(os.getenv("NB_TRAJECTOIRES", "3000"))              # trajectoires simulées par titre
-NB_PAIRS = int(os.getenv("NB_PAIRS", "10"))                              # entreprises de la même place les plus corrélées au titre
-TILT_ACTUALITES_PCT = float(os.getenv("TILT_ACTUALITES_PCT", "3"))      # effet maximal des actualités sur l'horizon (en %) : hypothèse bornée, non calibrée
-SIM_MARGE_PREFILTRE = float(os.getenv("SIM_MARGE_PREFILTRE", "0.10"))    # pré-filtre hors ligne : seuil abaissé de cette marge avant tout appel à Yahoo
-SIM_HISTORIQUE_SEANCES = 500                                             # séances d'historique utilisées (environ 2 ans)
-SIM_BLOC = 5                                                             # taille des blocs de jours tirés ensemble (conserve la volatilité qui dure)
+HORIZON_MAX_SEANCES = int(os.getenv("HORIZON_SEANCES", "40"))
+TAUX_REUSSITE_MIN = float(os.getenv("TAUX_REUSSITE_MIN", "0.45"))
+TAUX_SIMULATION_MIN = float(os.getenv("TAUX_SIMULATION_MIN", "0.50"))
+NB_TRAJECTOIRES = int(os.getenv("NB_TRAJECTOIRES", "3000"))
+NB_PAIRS = int(os.getenv("NB_PAIRS", "10"))
+TILT_ACTUALITES_PCT = float(os.getenv("TILT_ACTUALITES_PCT", "3"))
+
+# --- Modification demandée : Marge de pré-filtre ramenée à 6 % (0.06)
+SIM_MARGE_PREFILTRE = float(os.getenv("SIM_MARGE_PREFILTRE", "0.06"))
+
+SIM_HISTORIQUE_SEANCES = 500
+SIM_BLOC = 5
 VOLATILITE_MIN = 1.5
-GAIN_NET_MIN_EUR = float(os.getenv("GAIN_NET_MIN_EUR", "60"))            # gain net minimal (après frais et prélèvements), même en achetant au prix maximum
+GAIN_NET_MIN_EUR = float(os.getenv("GAIN_NET_MIN_EUR", "60"))
 SEUIL_ANALYSTES = 0.60
 MIN_ANALYSTES = 3
 EVENEMENT_JOURS = 7
 
 # --- Recherche
-MAX_DOSSIERS = int(os.getenv("MAX_DOSSIERS", "10000"))            # nombre maximal de titres analysés (les plus liquides d'abord)
-PAGES_PAR_PLACE = int(os.getenv("PAGES_PAR_PLACE", "15"))         # 15 pages de 100 titres par place boursière
+MAX_DOSSIERS = int(os.getenv("MAX_DOSSIERS", "10000"))
+PAGES_PAR_PLACE = int(os.getenv("PAGES_PAR_PLACE", "15"))
 SEUILS_VOLUME = sorted({int(x) for x in (os.getenv("SEUILS_VOLUME") or "10000,3000,1000,300").split(",") if x.strip()}, reverse=True)
-OBJECTIF_TITRES = int(os.getenv("OBJECTIF_TITRES", "6000"))       # objectif affiché dans les logs (la recherche va au-delà si Yahoo le permet)
-SEUIL_DECOUPAGE = int(os.getenv("SEUIL_DECOUPAGE", "400"))         # au-delà de ce nombre de résultats, la requête est découpée par secteur
+OBJECTIF_TITRES = int(os.getenv("OBJECTIF_TITRES", "6000"))
+SEUIL_DECOUPAGE = int(os.getenv("SEUIL_DECOUPAGE", "400"))
 TAILLE_LOT_TELECHARGEMENT = 50
-DUREE_MAX_MINUTES = float(os.getenv("DUREE_MAX_MINUTES", "25"))   # garde-fou : arrêt des téléchargements au-delà
+DUREE_MAX_MINUTES = float(os.getenv("DUREE_MAX_MINUTES", "25"))
 
-# --- Modification demandée : Mémoire des alertes portée à 365 jours (1 an)
-DELAI_MEMOIRE_JOURS = 365
+# --- Modification demandée : Mémoire des alertes / anti-mail fixé à 30 jours (1 mois)
+DELAI_MEMOIRE_JOURS = 30
 
-FREQUENCE_MINUTES = 120                                           # boucle locale uniquement
+FREQUENCE_MINUTES = 120
 FENETRE_DEBUT = (8, 0)
 FENETRE_FIN = (17, 30)
-CRENEAUX_HEURES = (8, 10, 12, 14, 16)                             # GitHub Actions : heures de Paris des passages
+CRENEAUX_HEURES = (8, 10, 12, 14, 16)
 CACHE_CANDIDATS_MIN = 60
 CACHE_ACTUS_MIN = 60
 SOURCE_CANDIDATS = (os.getenv("SOURCE_CANDIDATS") or "auto").lower()
@@ -118,10 +119,9 @@ FICHIER_CRIBLE = Path(os.getenv("FICHIER_CRIBLE") or (DOSSIER / "crible_output.c
 FONDAMENTAL_LOCAL = env_bool("FONDAMENTAL_LOCAL", True)
 FICHIER_STATUT = DOSSIER / "derniere_execution.json"
 
-# --- Options
 ACTUS_OBLIGATOIRES = env_bool("ACTUS_OBLIGATOIRES", False)
 SEUIL_SENTIMENT_NEGATIF = -0.10
-CIBLE_MAX_PCT = float(os.getenv("CIBLE_MAX_PCT", "0"))                   # plafond de la hausse visée, en % (0 = aucun plafond : la cible suit le backtest)
+CIBLE_MAX_PCT = float(os.getenv("CIBLE_MAX_PCT", "0"))
 VALEUR_JOUR_MIN = float(os.getenv("VALEUR_JOUR_MIN", "200000"))
 SPREAD_MAX_PCT = float(os.getenv("SPREAD_MAX_PCT", "0.8"))
 ECART_ACHAT_MAX_PCT = float(os.getenv("ECART_ACHAT_MAX_PCT", "1.0"))
@@ -130,7 +130,7 @@ ATR_EXPLOSIF_MIN = float(os.getenv("ATR_EXPLOSIF_MIN", "3.0"))
 VOLUME_RATIO_MIN = float(os.getenv("VOLUME_RATIO_MIN", "2.0"))
 GAP_EPISODE = 5
 MIN_EPISODES = int(os.getenv("MIN_EPISODES", "7"))
-FILTRE_ANALYSTES = env_bool("FILTRE_ANALYSTES", False)             # avis des analystes : information seulement (1 = redevient bloquant)
+FILTRE_ANALYSTES = env_bool("FILTRE_ANALYSTES", False)
 FILTRE_MARCHE = env_bool("FILTRE_MARCHE", False)
 
 MARCHE_INDICE = "^STOXX50E"
@@ -1364,6 +1364,7 @@ def agent_analyse_fondamentale(titre, memoire):
         modele = None
 
     if modele is not None:
+        # Modification demandée : Marge de pré-filtre à 6 % (0.06)
         taux_pre = max(0.05, TAUX_SIMULATION_MIN - SIM_MARGE_PREFILTRE)
         cible_pre, sim_pre = evaluer_cible(titre, modele, None, TILT_ACTUALITES_PCT, prix_min, graine, taux_pre)
         if cible_pre is None:
