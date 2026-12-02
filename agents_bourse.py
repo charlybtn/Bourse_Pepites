@@ -146,7 +146,7 @@ ISIN_RE = re.compile(r"^[A-Z]{2}[A-Z0-9]{9}[0-9]$")
 EUROPEAN_EXCHANGES = [
     "PAR", "GER", "FRA", "BER", "DUS", "HAM", "MUN", "STU",
     "AMS", "BRU", "LIS", "MIL", "MCE", "VIE", "ATH", "IST",
-    "HEL", "TAL", "RIG", "LIT", "PRA", "BUD", "BVB", "WSE",
+    "HEL", "TAL", "LIT", "PRA", "BUD", "BVB", "WSE",
     "CPH", "STO", "OSL", "ICE", "SWX", "LSE", "DUB",
 ]
 
