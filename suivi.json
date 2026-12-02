@@ -12,8 +12,8 @@
    "strategie": "explosif",
    "prix_achat_max": 4.54,
    "duree_estimee_seances": 15,
-   "prix_actuel": 4.658,
-   "seances": 3,
+   "prix_actuel": 4.618,
+   "seances": 5,
    "statut": "en_cours",
    "historique": [
     [
@@ -1031,6 +1031,14 @@
     [
      "2026-11-30",
      4.658
+    ],
+    [
+     "2026-12-01",
+     4.62
+    ],
+    [
+     "2026-12-02",
+     4.618
     ]
    ]
   },
@@ -1046,8 +1054,8 @@
    "strategie": "5 voyants",
    "prix_achat_max": 7.55,
    "duree_estimee_seances": 14,
-   "prix_actuel": 7.4,
-   "seances": 2,
+   "prix_actuel": 7.48,
+   "seances": 3,
    "statut": "en_cours",
    "historique": [
     [
@@ -2057,6 +2065,10 @@
     [
      "2026-11-30",
      7.4
+    ],
+    [
+     "2026-12-01",
+     7.48
     ]
    ]
   },
@@ -2616,8 +2628,8 @@
    "strategie": "5 voyants",
    "prix_achat_max": 53.39,
    "duree_estimee_seances": 13,
-   "prix_actuel": 52.58,
-   "seances": 1,
+   "prix_actuel": 54.16,
+   "seances": 3,
    "statut": "en_cours",
    "historique": [
     [
@@ -3627,6 +3639,14 @@
     [
      "2026-11-30",
      52.58
+    ],
+    [
+     "2026-12-01",
+     54.32
+    ],
+    [
+     "2026-12-02",
+     54.16
     ]
    ]
   },
@@ -3642,8 +3662,8 @@
    "strategie": "5 voyants",
    "prix_achat_max": 18.61,
    "duree_estimee_seances": 17,
-   "prix_actuel": 18.605,
-   "seances": 1,
+   "prix_actuel": 18.835,
+   "seances": 3,
    "statut": "en_cours",
    "historique": [
     [
@@ -4657,6 +4677,14 @@
     [
      "2026-11-30",
      18.605
+    ],
+    [
+     "2026-12-01",
+     18.9
+    ],
+    [
+     "2026-12-02",
+     18.835
     ]
    ]
   },
@@ -4672,8 +4700,8 @@
    "strategie": "5 voyants",
    "prix_achat_max": 68.58,
    "duree_estimee_seances": 15,
-   "prix_actuel": 68.85,
-   "seances": 1,
+   "prix_actuel": 71.1,
+   "seances": 3,
    "statut": "en_cours",
    "historique": [
     [
@@ -5679,6 +5707,14 @@
     [
      "2026-11-30",
      68.85
+    ],
+    [
+     "2026-12-01",
+     70.45
+    ],
+    [
+     "2026-12-02",
+     71.1
     ]
    ]
   },
@@ -5694,8 +5730,8 @@
    "strategie": "5 voyants",
    "prix_achat_max": 32.38,
    "duree_estimee_seances": 11,
-   "prix_actuel": 31.96,
-   "seances": 1,
+   "prix_actuel": 31.56,
+   "seances": 3,
    "statut": "en_cours",
    "historique": [
     [
@@ -6705,6 +6741,14 @@
     [
      "2026-11-30",
      31.96
+    ],
+    [
+     "2026-12-01",
+     32.16
+    ],
+    [
+     "2026-12-02",
+     31.56
     ]
    ]
   },
@@ -6720,8 +6764,8 @@
    "strategie": "5 voyants",
    "prix_achat_max": 7.65,
    "duree_estimee_seances": 15,
-   "prix_actuel": 7.61,
-   "seances": 1,
+   "prix_actuel": 7.66,
+   "seances": 3,
    "statut": "en_cours",
    "historique": [
     [
@@ -7731,6 +7775,14 @@
     [
      "2026-11-30",
      7.61
+    ],
+    [
+     "2026-12-01",
+     7.725
+    ],
+    [
+     "2026-12-02",
+     7.66
     ]
    ]
   },
@@ -7746,8 +7798,8 @@
    "strategie": "5 voyants",
    "prix_achat_max": 6.16,
    "duree_estimee_seances": 17,
-   "prix_actuel": 5.99,
-   "seances": 1,
+   "prix_actuel": 6.085,
+   "seances": 3,
    "statut": "en_cours",
    "historique": [
     [
@@ -8757,6 +8809,14 @@
     [
      "2026-11-30",
      5.99
+    ],
+    [
+     "2026-12-01",
+     6.12
+    ],
+    [
+     "2026-12-02",
+     6.085
     ]
    ]
   },
@@ -8772,8 +8832,8 @@
    "strategie": "explosif",
    "prix_achat_max": 29.29,
    "duree_estimee_seances": 21,
-   "prix_actuel": 29.2,
-   "seances": 1,
+   "prix_actuel": 29.05,
+   "seances": 3,
    "statut": "en_cours",
    "historique": [
     [
@@ -9791,6 +9851,14 @@
     [
      "2026-11-30",
      29.2
+    ],
+    [
+     "2026-12-01",
+     29.1
+    ],
+    [
+     "2026-12-02",
+     29.05
     ]
    ]
   },
@@ -9806,8 +9874,8 @@
    "strategie": "explosif",
    "prix_achat_max": 8.22,
    "duree_estimee_seances": 16,
-   "prix_actuel": 8.17,
-   "seances": 0,
+   "prix_actuel": 8.023,
+   "seances": 1,
    "statut": "en_cours",
    "historique": [
     [
@@ -10807,11 +10875,15 @@
      8.136
     ],
     [
+     "2026-12-01",
+     8.14
+    ],
+    [
      "2026-12-02",
-     8.17
+     8.023
     ]
    ]
   }
  ],
- "maj": "2026-12-02T09:03:24.130800+01:00"
+ "maj": "2026-12-02T11:02:19.124371+01:00"
 }
