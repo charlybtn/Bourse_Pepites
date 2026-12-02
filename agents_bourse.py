@@ -144,10 +144,21 @@ ISIN_RE = re.compile(r"^[A-Z]{2}[A-Z0-9]{9}[0-9]$")
 
 # Tous les codes d'échange européens valides pour Yahoo Finance
 EUROPEAN_EXCHANGES = [
-    "PAR", "GER", "FRA", "BER", "DUS", "HAM", "MUN", "STU",
-    "AMS", "BRU", "LIS", "MIL", "MCE", "VIE", "ATH", "IST",
-    "HEL", "TAL", "LIT", "PRA", "BUD", "BVB", "WSE",
-    "CPH", "STO", "OSL", "ICE", "SWX", "LSE", "DUB",
+    # Codes reconnus par yfinance EquityQuery.valid_values (liste officielle)
+    # Allemagne
+    "BER", "DUS", "EUX", "FRA", "HAM", "HAN", "GER", "MUN", "STU",
+    # Autriche, Belgique, Suisse
+    "VIE", "BRU", "EBS",
+    # Danemark, Estonie, Finlande
+    "CPH", "TAL", "HEL",
+    # Espagne, France, Royaume-Uni
+    "MAD", "MCE", "ENX", "PAR", "AQS", "CXE", "IOB", "LSE",
+    # Grèce, Hongrie, Irlande, Islande
+    "ATH", "BUD", "ISE", "ICE",
+    # Italie, Lituanie, Lettonie
+    "MDD", "MIL", "TLO", "LIT", "RIS",
+    # Pays-Bas, Norvège, Pologne, Portugal, Roumanie, Suède
+    "AMS", "DXE", "OSL", "WSE", "LIS", "BVB", "STO",
 ]
 
 # Tranches de prix larges
@@ -1029,7 +1040,7 @@ def _requete_yahoo(exchange_list, prix_bas, prix_haut, secteur=None):
     criteres = [
         EquityQuery("is-in", ["exchange"] + exchange_list),
         EquityQuery("gte", ["intradayprice", prix_bas]),
-        EquityQuery("lt", ["intradayprice", prix_haut]),
+        EquityQuery("lte", ["intradayprice", prix_haut]),
     ]
     if secteur:
         criteres.append(EquityQuery("eq", ["sector", secteur]))
