@@ -65,7 +65,7 @@ def _headers():
 
 
 # --- Critères principaux
-PRIX_MAX = 500.0  # Élargi pour capter plus de titres
+PRIX_MAX = 250.0  # Plafond strict : aucune action au-dessus de 250 €
 PRIX_MIN = 1.0
 SCORE_MIN = int(os.getenv("SCORE_MIN", "30"))
 FORMULE = (os.getenv("FORMULE_FORTUNEO") or "starter").lower()
@@ -89,7 +89,7 @@ SIM_HISTORIQUE_SEANCES = 500
 SIM_BLOC = 5
 
 # --- Recherche
-MAX_DOSSIERS = int(os.getenv("MAX_DOSSIERS", "6000"))
+MAX_DOSSIERS = int(os.getenv("MAX_DOSSIERS", "10000"))  # limite technique Yahoo
 TAILLE_LOT_TELECHARGEMENT = int(os.getenv("TAILLE_LOT_TELECHARGEMENT", "100"))
 VOLUME_MIN_SCREENER = int(os.getenv("VOLUME_MIN_SCREENER", "1000"))
 
@@ -109,7 +109,7 @@ CRENEAUX_HEURES = (8, 10, 12, 14, 16)
 
 CACHE_CANDIDATS_MIN = 60
 CACHE_ACTUS_MIN = 60
-SOURCE_CANDIDATS = (os.getenv("SOURCE_CANDIDATS") or "auto").lower()
+SOURCE_CANDIDATS = (os.getenv("SOURCE_CANDIDATS") or "yahoo").lower()
 FICHIER_CRIBLE = Path(os.getenv("FICHIER_CRIBLE") or (DOSSIER / "crible_output.csv"))
 FONDAMENTAL_LOCAL = env_bool("FONDAMENTAL_LOCAL", True)
 
@@ -144,15 +144,16 @@ ISIN_RE = re.compile(r"^[A-Z]{2}[A-Z0-9]{9}[0-9]$")
 
 # Tous les codes d'échange européens valides pour Yahoo Finance
 EUROPEAN_EXCHANGES = [
-    "PAR", "GER", "FRA", "BER", "DUS", "HAM", "MUN", "STU",  # France, Allemagne
-    "AMS", "BRU", "LIS", "MIL", "MCE", "VIE", "ATH", "ISE",  # Euronext & autres
-    "HEL", "TAL", "RIS", "LIT", "PRA", "BUD", "BVB", "WSE",  # Europe de l'Est
+    "PAR", "GER", "FRA", "BER", "DUS", "HAM", "MUN", "STU",
+    "AMS", "BRU", "LIS", "MIL", "MCE", "VIE", "ATH", "IST",
+    "HEL", "TAL", "RIG", "LIT", "PRA", "BUD", "BVB", "WSE",
+    "CPH", "STO", "OSL", "ICE", "SWX", "LSE", "DUB",
 ]
 
 # Tranches de prix larges
 TRANCHES_PRIX = [
-    (1.0, 5.0), (5.0, 15.0), (15.0, 30.0),
-    (30.0, 60.0), (60.0, 120.0), (120.0, 250.0), (250.0, 500.0)
+    (PRIX_MIN, 5.0), (5.0, 15.0), (15.0, 30.0),
+    (30.0, 60.0), (60.0, 120.0), (120.0, PRIX_MAX)
 ]
 
 SECTEURS_YAHOO = [
@@ -204,8 +205,12 @@ def envoyer_notification(texte, sujet=None):
         }
         try:
             r = requests.post(url, json=payload, timeout=15)
-            if r.status_code != 200:
-                log.warning("Erreur Telegram (code %d) : %s", r.status_code, r.text)
+            try:
+                retour = r.json()
+            except ValueError:
+                retour = {}
+            if r.status_code != 200 or not retour.get("ok", False):
+                log.warning("Erreur Telegram (code %d) : %s", r.status_code, r.text[:500])
                 succes = False
         except requests.RequestException as e:
             log.error("Erreur réseau Telegram : %s", type(e).__name__)
@@ -384,7 +389,10 @@ def frais(montant):
 
 
 def quantite_pour(prix):
-    return max(1, int(BUDGET_PAR_TRADE // prix))
+    if prix is None or not math.isfinite(float(prix)) or prix <= 0:
+        return 0
+    quantite = int(BUDGET_PAR_TRADE // prix)
+    return quantite if quantite >= 1 else 0
 
 
 def prix_minimum_pour_objectif_net(prix_achat):
@@ -472,13 +480,14 @@ def indices_cas(h, signal=None):
     if signal is not None:
         debuts, dernier = [], -10 ** 9
         for i in range(n):
-            if bool(signal.iloc[i]):
-                if i - dernier > GAP_EPISODE:
-                    debuts.append(i)
+            if bool(signal.iloc[i]) and i - dernier > HORIZON_MAX_SEANCES:
+                debuts.append(i)
                 dernier = i
         if len(debuts) >= MIN_EPISODES:
-            return debuts, "épisodes"
-    return list(range(n)), "global"
+            return debuts, "épisodes non chevauchants"
+
+    pas = max(1, HORIZON_MAX_SEANCES)
+    return list(range(0, n, pas)), "global espacé"
 
 
 def borne_basse(k, n, z=1.28):
@@ -1021,7 +1030,6 @@ def _requete_yahoo(exchange_list, prix_bas, prix_haut, secteur=None):
         EquityQuery("is-in", ["exchange"] + exchange_list),
         EquityQuery("gte", ["intradayprice", prix_bas]),
         EquityQuery("lt", ["intradayprice", prix_haut]),
-        EquityQuery("gt", ["avgdailyvol3m", VOLUME_MIN_SCREENER]),
     ]
     if secteur:
         criteres.append(EquityQuery("eq", ["sector", secteur]))
@@ -1065,22 +1073,29 @@ def _collecter(requete, libelle):
 
 
 def _ajouter_candidat(candidats, rejets, quote):
-    sym = quote.get("symbol", "")
-    if not sym or sym in candidats:
+    sym = (quote.get("symbol") or "").strip().upper()
+    if not sym or sym in candidats or quote.get("quoteType") != "EQUITY":
         return
-    if quote.get("quoteType") != "EQUITY":
-        return
-    if not any(sym.endswith(s) for s in [".PA", ".AS", ".BR", ".DE", ".MI", ".MC", ".LS", ".HE", ".VI", ".AT", ".IR", ".TL", ".RG", ".VS", ".PRA", ".BUD", ".BVB", ".WSE"]):
+
+    # Les places sont filtrées par la requête Yahoo. Pas de second filtre
+    # suffixe incomplet qui pourrait exclure des sociétés européennes valides.
+    devise = quote.get("currency")
+    if devise not in (None, "EUR"):
         if sym not in rejets:
-            rejets.add(sym); compter("rejet_suffixe")
+            rejets.add(sym)
+            compter("rejet_devise")
         return
-    if quote.get("currency") not in (None, "EUR"):
-        if sym not in rejets:
-            rejets.add(sym); compter("rejet_devise")
+
+    try:
+        prix = float(quote.get("regularMarketPrice"))
+    except (TypeError, ValueError):
+        prix = None
+    if prix is not None and not (PRIX_MIN <= prix <= PRIX_MAX):
+        compter("rejet_prix_screener")
         return
-    prix = quote.get("regularMarketPrice")
+
     volume = quote.get("averageDailyVolume3Month") or 0
-    candidats[sym] = {"prix": prix, "liquidite": (prix or 0) * volume}
+    candidats[sym] = {"prix": prix, "liquidite": (prix or 0) * float(volume or 0)}
 
 
 def agent_screener_yahoo():
@@ -1107,10 +1122,10 @@ def agent_screener_yahoo():
         anomalie("Le screener Yahoo n'a renvoyé aucun titre : utilisation de la liste de secours.")
         return {t: {"prix": None, "liquidite": 0} for t in TICKERS_SECOURS}, True
 
-    tries = sorted(candidats, key=lambda s: candidats[s]["liquidite"], reverse=True)
-    garde = {s: candidats[s] for s in tries[:MAX_DOSSIERS]}
-    log.info("Agent 1 : %d titres uniques en EUR, %d conservés.", len(candidats), len(garde))
-    return garde, False
+    # Aucun écrémage par liquidité avant l'entonnoir : tous les résultats
+    # reçus du screener sont transmis à l'agent de filtrage.
+    log.info("Agent 1 : %d titres uniques en EUR transmis à l'entonnoir.", len(candidats))
+    return candidats, False
 
 
 def source_candidats():
@@ -1127,7 +1142,7 @@ def lire_crible():
             echantillon = f.read(4096)
             f.seek(0)
             try:
-                dialecte = csv.Sniffer().sniff(echantillon, delimiters=",;\t")
+                dialecte = csv.Sniffer().sniff(echantillon, delimiters=",;\\t")
             except csv.Error:
                 dialecte = csv.excel
             lecteur = csv.DictReader(f, dialect=dialecte)
@@ -1141,16 +1156,23 @@ def lire_crible():
         anomalie(f"Lecture du fichier Crible impossible ({type(e).__name__}).")
         return {}
 
+    suffixes_europe = (
+        ".PA", ".AS", ".BR", ".DE", ".F", ".BE", ".MI", ".MC", ".LS",
+        ".HE", ".VI", ".AT", ".IR", ".TL", ".RG", ".VS", ".PR", ".BD",
+        ".DU", ".HM", ".MU", ".SG", ".SW", ".OL", ".CO", ".ST", ".WA", ".IS"
+    )
     candidats, rejetes = {}, []
-    for sym in symboles:
+    for sym in dict.fromkeys(symboles):
         if not sym:
             continue
-        if sym.endswith(SUFFIXES):
+        if sym.endswith(suffixes_europe):
             candidats[sym] = {"prix": None, "liquidite": 0}
         else:
             rejetes.append(sym)
     compter("rejet_suffixe", len(rejetes))
-    return dict(list(candidats.items())[:MAX_DOSSIERS])
+    log.info("Crible : %d symboles acceptés, %d ignorés (suffixe non reconnu).",
+             len(candidats), len(rejetes))
+    return candidats
 
 
 def agent_actualites():
@@ -1324,6 +1346,15 @@ def construire_mail(r):
 def agent_analyse_fondamentale(titre, memoire, graine):
     ticker = titre["ticker"]
 
+    # Garde-fou absolu sur le cours et sur le budget par transaction.
+    if not titre.get("prix") or titre["prix"] > PRIX_MAX:
+        compter("rejet_prix")
+        return None
+    quantite = quantite_pour(titre["prix"])
+    if quantite < 1:
+        compter("rejet_budget")
+        return None
+
     if deja_envoye_recemment(ticker, memoire):
         compter("rejet_deja_alerte")
         return None
@@ -1407,7 +1438,7 @@ def agent_analyse_fondamentale(titre, memoire, graine):
             return None
 
     nom, isin, pea, source_pea = infos_entreprise(t, info, ticker)
-    if pea == "Inconnu":
+    if pea != "Oui":
         compter("rejet_pea_indetermine")
         return None
     if pea != "Oui":
@@ -1471,9 +1502,9 @@ def agent_analyse_fondamentale(titre, memoire, graine):
 
     anomalies = []
     if isin == "Inconnu":
-        anomalies.append("ISIN non trouvé : à vérifier avant l'ordre"
-                         + ("; éligibilité PEA déduite du pays, à confirmer chez Fortuneo"
-                            if source_pea == "pays" else ""))
+        anomalies.append("ISIN non trouvé : à vérifier avant l'ordre")
+    if source_pea in ("isin", "pays"):
+        anomalies.append("Éligibilité PEA estimée à partir des données Yahoo (ISIN/pays) : confirmation indispensable dans la fiche valeur Fortuneo avant tout ordre.")
     if not info_actu:
         txt = f"Marketaux : aucune actualité exploitable ({msg_actu.rstrip('.')})"
         if titres_y:
@@ -1509,9 +1540,12 @@ def score_pepite(r):
     p = r.get("p_cible")
     if p is None:
         p = (r.get("taux_hist") or 0) / 100
-    gain = r.get("gain_net_eur", 0) or 0
-    duree = max(1, r.get("duree_hist", 1) or 1)
-    return (p, gain, 1.0 / duree)
+    p = min(1.0, max(0.0, float(p or 0)))
+    gain = float(r.get("gain_net_eur", 0) or 0)
+    perte = float(r.get("perte_potentielle_eur", r.get("cout_total_eur", 0)) or 0)
+    esperance = p * gain - (1 - p) * perte
+    duree = max(1, int(r.get("duree_hist", 1) or 1))
+    return (esperance, p, gain, 1.0 / duree)
 
 
 def verifier_resultat(r):
@@ -1523,7 +1557,7 @@ def verifier_resultat(r):
     if r["isin"] != "Inconnu" and not ISIN_RE.match(r["isin"]):
         problemes.append("ISIN invalide")
     if r["pea"] != "Oui":
-        problemes.append("non éligible PEA")
+        problemes.append("éligibilité PEA non confirmée")
     if r["duree_hist"] is None or r["duree_hist"] > HORIZON_MAX_SEANCES:
         problemes.append("durée estimée invalide")
     return problemes
@@ -1594,10 +1628,8 @@ def agent_superviseur():
         anomalie(f"{tech} titres ont passé le technique mais 0 notification envoyée : "
                  f"filtres d'analyse peut-être trop stricts.")
 
-    if ANOMALIES and STATS.get("mails_envoyes", 0) > 0:
+    if ANOMALIES:
         signaler_au_superviseur("SUPERVISEUR Bourse — anomalies", ANOMALIES)
-    elif ANOMALIES:
-        log.warning("Anomalies détectées (pas d'alerte Telegram car aucune pépite retenue) : %s", ANOMALIES)
 
 
 def candidats_du_moment():
@@ -1695,6 +1727,8 @@ def main():
         log.info("DIAGNOSTIC -> Telegram Chat ID: %s", "OK" if TELEGRAM_CHAT_ID else "MANQUANT")
         log.info("DIAGNOSTIC -> Marketaux Key: %s", "OK" if MARKETAUX_API_KEY else "MANQUANT")
         log.info("DIAGNOSTIC -> Source des candidats: %s", source_candidats())
+        log.info("DIAGNOSTIC -> Prix maximum strict : %.2f EUR", PRIX_MAX)
+        log.info("DIAGNOSTIC -> Pas de coupe par liquidité avant l'entonnoir.")
         if source_candidats() != "yahoo":
             log.info("DIAGNOSTIC -> %s: %s", FICHIER_CRIBLE.name,
                      f"{len(lire_crible())} symboles utilisables" if FICHIER_CRIBLE.exists() else "INTROUVABLE")
