@@ -36,7 +36,7 @@ jobs:
 
       - name: Lancer le scanner
         run: |
-          python scanner_pepites.py --run-now
+          python agents_bourse.py, --run-now
         env:
           TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
           TELEGRAM_CHAT_ID: ${{ secrets.TELEGRAM_CHAT_ID }}
