@@ -1,6 +1,7 @@
 name: Bourse Pepites
 
-# Déclenchement externe via cron-job.org + lancement manuel.
+# cron-job.org peut déclencher workflow_dispatch via l'API GitHub.
+# Le lancement manuel reste disponible dans l'onglet Actions.
 on:
   workflow_dispatch:
 
@@ -8,69 +9,93 @@ permissions:
   contents: write
 
 concurrency:
-  group: bourse
+  group: bourse-pepites
   cancel-in-progress: false
 
 jobs:
-  run-script:
+  scan:
     runs-on: ubuntu-latest
     timeout-minutes: 40
+
     steps:
-      - name: Checkout
+      - name: Récupérer le dépôt
         uses: actions/checkout@v4
         with:
           fetch-depth: 0
 
-      - name: Setup Python
+      - name: Installer Python
         uses: actions/setup-python@v5
         with:
           python-version: "3.12"
+          cache: pip
+          cache-dependency-path: requirements.txt
 
-      - name: Install dependencies
+      - name: Installer les dépendances
         run: |
           python -m pip install --upgrade pip
-          pip install yfinance pandas numpy requests
+          pip install -r requirements.txt
 
-      - name: Run script
+      - name: Vérifier la syntaxe
+        run: |
+          python -m compileall -q agents_bourse.py suivi.py
+
+      - name: Tests unitaires
+        run: python -m pytest -q
+
+      - name: Exécuter le scanner
         run: python agents_bourse.py --une-fois
         env:
-          GMAIL_USER: ${{ secrets.GMAIL_USER }}
-          GMAIL_APP_PASSWORD: ${{ secrets.GMAIL_APP_PASSWORD }}
           TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
           TELEGRAM_CHAT_ID: ${{ secrets.TELEGRAM_CHAT_ID }}
           MARKETAUX_API_KEY: ${{ secrets.MARKETAUX_API_KEY }}
-          GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GITHUB_REPOSITORY: ${{ github.repository }}
+
+          PRIX_MIN: "1"
           PRIX_MAX: "250"
           BUDGET_PAR_TRADE: "250"
+          HORIZON_SEANCES: "30"
+          SCORE_MIN: "50"
+          VALEUR_JOUR_MIN: "100000"
+
+          NB_TRAJECTOIRES: "5000"
+          SIM_BLOC: "5"
+          SIM_HISTORIQUE_SEANCES: "500"
+          TAUX_SIMULATION_MIN: "0.52"
+          TAUX_BORNE_BASSE_MIN: "0.40"
+
+          STOP_ATR_MULTIPLIER: "2"
+          CIBLE_MIN_PCT: "5"
+          CIBLE_MAX_PCT: "0"
+          RISQUE_MAX_TRADE_PCT: "1"
+
+          TAILLE_LOT_TELECHARGEMENT: "80"
           MAX_TICKERS_PAR_RUN: "12000"
-          TAILLE_LOT_TELECHARGEMENT: "100"
+          TICKERS_PAR_RUN: "500"
           DUREE_MAX_MINUTES: "28"
           MARGE_SECURITE_SECONDES: "120"
-          HORIZON_SEANCES: "40"
-          TAUX_SIMULATION_MIN: "0.50"
-          SIM_MARGE_PREFILTRE: "0.10"
-          NB_TRAJECTOIRES: "3000"
-          NB_PAIRS: "10"
-          TILT_ACTUALITES_PCT: "3"
-          GAIN_NET_MIN_EUR: "60"
-          CIBLE_MAX_PCT: "0"
 
-      - name: Publier le site et la progression
+          FILTRE_MARCHE: "false"
+          SCANNER_EXPLOSIF: "true"
+          FONDAMENTAL_LOCAL: "true"
+          FRAIS_POURCENT: "0.35"
+          TAUX_PRELEVEMENTS: "0.186"
+
+      - name: Publier les résultats et la progression
         if: always()
         run: |
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          printf '__pycache__/\n*.pyc\n' >> .git/info/exclude
-          git add -A
-          if git diff --staged --quiet; then
+          printf '__pycache__/\\n*.pyc\\n.pytest_cache/\\n.env\\n' >> .git/info/exclude
+          git add agents_bourse.py suivi.py suivi.json memoire_alertes.json derniere_execution.json etat_scan_progression.json 2>/dev/null || true
+          if git diff --cached --quiet; then
             echo "Aucun changement à publier."
             exit 0
           fi
-          git commit -m "Maj scan bourse $(TZ=Europe/Paris date '+%d/%m/%Y %H:%M')"
-          for essai in 1 2 3; do
+          git commit -m "Mise à jour scanner bourse $(TZ=Europe/Paris date '+%d/%m/%Y %H:%M')"
+          for attempt in 1 2 3; do
             git pull --rebase --autostash && git push && exit 0
-            echo "Envoi raté (essai $essai), nouvelle tentative..."
+            echo "Push échoué, tentative ${attempt}/3"
             sleep 5
           done
           exit 1
