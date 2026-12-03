@@ -1,1 +1,775 @@
+#!/usr/bin/env python3
+# -*- coding: utf-8 -*-
+"""
+Scanner d'actions européennes - Chasseur de Pépites.
+Analyse indicative uniquement : aucune décision ni aucun ordre automatique.
+"""
 
+from __future__ import annotations
+
+import argparse
+import base64
+import csv
+import json
+import logging
+import math
+import os
+import random
+import re
+import sys
+import time
+from dataclasses import dataclass
+from datetime import date, datetime, timedelta
+from pathlib import Path
+from typing import Any
+from zoneinfo import ZoneInfo
+
+import numpy as np
+import pandas as pd
+import requests
+import yfinance as yf
+from yfinance import EquityQuery
+
+ROOT = Path(__file__).resolve().parent
+PARIS = ZoneInfo("Europe/Paris")
+LOG = logging.getLogger("agents_bourse")
+logging.basicConfig(level=os.getenv("LOG_LEVEL", "INFO").upper(),
+                    format="%(asctime)s [%(levelname)s] %(message)s",
+                    handlers=[logging.StreamHandler(sys.stdout)])
+
+
+def env_float(name: str, default: float, minimum: float | None = None) -> float:
+    try:
+        value = float(os.getenv(name, default))
+        if not math.isfinite(value) or (minimum is not None and value < minimum):
+            raise ValueError
+        return value
+    except (TypeError, ValueError):
+        LOG.warning("Variable %s invalide : valeur par défaut %s utilisée", name, default)
+        return default
+
+
+def env_int(name: str, default: int, minimum: int = 1) -> int:
+    try:
+        value = int(os.getenv(name, default))
+        if value < minimum:
+            raise ValueError
+        return value
+    except (TypeError, ValueError):
+        LOG.warning("Variable %s invalide : valeur par défaut %s utilisée", name, default)
+        return default
+
+
+def env_bool(name: str, default: bool = False) -> bool:
+    return os.getenv(name, str(default)).strip().lower() in {"1", "true", "yes", "oui", "on"}
+
+
+def now() -> datetime:
+    return datetime.now(PARIS)
+
+
+@dataclass(frozen=True)
+class Config:
+    price_min: float = env_float("PRIX_MIN", 1.0, 0)
+    price_max: float = env_float("PRIX_MAX", 250.0, 0)
+    budget: float = env_float("BUDGET_PAR_TRADE", 250.0, 1)
+    horizon: int = env_int("HORIZON_SEANCES", 30, 2)
+    score_min: int = env_int("SCORE_MIN", 50, 0)
+    min_daily_value: float = env_float("VALEUR_JOUR_MIN", 100_000, 0)
+    min_volume_ratio: float = env_float("VOLUME_RATIO_MIN", 1.5, 0)
+    max_spread_pct: float = env_float("SPREAD_MAX_PCT", 1.5, 0)
+    simulations: int = env_int("NB_TRAJECTOIRES", 5000, 500)
+    block_size: int = env_int("SIM_BLOC", 5, 1)
+    history_days: int = env_int("SIM_HISTORIQUE_SEANCES", 500, 100)
+    probability_min: float = env_float("TAUX_SIMULATION_MIN", 0.52, 0)
+    lower_bound_min: float = env_float("TAUX_BORNE_BASSE_MIN", 0.40, 0)
+    stop_atr: float = env_float("STOP_ATR_MULTIPLIER", 2.0, 0.1)
+    target_pct: float = env_float("CIBLE_MAX_PCT", 0.0, 0)
+    target_min_pct: float = env_float("CIBLE_MIN_PCT", 5.0, 0)
+    max_candidates: int = env_int("MAX_TICKERS_PAR_RUN", 12000, 100)
+    tickers_per_run: int = env_int("TICKERS_PAR_RUN", 500, 50)
+    batch_size: int = min(100, env_int("TAILLE_LOT_TELECHARGEMENT", 80, 10))
+    runtime_minutes: int = env_int("DUREE_MAX_MINUTES", 28, 1)
+    safety_seconds: int = env_int("MARGE_SECURITE_SECONDES", 120, 0)
+    fundamental_local: bool = env_bool("FONDAMENTAL_LOCAL", True)
+    market_filter: bool = env_bool("FILTRE_MARCHE", False)
+    explosive: bool = env_bool("SCANNER_EXPLOSIF", True)
+    news_required: bool = env_bool("ACTUS_OBLIGATOIRES", False)
+    anti_spam_days: int = env_int("DELAI_ANTI_SPAM_JOURS", 30, 0)
+    commission_rate: float = env_float("FRAIS_POURCENT", 0.35, 0) / 100
+    tax_rate: float = env_float("TAUX_PRELEVEMENTS", 0.186, 0)
+
+
+CFG = Config()
+if CFG.price_min >= CFG.price_max:
+    raise ValueError("PRIX_MIN doit être inférieur à PRIX_MAX")
+
+EXCHANGES = [
+    "BER", "DUS", "EUX", "FRA", "HAM", "HAN", "GER", "MUN", "STU",
+    "VIE", "BRU", "TAL", "HEL", "MAD", "MCE", "ENX", "PAR", "AQS",
+    "ATH", "ISE", "MIL", "TLO", "LIT", "RIS", "AMS", "DXE", "LIS",
+]
+PEA_COUNTRIES = {
+    "france", "germany", "netherlands", "italy", "spain", "belgium",
+    "portugal", "ireland", "luxembourg", "finland", "austria", "greece",
+    "sweden", "denmark", "poland", "czech republic", "czechia", "hungary",
+    "romania", "bulgaria", "croatia", "slovakia", "slovenia", "estonia",
+    "latvia", "lithuania", "malta", "cyprus", "norway", "iceland",
+    "liechtenstein",
+}
+MEMORY_FILE = ROOT / "memoire_alertes.json"
+STATE_FILE = ROOT / "etat_scan_progression.json"
+STATUS_FILE = ROOT / "derniere_execution.json"
+STATS: dict[str, int] = {}
+DEADLINE: float | None = None
+
+
+def count(key: str, amount: int = 1) -> None:
+    STATS[key] = STATS.get(key, 0) + amount
+
+
+def atomic_json(path: Path, data: Any) -> None:
+    path.parent.mkdir(parents=True, exist_ok=True)
+    tmp = path.with_suffix(path.suffix + ".tmp")
+    tmp.write_text(json.dumps(data, ensure_ascii=False, indent=2), encoding="utf-8")
+    tmp.replace(path)
+
+
+def github_enabled() -> bool:
+    return bool(os.getenv("GITHUB_TOKEN") and os.getenv("GITHUB_REPOSITORY"))
+
+
+def github_headers() -> dict[str, str]:
+    token = os.getenv("GITHUB_TOKEN", "")
+    return {"Authorization": f"Bearer {token}", "Accept": "application/vnd.github+json"}
+
+
+def github_read(name: str) -> tuple[Any | None, str | None]:
+    if not github_enabled():
+        path = ROOT / name
+        if not path.exists():
+            return None, None
+        return json.loads(path.read_text(encoding="utf-8")), None
+    repo = os.environ["GITHUB_REPOSITORY"]
+    url = f"https://api.github.com/repos/{repo}/contents/{name}"
+    response = requests.get(url, headers=github_headers(), timeout=20)
+    if response.status_code == 404:
+        return None, None
+    response.raise_for_status()
+    payload = response.json()
+    content = payload.get("content")
+    if not content:
+        raise RuntimeError(f"Contenu GitHub vide pour {name}")
+    return json.loads(base64.b64decode(content).decode("utf-8")), payload.get("sha")
+
+
+def github_write(name: str, data: Any, message: str, sha: str | None = None) -> None:
+    if not github_enabled():
+        atomic_json(ROOT / name, data)
+        return
+    repo = os.environ["GITHUB_REPOSITORY"]
+    url = f"https://api.github.com/repos/{repo}/contents/{name}"
+    for attempt in range(3):
+        payload = {
+            "message": message,
+            "content": base64.b64encode(json.dumps(data, ensure_ascii=False, indent=2).encode()).decode(),
+        }
+        if sha:
+            payload["sha"] = sha
+        response = requests.put(url, headers=github_headers(), json=payload, timeout=20)
+        if response.status_code in (200, 201):
+            return
+        if response.status_code in (409, 422) and attempt < 2:
+            current, sha = github_read(name)
+            time.sleep(1 + attempt)
+            continue
+        response.raise_for_status()
+    raise RuntimeError(f"Écriture GitHub impossible pour {name}")
+
+
+def load_memory() -> dict[str, str]:
+    try:
+        data, _ = github_read(MEMORY_FILE.name)
+        return data if isinstance(data, dict) else {}
+    except Exception as exc:
+        LOG.warning("Mémoire non lue (%s) : anti-doublon local seulement", type(exc).__name__)
+        return {}
+
+
+def save_memory(memory: dict[str, str]) -> None:
+    cutoff = now() - timedelta(days=365)
+    cleaned = {}
+    for ticker, stamp in memory.items():
+        try:
+            if datetime.fromisoformat(stamp) >= cutoff:
+                cleaned[ticker] = stamp
+        except (TypeError, ValueError):
+            continue
+    github_write(MEMORY_FILE.name, cleaned, "Bourse : mise à jour mémoire alertes")
+
+
+def send_telegram(text: str, subject: str | None = None) -> bool:
+    token, chat = os.getenv("TELEGRAM_BOT_TOKEN"), os.getenv("TELEGRAM_CHAT_ID")
+    if not token or not chat:
+        LOG.warning("Telegram non configuré : alerte non envoyée")
+        return False
+    message = (f"📈 {subject}\n\n{text}" if subject else text)
+    url = f"https://api.telegram.org/bot{token}/sendMessage"
+    parts, current = [], ""
+    for line in message.splitlines(keepends=True):
+        if len(current) + len(line) > 3900 and current:
+            parts.append(current)
+            current = ""
+        current += line
+    if current:
+        parts.append(current)
+    ok = True
+    for part in parts:
+        for attempt in range(2):
+            try:
+                response = requests.post(url, json={"chat_id": chat, "text": part,
+                                                     "disable_web_page_preview": True}, timeout=20)
+                body = response.json()
+                if response.status_code == 429 and attempt == 0:
+                    time.sleep(min(30, int(body.get("parameters", {}).get("retry_after", 5))))
+                    continue
+                if response.status_code != 200 or not body.get("ok"):
+                    LOG.error("Telegram erreur %s : %s", response.status_code, response.text[:200])
+                    ok = False
+                break
+            except (requests.RequestException, ValueError) as exc:
+                LOG.warning("Telegram indisponible (%s)", type(exc).__name__)
+                ok = False
+                break
+    return ok
+
+
+def fee(amount: float) -> float:
+    """Commission estimée par côté ; personnaliser selon le tarif réel du courtier."""
+    return max(0.0, amount) * CFG.commission_rate
+
+
+def quantity_for(price: float) -> int:
+    if not math.isfinite(price) or price <= 0:
+        return 0
+    return max(0, int(CFG.budget // price))
+
+
+def net_gain(entry: float, target: float, quantity: int) -> tuple[float, float]:
+    invested = entry * quantity
+    sold = target * quantity
+    cost = invested + fee(invested)
+    gross = sold - fee(sold) - cost
+    net = gross * (1 - CFG.tax_rate) if gross > 0 else gross
+    return net, (net / cost * 100) if cost else 0.0
+
+
+def wilson_lower(successes: int, trials: int, z: float = 1.645) -> float:
+    if trials <= 0:
+        return 0.0
+    p = successes / trials
+    den = 1 + z*z/trials
+    return (p + z*z/(2*trials) - z*math.sqrt(p*(1-p)/trials + z*z/(4*trials*trials))) / den
+
+
+def clean_history(frame: pd.DataFrame) -> pd.DataFrame:
+    if frame is None or frame.empty:
+        return pd.DataFrame()
+    h = frame.copy()
+    if isinstance(h.columns, pd.MultiIndex):
+        h.columns = h.columns.get_level_values(0)
+    required = {"Open", "High", "Low", "Close", "Volume"}
+    if not required.issubset(h.columns):
+        return pd.DataFrame()
+    h = h[list(required)].apply(pd.to_numeric, errors="coerce")
+    h = h.replace([np.inf, -np.inf], np.nan).dropna(subset=["Open", "High", "Low", "Close"])
+    h = h[(h["Close"] > 0) & (h["High"] > 0) & (h["Low"] > 0)]
+    h = h[~h.index.duplicated(keep="last")].sort_index()
+    return h
+
+
+def indicators(h: pd.DataFrame) -> dict[str, float] | None:
+    h = clean_history(h)
+    if len(h) < 210:
+        return None
+    close, high, low, volume = h.Close, h.High, h.Low, h.Volume.fillna(0)
+    delta = close.diff()
+    gains = delta.clip(lower=0).ewm(alpha=1/14, adjust=False).mean()
+    losses = (-delta.clip(upper=0)).ewm(alpha=1/14, adjust=False).mean()
+    rs = gains / losses.replace(0, np.nan)
+    rsi = (100 - 100/(1+rs)).fillna(50)
+    macd = close.ewm(span=12, adjust=False).mean() - close.ewm(span=26, adjust=False).mean()
+    signal = macd.ewm(span=9, adjust=False).mean()
+    hist = macd - signal
+    tr = pd.concat([high-low, (high-close.shift()).abs(), (low-close.shift()).abs()], axis=1).max(axis=1)
+    atr = tr.rolling(14).mean()
+    avg_volume = volume.rolling(20).mean()
+    avg_value = (close * volume).rolling(20).mean()
+    resistance = high.shift(1).rolling(20).max()
+    vol_ratio = volume / avg_volume.replace(0, np.nan)
+    last = -1
+    price = float(close.iloc[last])
+    atr_value = float(atr.iloc[last])
+    if not all(map(math.isfinite, [price, atr_value])) or price <= 0:
+        return None
+    trend = price > float(close.rolling(200).mean().iloc[last])
+    pullback = float((price / close.rolling(20).max().iloc[last] - 1) * 100)
+    breakout = price > float(resistance.iloc[last]) if pd.notna(resistance.iloc[last]) else False
+    volume_ratio = float(vol_ratio.iloc[last]) if pd.notna(vol_ratio.iloc[last]) else 0.0
+    values = {
+        "price": price, "rsi": float(rsi.iloc[last]), "atr": atr_value,
+        "atr_pct": atr_value/price*100, "volume_ratio": volume_ratio,
+        "daily_value": float(avg_value.iloc[last]) if pd.notna(avg_value.iloc[last]) else 0.0,
+        "pullback_pct": pullback, "return_5d_pct": float((price/close.iloc[-6]-1)*100),
+        "return_20d_pct": float((price/close.iloc[-21]-1)*100),
+        "trend": bool(trend), "macd_rising": bool(hist.iloc[-1] > hist.iloc[-2] > hist.iloc[-3]),
+        "breakout": bool(breakout),
+    }
+    return values
+
+
+def technical_score(ind: dict[str, Any]) -> tuple[int, list[str]]:
+    points, reasons = 0, []
+    checks = [
+        (ind["trend"], 20, "cours au-dessus de la MM200"),
+        (ind["macd_rising"], 15, "MACD en amélioration"),
+        (35 <= ind["rsi"] <= 68, 15, "RSI dans une zone constructive"),
+        (ind["volume_ratio"] >= CFG.min_volume_ratio, 15, "volume supérieur à sa moyenne"),
+        (ind["breakout"], 15, "cassure des plus hauts à 20 séances"),
+        (-12 <= ind["pullback_pct"] <= -1, 10, "repli contrôlé"),
+        (ind["daily_value"] >= CFG.min_daily_value, 10, "liquidité suffisante"),
+    ]
+    for condition, score, label in checks:
+        if condition:
+            points += score
+            reasons.append(label)
+    return points, reasons
+
+
+def fundamental_score(info: dict[str, Any]) -> tuple[int | None, list[str]]:
+    """Score léger, fondé sur les champs Yahoo réellement disponibles."""
+    tests: list[tuple[bool | None, int, str]] = []
+    roe = info.get("returnOnEquity")
+    margin = info.get("profitMargins")
+    debt = info.get("debtToEquity")
+    growth = info.get("revenueGrowth")
+    fcf = info.get("freeCashflow")
+    tests.extend([
+        (roe is not None and roe > 0, 25, "ROE positif"),
+        (margin is not None and margin > 0, 20, "marge bénéficiaire positive"),
+        (debt is not None and debt < 150, 20, "endettement contenu"),
+        (growth is not None and growth > 0, 20, "croissance du chiffre d'affaires"),
+        (fcf is not None and fcf > 0, 15, "flux de trésorerie disponible positif"),
+    ])
+    available = [item for item in tests if item[0] is not None]
+    if len(available) < 2:
+        return None, ["données fondamentales insuffisantes"]
+    score = sum(points for passed, points, _ in available if passed)
+    reasons = [label for passed, _, label in available if passed]
+    return int(score), reasons
+
+
+def screener() -> list[str]:
+    """Collecte Yahoo par tranches de prix, puis dédoublonne les symboles."""
+    symbols: set[str] = set()
+    bands = [(CFG.price_min, 5), (5, 15), (15, 30), (30, 60), (60, 120), (120, CFG.price_max)]
+    for low, high in bands:
+        if low >= high:
+            continue
+        query = EquityQuery("and", [
+            EquityQuery("is-in", ["exchange", *EXCHANGES]),
+            EquityQuery("gte", ["intradayprice", low]),
+            EquityQuery("lte", ["intradayprice", high]),
+        ])
+        offset = 0
+        while offset < 10_000 and len(symbols) < CFG.max_candidates:
+            if DEADLINE and time.monotonic() > DEADLINE:
+                return sorted(symbols)
+            try:
+                data = yf.screen(query, size=250, offset=offset,
+                                 sortField="intradaymarketcap", sortAsc=False)
+                quotes = data.get("quotes", []) or []
+            except Exception as exc:
+                LOG.warning("Yahoo screener (%s-%s €) : %s", low, high, type(exc).__name__)
+                break
+            for quote in quotes:
+                symbol = str(quote.get("symbol") or "").upper()
+                currency = quote.get("currency")
+                if symbol and quote.get("quoteType") == "EQUITY" and currency in (None, "EUR"):
+                    symbols.add(symbol)
+            if len(quotes) < 250:
+                break
+            offset += 250
+            time.sleep(0.35)
+    return sorted(symbols)[:CFG.max_candidates]
+
+
+def load_scan_universe() -> tuple[list[str], int, dict[str, Any]]:
+    """Charge l'univers sauvegardé et renvoie le lot courant + curseur."""
+    state = None
+    try:
+        state, _ = github_read("etat_scan_progression.json")
+    except Exception as exc:
+        LOG.warning("État distant indisponible (%s)", type(exc).__name__)
+    if not isinstance(state, dict):
+        path = ROOT / "etat_scan_progression.json"
+        if path.exists():
+            try:
+                state = json.loads(path.read_text(encoding="utf-8"))
+            except Exception:
+                state = None
+
+    if isinstance(state, dict) and isinstance(state.get("candidats"), list):
+        try:
+            created = datetime.fromisoformat(state["cree_le"])
+            if created.tzinfo is None:
+                created = created.replace(tzinfo=PARIS)
+            age = now() - created
+            cursor = int(state.get("curseur", 0))
+            candidates = [str(x) for x in state["candidats"]]
+            if timedelta(0) <= age < timedelta(hours=24) and 0 <= cursor < len(candidates):
+                end = min(cursor + CFG.tickers_per_run, len(candidates))
+                LOG.info("Reprise univers : lot %d-%d sur %d", cursor + 1, end, len(candidates))
+                return candidates[cursor:end], cursor, state
+        except (KeyError, TypeError, ValueError):
+            pass
+
+    candidates = screener()
+    if not candidates:
+        return [], 0, {}
+    state = {"version": 2, "cree_le": now().isoformat(), "curseur": 0,
+             "candidats": candidates}
+    end = min(CFG.tickers_per_run, len(candidates))
+    LOG.info("Nouvel univers : %d titres ; premier lot %d", len(candidates), end)
+    return candidates[:end], 0, state
+
+
+def save_scan_progress(state: dict[str, Any], cursor: int) -> None:
+    state["curseur"] = cursor
+    state["mis_a_jour"] = now().isoformat()
+    try:
+        github_write("etat_scan_progression.json", state, "Bourse : progression du scan")
+    except Exception as exc:
+        LOG.warning("Progression non publiée via API GitHub (%s)", type(exc).__name__)
+        atomic_json(ROOT / "etat_scan_progression.json", state)
+
+
+def download_histories(tickers: list[str]) -> dict[str, pd.DataFrame]:
+    result: dict[str, pd.DataFrame] = {}
+    for start in range(0, len(tickers), CFG.batch_size):
+        if DEADLINE and time.monotonic() > DEADLINE:
+            break
+        batch = tickers[start:start+CFG.batch_size]
+        try:
+            raw = yf.download(batch, period="3y", interval="1d", auto_adjust=True,
+                              group_by="ticker", threads=True, progress=False, timeout=25)
+        except Exception as exc:
+            LOG.warning("Téléchargement lot %d : %s", start, type(exc).__name__)
+            continue
+        if raw is None or raw.empty:
+            continue
+        for ticker in batch:
+            try:
+                part = raw[ticker] if isinstance(raw.columns, pd.MultiIndex) else raw
+                cleaned = clean_history(part)
+                if len(cleaned) >= 210:
+                    result[ticker] = cleaned
+            except (KeyError, TypeError, ValueError):
+                continue
+        LOG.info("Historiques : %d/%d reçus", len(result), min(start+len(batch), len(tickers)))
+    return result
+
+
+def bootstrap_probability(h: pd.DataFrame, target_pct: float, stop_pct: float,
+                          seed: int = 7) -> dict[str, float] | None:
+    """Bootstrap circulaire par blocs. Le stop est prioritaire si cible et stop
+    sont touchés dans la même séance : convention prudente en données journalières."""
+    h = clean_history(h).tail(CFG.history_days + 1)
+    if len(h) < 150 or target_pct <= 0 or stop_pct <= 0:
+        return None
+    close = h.Close.to_numpy(float)
+    high = h.High.to_numpy(float)
+    low = h.Low.to_numpy(float)
+    returns = np.diff(np.log(close))
+    # Amplitude intrajournalière observée, réutilisée comme excursion relative.
+    up = np.maximum(0, high[1:] / close[:-1] - 1)
+    down = np.maximum(0, 1 - low[1:] / close[:-1])
+    nobs = len(returns)
+    rng = np.random.default_rng(seed)
+    npaths = CFG.simulations
+    horizon = CFG.horizon
+    blocks = math.ceil(horizon / CFG.block_size)
+    starts = rng.integers(0, max(1, nobs-CFG.block_size+1), size=(npaths, blocks))
+    indices = (starts[:, :, None] + np.arange(CFG.block_size)).reshape(npaths, -1)[:, :horizon] % nobs
+    sampled = returns[indices]
+    sampled_up, sampled_down = up[indices], down[indices]
+    paths = np.exp(np.cumsum(sampled, axis=1))
+    # Niveau d'entrée = 1. Le range intraday est appliqué au cours de clôture simulé.
+    hit_target = paths * (1 + sampled_up) >= 1 + target_pct/100
+    hit_stop = paths * (1 - sampled_down) <= 1 - stop_pct/100
+    alive = np.ones(npaths, dtype=bool)
+    wins = np.zeros(npaths, dtype=bool)
+    losses = np.zeros(npaths, dtype=bool)
+    for day in range(horizon):
+        both = hit_target[:, day] & hit_stop[:, day] & alive
+        stop_first = hit_stop[:, day] & alive
+        target_first = hit_target[:, day] & alive & ~stop_first
+        losses |= stop_first
+        wins |= target_first
+        alive &= ~(stop_first | target_first)
+    probability = float(wins.mean())
+    lower = wilson_lower(int(wins.sum()), npaths)
+    terminal = (paths[:, -1]-1)*100
+    return {
+        "probability": probability, "lower": lower,
+        "p10": float(np.percentile(terminal, 10)),
+        "p50": float(np.percentile(terminal, 50)),
+        "p90": float(np.percentile(terminal, 90)),
+        "stop_probability": float(losses.mean()),
+        "no_hit_probability": float(alive.mean()),
+        "paths": float(npaths),
+    }
+
+
+def classify_pea(info: dict[str, Any]) -> str:
+    """Présomption géographique seulement ; l'éligibilité doit être confirmée."""
+    country = str(info.get("country") or "").strip().lower()
+    if country in PEA_COUNTRIES:
+        return "à vérifier (pays compatible)"
+    if not country:
+        return "inconnue"
+    return "probablement non"
+
+
+def fetch_info(ticker: str) -> dict[str, Any]:
+    try:
+        return yf.Ticker(ticker).get_info() or {}
+    except Exception as exc:
+        LOG.debug("Info %s indisponible : %s", ticker, type(exc).__name__)
+        return {}
+
+
+def market_is_risky() -> bool:
+    try:
+        close = yf.Ticker("^STOXX50E").history(period="1y", auto_adjust=True).Close.dropna()
+        if len(close) < 200:
+            return False
+        daily = (close.iloc[-1]/close.iloc[-2]-1)*100
+        below = close.iloc[-1] < close.rolling(200).mean().iloc[-1]
+        return daily <= -3 or (CFG.market_filter and below)
+    except Exception:
+        return False
+
+
+def target_and_stop(ind: dict[str, Any]) -> tuple[float, float]:
+    entry = ind["price"]
+    stop = max(0.01, entry - CFG.stop_atr * ind["atr"])
+    target_pct = CFG.target_pct if CFG.target_pct > 0 else max(CFG.target_min_pct, 2.0*ind["atr_pct"])
+    target = entry * (1 + target_pct/100)
+    return round(target, 2), round(stop, 2)
+
+
+def analyse_one(ticker: str, h: pd.DataFrame, memory: dict[str, str], seed: int) -> dict[str, Any] | None:
+    ind = indicators(h)
+    if not ind:
+        count("historique_insuffisant")
+        return None
+    price = ind["price"]
+    if not CFG.price_min <= price <= CFG.price_max:
+        count("prix_hors_limites")
+        return None
+    if ind["daily_value"] < CFG.min_daily_value:
+        count("liquidite_insuffisante")
+        return None
+    score_tech, reasons = technical_score(ind)
+    explosive = CFG.explosive and ind["breakout"] and ind["volume_ratio"] >= 2.0
+    if score_tech < CFG.score_min and not explosive:
+        count("score_technique_insuffisant")
+        return None
+    if ticker in memory:
+        try:
+            if now() - datetime.fromisoformat(memory[ticker]) < timedelta(days=CFG.anti_spam_days):
+                count("anti_spam")
+                return None
+        except ValueError:
+            pass
+
+    info = fetch_info(ticker)
+    fscore, freasons = fundamental_score(info) if CFG.fundamental_local else (None, [])
+    # Les fondamentaux absents ne sont pas assimilés à de mauvais fondamentaux.
+    score_total = round(0.75*score_tech + 0.25*(fscore if fscore is not None else score_tech))
+    if score_total < CFG.score_min:
+        count("score_total_insuffisant")
+        return None
+
+    target, stop = target_and_stop(ind)
+    target_pct = (target/price-1)*100
+    stop_pct = (price-stop)/price*100
+    sim = bootstrap_probability(h, target_pct, stop_pct, seed)
+    if sim is None or sim["probability"] < CFG.probability_min or sim["lower"] < CFG.lower_bound_min:
+        count("simulation_insuffisante")
+        return None
+
+    quantity = quantity_for(price)
+    if quantity < 1:
+        count("budget_trop_faible")
+        return None
+    gain, gain_pct = net_gain(price, target, quantity)
+    if gain <= 0:
+        count("gain_net_non_positif")
+        return None
+
+    country = info.get("country", "")
+    return {
+        "ticker": ticker, "nom": info.get("longName") or info.get("shortName") or ticker,
+        "isin": info.get("isin") or "Inconnu", "prix": round(price, 3),
+        "prix_cible": target, "stop_loss": stop, "prix_achat_max": round(price*1.01, 2),
+        "quantite": quantity, "gain_net_eur": round(gain, 2), "gain_net_pct": round(gain_pct, 2),
+        "hausse_pct": round(target_pct, 2), "score": score_total,
+        "score_technique": score_tech, "score_fondamental": fscore,
+        "raisons": reasons + freasons, "strategie": "explosif" if explosive else "tendance",
+        "probabilite": sim["probability"], "borne_basse": sim["lower"],
+        "probabilite_stop": sim["stop_probability"], "scenarios": sim,
+        "pea_statut": classify_pea(info), "pays": country,
+        "secteur": info.get("sector", "Inconnu"),
+        "date_analyse": now().isoformat(),
+    }
+
+
+def save_tracking_alert(result: dict[str, Any]) -> None:
+    try:
+        import suivi
+        suivi.enregistrer_alerte(
+            ticker=result["ticker"], nom=result["nom"], isin=result["isin"],
+            prix=result["prix"], prix_cible=result["prix_cible"],
+            duree_seances=CFG.horizon, quantite=result["quantite"],
+            strategie=result["strategie"], prix_achat_max=result["prix_achat_max"],
+            horizon=CFG.horizon, stop_loss=result["stop_loss"],
+        )
+    except Exception as exc:
+        LOG.warning("Suivi %s non enregistré (%s)", result["ticker"], type(exc).__name__)
+
+
+def format_alert(r: dict[str, Any]) -> str:
+    s = r["scenarios"]
+    return "\n".join([
+        f"{r['nom']} ({r['ticker']})",
+        f"Cours observé : {r['prix']:.2f} € | quantité indicative : {r['quantite']}",
+        f"Cible : {r['prix_cible']:.2f} € (+{r['hausse_pct']:.1f} %) | stop indicatif : {r['stop_loss']:.2f} €",
+        f"Gain net estimé à la cible : {r['gain_net_eur']:+.2f} € ({r['gain_net_pct']:+.1f} %), frais et taux paramétrés inclus",
+        f"Score : {r['score']}/100 (technique {r['score_technique']}, fondamental {r['score_fondamental'] if r['score_fondamental'] is not None else 'ND'})",
+        f"Simulation : {r['probabilite']*100:.1f} % cible avant stop ; borne basse indicative {r['borne_basse']*100:.1f} %",
+        f"Scénarios à {CFG.horizon} séances : P10 {s['p10']:+.1f} % | médian {s['p50']:+.1f} % | P90 {s['p90']:+.1f} %",
+        f"Probabilité stop estimée : {r['probabilite_stop']*100:.1f} %",
+        f"PEA : {r['pea_statut']} — {r['pays'] or 'pays non renseigné'} (à confirmer auprès du courtier/émetteur)",
+        f"Secteur : {r['secteur']}",
+        "Points favorables : " + (", ".join(r["raisons"]) if r["raisons"] else "aucun"),
+        "",
+        "Simulation statistique historique, pas une prévision ni une garantie. Cours et liquidité à revérifier avant décision.",
+    ])
+
+
+def write_status(status: dict[str, Any]) -> None:
+    try:
+        github_write(STATUS_FILE.name, status, "Bourse : statut dernière exécution")
+    except Exception as exc:
+        LOG.warning("Statut non publié via API GitHub (%s)", type(exc).__name__)
+        atomic_json(STATUS_FILE, status)
+
+
+def run_scan() -> int:
+    global DEADLINE
+    started = time.monotonic()
+    DEADLINE = started + CFG.runtime_minutes*60 - CFG.safety_seconds
+    memory = load_memory()
+    try:
+        import suivi
+        suivi.mettre_a_jour()
+    except Exception as exc:
+        LOG.warning("Mise à jour des alertes existantes ignorée (%s)", type(exc).__name__)
+    market_block = market_is_risky()
+    if market_block:
+        LOG.warning("Filtre marché actif : conditions défavorables, scan limité aux analyses sans alerte.")
+    try:
+        tickers, cursor, scan_state = load_scan_universe()
+    except Exception as exc:
+        LOG.exception("Construction de l'univers impossible : %s", type(exc).__name__)
+        tickers, cursor, scan_state = [], 0, {}
+    if not tickers:
+        LOG.error("Aucun candidat disponible : arrêt sans fabriquer de signaux.")
+        status = {"heure_paris": now().isoformat(), "statut": "aucun_candidat",
+                  "candidats": 0, "historiques_recus": 0, "alertes": 0,
+                  "anomalies": ["Screener Yahoo vide ou indisponible."], "duree_secondes": round(time.monotonic()-started)}
+        write_status(status)
+        return 2
+
+    LOG.info("%d titres dans le lot courant", len(tickers))
+    histories = download_histories(tickers)
+    count("historiques_recus", len(histories))
+    results = []
+    for index, (ticker, history) in enumerate(histories.items()):
+        if DEADLINE and time.monotonic() > DEADLINE:
+            LOG.warning("Budget de temps atteint : arrêt entre deux titres.")
+            break
+        try:
+            result = analyse_one(ticker, history, memory, seed=abs(hash((ticker, now().date().isoformat()))) % (2**32))
+            if result and not market_block:
+                results.append(result)
+        except Exception as exc:
+            count("erreurs_analyse")
+            LOG.warning("Analyse %s ignorée (%s)", ticker, type(exc).__name__)
+        if (index+1) % 100 == 0:
+            LOG.info("Analyse : %d/%d | alertes candidates : %d", index+1, len(histories), len(results))
+
+    # Le lot est petit et borné ; les historiques non reçus sont considérés comme tentés.
+    # Le prochain lancement reprend au lot suivant, sans reconstruire tout l'univers.
+    next_cursor = cursor + len(tickers)
+    if scan_state:
+        if next_cursor >= len(scan_state.get("candidats", [])):
+            LOG.info("Cycle de scan terminé ; le prochain lancement reconstruira l'univers.")
+        save_scan_progress(scan_state, next_cursor)
+
+    results.sort(key=lambda x: (x["score"], x["probabilite"], x["gain_net_eur"]), reverse=True)
+    alerts_sent = 0
+    for result in results[:10]:
+        message = format_alert(result)
+        if send_telegram(message, f"PÉPITE {result['ticker']} — score {result['score']}/100"):
+            alerts_sent += 1
+            memory[result["ticker"]] = now().isoformat()
+            save_tracking_alert(result)
+
+    if alerts_sent:
+        try:
+            save_memory(memory)
+        except Exception as exc:
+            LOG.error("Mémoire non sauvegardée (%s)", type(exc).__name__)
+
+    status = {
+        "heure_paris": now().isoformat(), "statut": "terminé",
+        "candidats": len(tickers), "historiques_recus": len(histories),
+        "passent_filtre_technique": len(results),
+        "alertes": alerts_sent, "statistiques": STATS,
+        "duree_secondes": round(time.monotonic()-started),
+    }
+    write_status(status)
+    LOG.info("Scan terminé : %d candidats, %d alertes envoyées en %ds",
+             len(tickers), alerts_sent, status["duree_secondes"])
+    return 0
+
+
+def main() -> int:
+    parser = argparse.ArgumentParser(description="Scanner européen d'actions - Chasseur de Pépites")
+    parser.add_argument("--une-fois", action="store_true", help="Effectue un scan puis quitte (GitHub Actions)")
+    parser.add_argument("--vider-memoire", action="store_true", help="Réinitialise la mémoire anti-doublon")
+    args = parser.parse_args()
+    if args.vider_memoire:
+        save_memory({})
+        LOG.info("Mémoire anti-doublon réinitialisée.")
+        return 0
+    if args.une_fois:
+        return run_scan()
+    return run_scan()
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())
