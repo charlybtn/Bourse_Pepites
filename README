@@ -1,0 +1,23 @@
+AGENTS BOURSE — LIVRAISON
+
+Fichiers principaux :
+- agents_bourse.py : scanner autonome, lancement `python agents_bourse.py --une-fois`
+- suivi.py : suivi des alertes et écriture de suivi.json
+- .github/workflows/bourse-pepites.yml : workflow GitHub Actions
+- requirements.txt : dépendances
+- tests/test_agents_bourse.py : tests unitaires
+- index.html / manifest.json / icônes : tableau de bord PWA conservé
+
+Secrets GitHub requis :
+- TELEGRAM_BOT_TOKEN
+- TELEGRAM_CHAT_ID
+GITHUB_TOKEN est fourni automatiquement par GitHub Actions.
+
+Les clés Gmail, Gemini et Marketaux ne sont pas utilisées par cette version du scanner.
+Ne placez jamais de secrets dans les fichiers du dépôt.
+
+Important :
+- L'indication PEA est géographique et doit être vérifiée pour chaque ISIN auprès du courtier/émetteur.
+- Les commissions et prélèvements sont des paramètres estimatifs à adapter à votre situation.
+- Les probabilités issues du bootstrap sont des estimations historiques, pas des prédictions.
+- Le programme ne passe aucun ordre et ne garantit aucun rendement.
