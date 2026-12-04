@@ -26,6 +26,8 @@ import base64
 import json
 import logging
 import math
+import pickle
+import sqlite3
 import os
 import subprocess
 import sys
@@ -55,6 +57,11 @@ logging.basicConfig(
 MEMORY_FILE = ROOT / "memoire_alertes.json"
 STATE_FILE = ROOT / "etat_scan_progression.json"
 STATUS_FILE = ROOT / "derniere_execution.json"
+CACHE_FILE = ROOT / "cache_bourse.sqlite3"
+try:
+    CACHE_TTL_HOURS = max(1, min(3, int(os.getenv("CACHE_TTL_HEURES", "3"))))
+except ValueError:
+    CACHE_TTL_HOURS = 3
 
 STATS: dict[str, int] = {}
 DEADLINE: float | None = None
@@ -95,6 +102,52 @@ def now() -> datetime:
 
 def count(key: str, amount: int = 1) -> None:
     STATS[key] = STATS.get(key, 0) + amount
+
+
+def cache_connection() -> sqlite3.Connection:
+    """Ouvre le cache SQLite local et crée les tables si nécessaire."""
+    conn = sqlite3.connect(CACHE_FILE, timeout=30)
+    conn.execute("PRAGMA journal_mode=WAL")
+    conn.execute("CREATE TABLE IF NOT EXISTS histories (ticker TEXT PRIMARY KEY, fetched_at REAL NOT NULL, payload BLOB NOT NULL)")
+    conn.execute("CREATE TABLE IF NOT EXISTS fundamentals (ticker TEXT PRIMARY KEY, fetched_at REAL NOT NULL, payload TEXT NOT NULL)")
+    return conn
+
+def load_cached_history(conn: sqlite3.Connection, ticker: str) -> pd.DataFrame | None:
+    row = conn.execute("SELECT fetched_at, payload FROM histories WHERE ticker = ?", (ticker,)).fetchone()
+    if not row or time.time() - float(row[0]) > CACHE_TTL_HOURS * 3600:
+        return None
+    try:
+        frame = pickle.loads(row[1])
+        cleaned = clean_history(frame)
+        return cleaned if len(cleaned) >= 210 else None
+    except Exception:
+        return None
+
+def save_cached_history(conn: sqlite3.Connection, ticker: str, frame: pd.DataFrame) -> None:
+    payload = sqlite3.Binary(pickle.dumps(frame, protocol=pickle.HIGHEST_PROTOCOL))
+    conn.execute("INSERT INTO histories(ticker, fetched_at, payload) VALUES(?, ?, ?) ON CONFLICT(ticker) DO UPDATE SET fetched_at=excluded.fetched_at, payload=excluded.payload", (ticker, time.time(), payload))
+
+def get_fundamental_info(ticker: str) -> dict[str, Any]:
+    """Cache les fondamentaux au plus 3 h ; retélécharge après expiration."""
+    conn = cache_connection()
+    try:
+        row = conn.execute("SELECT fetched_at, payload FROM fundamentals WHERE ticker = ?", (ticker,)).fetchone()
+        if row and time.time() - float(row[0]) <= CACHE_TTL_HOURS * 3600:
+            try:
+                count("fundamental_cache_hits")
+                return json.loads(row[1])
+            except (TypeError, json.JSONDecodeError):
+                pass
+        info = get_fundamental_info(ticker)
+        try:
+            payload = json.dumps(info, ensure_ascii=False, default=str)
+            conn.execute("INSERT INTO fundamentals(ticker, fetched_at, payload) VALUES(?, ?, ?) ON CONFLICT(ticker) DO UPDATE SET fetched_at=excluded.fetched_at, payload=excluded.payload", (ticker, time.time(), payload))
+            conn.commit()
+        except (TypeError, ValueError, sqlite3.Error) as exc:
+            LOG.debug("Cache fondamentaux KO %s : %s", ticker, type(exc).__name__)
+        return info
+    finally:
+        conn.close()
 
 
 # ---------------------------------------------------------------------- config
@@ -487,53 +540,30 @@ def pea_eligible(info: dict[str, Any]) -> bool:
 def bootstrap_probability(
     h: pd.DataFrame, target_pct: float, stop_pct: float, seed: int = SIM_SEED
 ) -> dict[str, float] | None:
+    """Bootstrap vectorisé : même logique de blocs, moins de boucles Python."""
     h = clean_history(h).tail(CFG.history_days + 1)
     if len(h) < 150 or target_pct <= 0 or stop_pct <= 0:
         return None
-    returns = np.log(h.Close / h.Close.shift(1)).dropna().values
+    returns = np.log(h.Close / h.Close.shift(1)).dropna().to_numpy(dtype=float)
     n = len(returns)
     if n < 150:
         return None
     rng = np.random.default_rng(seed)
     bs = CFG.block_size
     n_blocks = math.ceil(CFG.horizon / bs)
-    target = target_pct / 100
-    stop = -stop_pct / 100
-
-    wins = 0
-    trials = 0
-    for _ in range(CFG.simulations):
-        path: list[float] = []
-        for _ in range(n_blocks):
-            start = int(rng.integers(0, max(1, n - bs + 1)))
-            path.extend(returns[start:start + bs].tolist())
-        path = path[: CFG.horizon]
-        cum = 0.0
-        outcome = None
-        for r in path:
-            cum += r
-            if cum <= stop:
-                outcome = "stop"
-                break
-            if cum >= target:
-                outcome = "target"
-                break
-        if outcome == "target":
-            wins += 1
-        trials += 1
-
-    if trials == 0:
-        return None
-    p = wins / trials
-    return {
-        "p_win": p,
-        "p_low": wilson_lower(wins, trials),
-        "trials": trials,
-        "wins": wins,
-    }
+    starts = rng.integers(0, max(1, n - bs + 1), size=(CFG.simulations, n_blocks))
+    sampled = returns[starts[:, :, None] + np.arange(bs)[None, None, :]]
+    paths = sampled.reshape(CFG.simulations, -1)[:, :CFG.horizon]
+    cumulative = np.cumsum(paths, axis=1)
+    hit_target = cumulative >= target_pct / 100
+    hit_stop = cumulative <= -stop_pct / 100
+    first_target = np.where(hit_target.any(axis=1), hit_target.argmax(axis=1), CFG.horizon + 1)
+    first_stop = np.where(hit_stop.any(axis=1), hit_stop.argmax(axis=1), CFG.horizon + 1)
+    wins = int(np.count_nonzero(first_target < first_stop))
+    trials = CFG.simulations
+    return {"p_win": wins / trials, "p_low": wilson_lower(wins, trials), "trials": trials, "wins": wins}
 
 
-# ------------------------------------------------------------------ screener
 def _list_band(low: float, high: float) -> list[dict[str, Any]]:
     """Récupère toutes les pages Yahoo d'une tranche, sans plafond local arbitraire."""
     query = EquityQuery(
@@ -724,69 +754,64 @@ def save_scan_progress(
 def download_histories(
     tickers: list[str],
 ) -> tuple[dict[str, pd.DataFrame], list[str], int]:
-    """Télécharge par petits lots ; renvoie aussi les échecs et le nombre tenté."""
+    """Utilise le cache local 3 h et ne télécharge que les historiques expirés."""
     result: dict[str, pd.DataFrame] = {}
     missing: list[str] = []
     attempted = 0
-
-    for start in range(0, len(tickers), CFG.batch_size):
-        if DEADLINE and time.monotonic() >= DEADLINE:
-            LOG.warning("Deadline atteinte : téléchargements interrompus")
-            break
-        batch = tickers[start:start + CFG.batch_size]
-        try:
-            raw = yf.download(
-                batch, period="3y", interval="1d", auto_adjust=True,
-                group_by="ticker", threads=True, progress=False,
-            )
-        except Exception as exc:
-            LOG.warning("Téléchargement lot %d : %s", start, type(exc).__name__)
-            missing.extend(batch)
+    conn = cache_connection()
+    try:
+        for start in range(0, len(tickers), CFG.batch_size):
+            if DEADLINE and time.monotonic() >= DEADLINE:
+                LOG.warning("Deadline atteinte : téléchargements interrompus")
+                break
+            batch = tickers[start:start + CFG.batch_size]
+            stale: list[str] = []
+            for ticker in batch:
+                cached = load_cached_history(conn, ticker)
+                if cached is not None:
+                    result[ticker] = cached
+                    count("history_cache_hits")
+                else:
+                    stale.append(ticker)
             attempted += len(batch)
-            continue
-
-        attempted += len(batch)
-        if raw is None or raw.empty:
-            missing.extend(batch)
-            continue
-
-        for ticker in batch:
-            try:
-                if isinstance(raw.columns, pd.MultiIndex):
-                    if ticker not in raw.columns.get_level_values(0):
-                        missing.append(ticker)
-                        continue
-                    part = raw[ticker]
+            if stale:
+                try:
+                    raw = yf.download(stale, period="3y", interval="1d", auto_adjust=True, group_by="ticker", threads=True, progress=False)
+                except Exception as exc:
+                    LOG.warning("Téléchargement lot %d : %s", start, type(exc).__name__)
+                    missing.extend(stale)
+                    continue
+                if raw is None or raw.empty:
+                    missing.extend(stale)
                 else:
-                    part = raw
-                cleaned = clean_history(part)
-                if len(cleaned) >= 210:
-                    result[ticker] = cleaned
-                else:
-                    missing.append(ticker)
-            except (KeyError, TypeError, ValueError):
-                missing.append(ticker)
-
-        LOG.info(
-            "Historiques valides : %d | lot traité %d-%d/%d",
-            len(result), start + 1, min(start + len(batch), len(tickers)),
-            len(tickers),
-        )
-
+                    for ticker in stale:
+                        try:
+                            if isinstance(raw.columns, pd.MultiIndex):
+                                if ticker not in raw.columns.get_level_values(0):
+                                    missing.append(ticker)
+                                    continue
+                                part = raw[ticker]
+                            else:
+                                part = raw
+                            cleaned = clean_history(part)
+                            if len(cleaned) >= 210:
+                                result[ticker] = cleaned
+                                save_cached_history(conn, ticker, cleaned)
+                            else:
+                                missing.append(ticker)
+                        except (KeyError, TypeError, ValueError):
+                            missing.append(ticker)
+                    conn.commit()
+            LOG.info("Historiques valides : %d | cache : %d | lot traité %d-%d/%d", len(result), STATS.get("history_cache_hits", 0), start + 1, min(start + len(batch), len(tickers)), len(tickers))
+    finally:
+        conn.close()
     if missing:
-        LOG.info(
-            "Historiques à retenter (%d) : %s",
-            len(missing), ", ".join(missing[:20]),
-        )
+        LOG.info("Historiques à retenter (%d) : %s", len(missing), ", ".join(missing[:20]))
         count("missing_histories", len(missing))
-    LOG.info(
-        "Téléchargement : %d/%d tickers tentés ; %d historiques valides",
-        attempted, len(tickers), len(result),
-    )
+    LOG.info("Téléchargement : %d/%d tickers parcourus ; %d historiques valides", attempted, len(tickers), len(result))
     return result, list(dict.fromkeys(missing)), attempted
 
 
-# ------------------------------------------------------------------ alerting
 def format_alerts(alerts: list[dict[str, Any]]) -> str:
     lines: list[str] = [
         "Analyse indicative — aucune décision ni ordre automatique.",
@@ -1015,7 +1040,7 @@ def run_scan(args: argparse.Namespace) -> int:
 
     if DRY_RUN:
         LOG.info("DRY-RUN actif : aucun envoi Telegram ni écriture GitHub")
-    LOG.info("=== Scanner Pépites — démarrage %s ===", now().isoformat())
+    LOG.info("=== Scanner Pépites — démarrage %s | cache max %dh ===", now().isoformat(), CACHE_TTL_HOURS)
 
     errors: dict[str, int] = {}
 
@@ -1091,7 +1116,7 @@ def run_scan(args: argparse.Namespace) -> int:
         fund_reasons: list[str] = []
         if CFG.fundamental_local:
             try:
-                info = yf.Ticker(ticker).info or {}
+                info = get_fundamental_info(ticker)
                 fund_score, fund_reasons = fundamental_score(info)
                 if CFG.pea_filter and not pea_eligible(info):
                     count("not_pea")
