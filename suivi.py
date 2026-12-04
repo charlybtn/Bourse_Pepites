@@ -18,183 +18,149 @@ PARIS = ZoneInfo("Europe/Paris")
 ROOT = Path(__file__).resolve().parent
 DATA_FILE = ROOT / "suivi.json"
 BUDGET = float(os.getenv("BUDGET_PAR_TRADE", "250"))
-HORIZON = int(os.getenv("HORIZON_SEANCES", "30"))
-MAJ_MINUTES = int(os.getenv("SUIVI_MAJ_MINUTES", "60"))
-
+HORIZON = int(os.getenv("HORIZON", "30"))
 
 def _now() -> datetime:
     return datetime.now(PARIS)
 
-
-def _github():
-    token, repo = os.getenv("GITHUB_TOKEN"), os.getenv("GITHUB_REPOSITORY")
-    if not token or not repo:
-        return None, None
-    return (
-        f"https://api.github.com/repos/{repo}/contents/suivi.json",
-        {"Authorization": f"Bearer {token}", "Accept": "application/vnd.github+json"},
-    )
-
-
-def _request(method, url, **kwargs):
-    last_error = None
-    for attempt in range(3):
-        try:
-            response = requests.request(method, url, timeout=20, **kwargs)
-            if response.status_code < 500:
-                return response
-            last_error = RuntimeError(f"GitHub HTTP {response.status_code}")
-        except requests.RequestException as exc:
-            last_error = exc
-        time.sleep(attempt + 1)
-    raise last_error
-
-
-def _read():
-    url, headers = _github()
-    if not url:
-        if DATA_FILE.exists():
-            data = json.loads(DATA_FILE.read_text(encoding="utf-8"))
-            if isinstance(data, dict) and isinstance(data.get("alertes"), list):
-                return data, None
-        return {"alertes": []}, None
-    response = _request("GET", url, headers=headers)
-    if response.status_code == 404:
-        return {"alertes": []}, None
-    response.raise_for_status()
-    payload = response.json()
-    raw = base64.b64decode(payload.get("content", "")).decode("utf-8")
-    data = json.loads(raw) if raw else {"alertes": []}
-    if not isinstance(data, dict) or not isinstance(data.get("alertes"), list):
-        raise ValueError("Format de suivi.json invalide")
-    return data, payload.get("sha")
-
-
-def _write(data, sha, message):
-    text = json.dumps(data, ensure_ascii=False, indent=2)
-    url, headers = _github()
-    if not url:
-        temp = DATA_FILE.with_suffix(".json.tmp")
-        temp.write_text(text, encoding="utf-8")
-        temp.replace(DATA_FILE)
-        return
-    for attempt in range(3):
-        payload = {
-            "message": message,
-            "content": base64.b64encode(text.encode("utf-8")).decode("ascii"),
-        }
-        if sha:
-            payload["sha"] = sha
-        response = _request("PUT", url, headers=headers, json=payload)
-        if response.status_code in (200, 201):
-            return
-        if response.status_code in (409, 422) and attempt < 2:
-            current, sha = _read()
-            # Fusion par identifiant logique, en conservant les alertes déjà présentes.
-            merged = {(_key(a)): a for a in current["alertes"]}
-            merged.update({(_key(a)): a for a in data["alertes"]})
-            data["alertes"] = list(merged.values())
-            text = json.dumps(data, ensure_ascii=False, indent=2)
-            time.sleep(attempt + 1)
-            continue
-        response.raise_for_status()
-    raise RuntimeError("Écriture du suivi impossible après trois tentatives")
-
-
-def _key(alert):
-    return f"{alert.get('ticker')}|{alert.get('date_alerte')}"
-
-
-def _history_rows(frame):
-    if frame is None or frame.empty or "Close" not in frame:
-        return []
-    clean = frame.dropna(subset=["Close"])
-    return [[stamp.date().isoformat(), round(float(price), 4)]
-            for stamp, price in zip(clean.index, clean["Close"])]
-
-
-def _ticker_history(ticker):
+def _read() -> tuple[dict, str | None]:
+    if not DATA_FILE.exists():
+        return {"alertes": [], "maj": _now().isoformat()}, None
     try:
-        frame = yf.Ticker(ticker).history(period="1y", interval="1d", auto_adjust=True)
-        return frame
+        data = json.loads(DATA_FILE.read_text(encoding="utf-8"))
     except Exception:
-        return None
-
-
-def enregistrer_alerte(
-    ticker, nom, isin, prix, prix_cible, duree_seances, quantite=None,
-    strategie=None, prix_achat_max=None, horizon=None, stop_loss=None,
-):
-    data, sha = _read()
-    if any(a.get("ticker") == ticker and a.get("statut") == "en_cours"
-           for a in data["alertes"]):
-        return False
-    frame = _ticker_history(ticker)
-    data["alertes"].append({
-        "ticker": ticker, "nom": nom, "isin": isin,
-        "date_alerte": _now().isoformat(),
-        "prix_alerte": float(prix), "prix_cible": float(prix_cible),
-        "stop_loss": float(stop_loss) if stop_loss is not None else None,
-        "quantite": int(quantite or max(0, int(BUDGET // float(prix)))),
-        "horizon": int(horizon or HORIZON), "strategie": strategie,
-        "prix_achat_max": prix_achat_max,
-        "duree_estimee_seances": int(duree_seances),
-        "prix_actuel": float(prix), "seances": 0, "statut": "en_cours",
-        "historique": _history_rows(frame) if frame is not None else [],
-    })
-    data["maj"] = _now().isoformat()
-    _write(data, sha, f"Suivi : alerte {ticker}")
-    return True
-
-
-def mettre_a_jour(force=False):
-    data, sha = _read()
-    opened = [a for a in data["alertes"] if a.get("statut") == "en_cours"]
-    if not opened:
-        return
-    last_update = data.get("maj")
-    if not force and last_update:
+        data = {"alertes": [], "maj": _now().isoformat()}
+    
+    sha = None
+    token = os.getenv("GITHUB_TOKEN")
+    repo = os.getenv("GITHUB_REPOSITORY")
+    if token and repo:
+        headers = {"Authorization": f"Bearer {token}", "Accept": "application/vnd.github+json"}
+        url = f"https://api.github.com/repos/{repo}/contents/suivi.json"
         try:
-            if _now() - datetime.fromisoformat(last_update) < timedelta(minutes=MAJ_MINUTES):
-                return
-        except ValueError:
+            r = requests.get(url, headers=headers, timeout=10)
+            if r.status_code == 200:
+                j = r.json()
+                sha = j.get("sha")
+                remote_content = base64.b64decode(j["content"]).decode("utf-8")
+                remote_data = json.loads(remote_content)
+                if len(remote_data.get("alertes", [])) >= len(data.get("alertes", [])):
+                    data = remote_data
+        except Exception:
             pass
+    return data, sha
+
+def _write(data: dict, sha: str | None, message: str):
+    DATA_FILE.write_text(json.dumps(data, ensure_ascii=False, indent=1), encoding="utf-8")
+    token = os.getenv("GITHUB_TOKEN")
+    repo = os.getenv("GITHUB_REPOSITORY")
+    if not token or not repo:
+        return
+    headers = {"Authorization": f"Bearer {token}", "Accept": "application/vnd.github+json"}
+    url = f"https://api.github.com/repos/{repo}/contents/suivi.json"
+    content_b64 = base64.b64encode(DATA_FILE.read_bytes()).decode("utf-8")
+    payload = {"message": message, "content": content_b64, "branch": "main"}
+    if sha:
+        payload["sha"] = sha
+    try:
+        requests.put(url, headers=headers, json=payload, timeout=15)
+    except Exception:
+        pass
+
+def enregistrer_alerte(alerte: dict):
+    data, sha = _read()
+    ticker = alerte.get("ticker")
+    if not ticker:
+        return
+    
+    prix_actuel = alerte.get("prix_actuel", alerte.get("prix_alerte", 0))
+    quantite = int(round(BUDGET / prix_actuel)) if prix_actuel > 0 else 1
+    
+    nouvelle = {
+        "ticker": ticker,
+        "nom": alerte.get("nom", ticker),
+        "isin": alerte.get("isin", "Inconnu"),
+        "date_alerte": alerte.get("date_alerte", _now().isoformat()),
+        "prix_alerte": prix_actuel,
+        "prix_cible": alerte.get("prix_cible", prix_actuel * 1.2),
+        "quantite": quantite,
+        "horizon": alerte.get("horizon", HORIZON),
+        "strategie": alerte.get("strategie", "explosif"),
+        "prix_achat_max": alerte.get("prix_achat_max", prix_actuel * 1.01),
+        "duree_estimee_seances": alerte.get("duree_estimee_seances", 15),
+        "prix_actuel": prix_actuel,
+        "seances": 0,
+        "statut": "en_cours",
+        "historique": []
+    }
+    
+    existantes = [a for a in data.get("alertes", []) if a.get("ticker") != ticker]
+    existantes.insert(0, nouvelle)
+    data["alertes"] = existantes
+    data["maj"] = _now().isoformat()
+    _write(data, sha, f"Suivi : ajout alerte {ticker}")
+
+def actualiser_suivi():
+    data, sha = _read()
+    alertes = data.get("alertes", [])
+    if not alertes:
+        return
+
+    tickers = [a["ticker"] for a in alertes if a.get("statut") == "en_cours"]
+    if not tickers:
+        return
+
+    try:
+        data_yf = yf.download(tickers, period="5d", interval="1d", progress=False, group_by="ticker")
+    except Exception:
+        return
 
     changed = False
-    for alert in opened:
-        frame = _ticker_history(alert["ticker"])
-        if frame is None or frame.empty or not {"Close", "High", "Low"}.issubset(frame.columns):
+    for alert in alertes:
+        if alert.get("statut") != "en_cours":
             continue
-        frame = frame.dropna(subset=["Close", "High", "Low"])
-        alert["historique"] = _history_rows(frame)
-        alert["prix_actuel"] = round(float(frame["Close"].iloc[-1]), 4)
-        start = datetime.fromisoformat(alert["date_alerte"]).date()
-        session_rows = frame[[stamp.date() > start for stamp in frame.index]]
-        alert["seances"] = len(session_rows)
-        target = float(alert["prix_cible"])
-        stop = alert.get("stop_loss")
-        outcome = None
-        close_date = None
-        for stamp, row in session_rows.iterrows():
-            hit_stop = stop is not None and float(row["Low"]) <= float(stop)
-            hit_target = float(row["High"]) >= target
-            # Convention prudente : si les deux niveaux sont traversés dans la
-            # même bougie journalière, on considère le stop touché en premier.
-            if hit_stop:
-                outcome, close_date = "stop_atteint", stamp.date().isoformat()
-                break
-            if hit_target:
-                outcome, close_date = "cible_atteinte", stamp.date().isoformat()
-                break
-        if outcome:
-            alert.update(statut=outcome, prix_cloture=float(stop if outcome == "stop_atteint" else target),
-                         date_cloture=close_date)
+        ticker = alert["ticker"]
+        try:
+            if len(tickers) == 1:
+                df = data_yf
+            else:
+                df = data_yf[ticker]
+            if df.empty or "Close" not in df.columns:
+                continue
+            close_series = df["Close"].dropna()
+            if close_series.empty:
+                continue
+        except Exception:
+            continue
+
+        session_rows = alert.setdefault("historique", [])
+        known_dates = {row[0] for row in session_rows}
+        
+        for dt, val in close_series.items():
+            date_str = dt.date().isoformat()
+            if date_str not in known_dates:
+                session_rows.append([date_str, round(float(val), 3)])
+                known_dates.add(date_str)
+
+        if session_rows:
+            session_rows.sort(key=lambda x: x[0])
+            alert["prix_actuel"] = session_rows[-1][1]
+            alert["seances"] = len(session_rows)
+
+        current_price = alert["prix_actuel"]
+        target = alert.get("prix_cible", current_price * 1.2)
+        stop = alert.get("prix_achat_max", current_price * 0.9) # approximation stop
+        
+        close_date = session_rows[-1][0] if session_rows else _now().date().isoformat()
+        
+        if current_price >= target:
+            alert.update(statut="objectif_atteint", prix_cloture=current_price, date_cloture=close_date)
             changed = True
         elif len(session_rows) >= int(alert.get("horizon", HORIZON)):
-            alert.update(statut="delai_depasse", prix_cloture=alert["prix_actuel"],
-                         date_cloture=frame.index[-1].date().isoformat())
+            alert.update(statut="delai_depasse", prix_cloture=current_price, date_cloture=close_date)
             changed = True
-        changed = True
+        else:
+            changed = True
 
     if changed:
         data["maj"] = _now().isoformat()
