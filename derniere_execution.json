@@ -1,12 +1,12 @@
 {
-  "run_at": "2026-12-04T11:22:59.335645+01:00",
-  "duration_s": 107.27,
+  "run_at": "2026-12-04T11:27:29.243233+01:00",
+  "duration_s": 85.72,
   "n_candidates": 500,
-  "n_histories": 286,
+  "n_histories": 288,
   "n_scored": 0,
   "n_alerts": 0,
   "stats": {
-    "missing_histories": 214
+    "missing_histories": 212
   },
   "errors": {},
   "alerts": [],
