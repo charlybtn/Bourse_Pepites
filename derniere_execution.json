@@ -1,10 +1,22 @@
 {
- "heure_paris": "2026-12-01T22:12:12+01:00",
- "statut": "terminé",
- "candidats": 2576,
- "historiques_recus": 2576,
- "passent_filtre_technique": 17,
- "mails_envoyes": 0,
- "anomalies": [],
- "duree_secondes": 353
+  "run_at": "2026-12-04T11:22:59.335645+01:00",
+  "duration_s": 107.27,
+  "n_candidates": 500,
+  "n_histories": 286,
+  "n_scored": 0,
+  "n_alerts": 0,
+  "stats": {
+    "missing_histories": 214
+  },
+  "errors": {},
+  "alerts": [],
+  "config": {
+    "horizon": 30,
+    "simulations": 5000,
+    "block_size": 5,
+    "target_pct": 0.0,
+    "stop_atr": 2.0,
+    "probability_min": 0.0,
+    "lower_bound_min": 0.4
+  }
 }
