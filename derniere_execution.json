@@ -1,139 +1,16 @@
 {
-  "run_at": "2026-12-04T22:44:17.921058+01:00",
-  "duration_s": 753.73,
-  "n_candidates": 29239,
-  "n_histories": 7826,
-  "n_scored": 54,
-  "n_alerts": 20,
+  "run_at": "2026-12-05T10:59:14.359997+01:00",
+  "duration_s": 808.76,
+  "n_candidates": 24174,
+  "n_histories": 2761,
+  "n_scored": 0,
+  "n_alerts": 0,
   "stats": {
-    "history_cache_hits": 7826,
-    "missing_histories": 21413
+    "missing_histories": 21413,
+    "below_min_net_gain": 5
   },
-  "errors": {
-    "info_error": 54
-  },
-  "alerts": [
-    {
-      "ticker": "IZ6.F",
-      "score": 60,
-      "p_win": 0.5894,
-      "p_low": 0.5779
-    },
-    {
-      "ticker": "J1L.F",
-      "score": 60,
-      "p_win": 0.607,
-      "p_low": 0.5956
-    },
-    {
-      "ticker": "J5N.F",
-      "score": 60,
-      "p_win": 0.5624,
-      "p_low": 0.5508
-    },
-    {
-      "ticker": "JYS1.DU",
-      "score": 60,
-      "p_win": 0.6132,
-      "p_low": 0.6018
-    },
-    {
-      "ticker": "JYS1.F",
-      "score": 60,
-      "p_win": 0.56,
-      "p_low": 0.5484
-    },
-    {
-      "ticker": "LGI0.F",
-      "score": 60,
-      "p_win": 0.577,
-      "p_low": 0.5655
-    },
-    {
-      "ticker": "LL6A.F",
-      "score": 60,
-      "p_win": 0.5694,
-      "p_low": 0.5578
-    },
-    {
-      "ticker": "LOC.F",
-      "score": 60,
-      "p_win": 0.605,
-      "p_low": 0.5936
-    },
-    {
-      "ticker": "MHG.HM",
-      "score": 60,
-      "p_win": 0.5694,
-      "p_low": 0.5578
-    },
-    {
-      "ticker": "MHZ.DU",
-      "score": 60,
-      "p_win": 0.593,
-      "p_low": 0.5815
-    },
-    {
-      "ticker": "MHZ.F",
-      "score": 60,
-      "p_win": 0.6122,
-      "p_low": 0.6008
-    },
-    {
-      "ticker": "MHZ.MU",
-      "score": 60,
-      "p_win": 0.6284,
-      "p_low": 0.6171
-    },
-    {
-      "ticker": "MOGG.F",
-      "score": 60,
-      "p_win": 0.6068,
-      "p_low": 0.5954
-    },
-    {
-      "ticker": "MU1.DU",
-      "score": 60,
-      "p_win": 0.5722,
-      "p_low": 0.5607
-    },
-    {
-      "ticker": "MU1.F",
-      "score": 60,
-      "p_win": 0.5676,
-      "p_low": 0.556
-    },
-    {
-      "ticker": "MU1.SG",
-      "score": 60,
-      "p_win": 0.576,
-      "p_low": 0.5645
-    },
-    {
-      "ticker": "O3O.F",
-      "score": 60,
-      "p_win": 0.623,
-      "p_low": 0.6117
-    },
-    {
-      "ticker": "OHCB.DU",
-      "score": 60,
-      "p_win": 0.608,
-      "p_low": 0.5966
-    },
-    {
-      "ticker": "OMV.F",
-      "score": 60,
-      "p_win": 0.5868,
-      "p_low": 0.5753
-    },
-    {
-      "ticker": "PECN.VI",
-      "score": 60,
-      "p_win": 0.5822,
-      "p_low": 0.5707
-    }
-  ],
+  "errors": {},
+  "alerts": [],
   "config": {
     "horizon": 30,
     "simulations": 5000,
