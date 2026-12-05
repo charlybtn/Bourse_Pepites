@@ -8,10 +8,16 @@ on:
 permissions:
   contents: write
 
+# Un seul passage a la fois : evite deux scans simultanes
+# (doubles messages Telegram, ecritures concurrentes des fichiers d'etat).
+concurrency:
+  group: bourse-pepites
+  cancel-in-progress: false
+
 jobs:
   scan:
     runs-on: ubuntu-latest
-    timeout-minutes: 30
+    timeout-minutes: 35
     steps:
       - name: Recuperer le depot
         uses: actions/checkout@v4
@@ -22,14 +28,6 @@ jobs:
           python-version: "3.12"
           cache: pip
           cache-dependency-path: requirements.txt
-
-      - name: Restaurer le cache boursier (historique max 3 h)
-        uses: actions/cache@v4
-        with:
-          path: cache_bourse.sqlite3
-          key: bourse-cache-${{ runner.os }}-${{ github.ref_name }}-${{ github.run_id }}-${{ github.run_attempt }}
-          restore-keys: |
-            bourse-cache-${{ runner.os }}-${{ github.ref_name }}-
 
       - name: Installer les dependances
         run: pip install -r requirements.txt
