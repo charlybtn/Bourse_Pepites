@@ -44,7 +44,9 @@ def _read() -> tuple[dict, str | None]:
                 sha = j.get("sha")
                 remote_content = base64.b64decode(j["content"]).decode("utf-8")
                 remote_data = json.loads(remote_content)
-                if len(remote_data.get("alertes", [])) >= len(data.get("alertes", [])):
+                # La version distante est la source de vérité : cela permet
+                # notamment de propager une remise à zéro volontaire de suivi.json.
+                if isinstance(remote_data, dict) and isinstance(remote_data.get("alertes"), list):
                     data = remote_data
         except Exception:
             pass
@@ -74,7 +76,7 @@ def enregistrer_alerte(alerte: dict):
         return
     
     prix_actuel = alerte.get("prix_actuel", alerte.get("prix_alerte", 0))
-    quantite = int(round(BUDGET / prix_actuel)) if prix_actuel > 0 else 1
+    quantite = int(BUDGET // prix_actuel) if prix_actuel > 0 else 0
     
     nouvelle = {
         "ticker": ticker,
@@ -90,11 +92,16 @@ def enregistrer_alerte(alerte: dict):
         "duree_estimee_seances": alerte.get("duree_estimee_seances", 15),
         "prix_actuel": prix_actuel,
         "seances": 0,
-        "statut": "en_cours",
+        "statut": "achat",
         "historique": []
     }
     
-    existantes = [a for a in data.get("alertes", []) if a.get("ticker") != ticker]
+    # Ne remplace pas l'historique d'une ancienne alerte du même titre.
+    cle = (ticker, nouvelle["date_alerte"])
+    existantes = [
+        a for a in data.get("alertes", [])
+        if (a.get("ticker"), a.get("date_alerte")) != cle
+    ]
     existantes.insert(0, nouvelle)
     data["alertes"] = existantes
     data["maj"] = _now().isoformat()
@@ -106,7 +113,7 @@ def actualiser_suivi():
     if not alertes:
         return
 
-    tickers = [a["ticker"] for a in alertes if a.get("statut") == "en_cours"]
+    tickers = [a["ticker"] for a in alertes if a.get("statut") in {"achat", "en_cours"}]
     if not tickers:
         return
 
@@ -117,7 +124,7 @@ def actualiser_suivi():
 
     changed = False
     for alert in alertes:
-        if alert.get("statut") != "en_cours":
+        if alert.get("statut") not in {"achat", "en_cours"}:
             continue
         ticker = alert["ticker"]
         try:
