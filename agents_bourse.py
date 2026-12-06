@@ -1369,6 +1369,11 @@ def run_scan(args: argparse.Namespace) -> int:
     if not DRY_RUN:
         save_memory(memory)
         save_scan_progress(state, next_cursor, retry_all)
+        try:
+            from suivi import actualiser_suivi
+            actualiser_suivi()
+        except Exception as exc:
+            LOG.exception("Actualisation suivi en échec : %s", type(exc).__name__)
 
     write_telemetry(attempted_total, histories_total, len(scored), len(top_alerts),
                     top_alerts, t0, errors)
