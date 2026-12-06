@@ -194,7 +194,7 @@ class Config:
     stop_atr: float = env_float("STOP_ATR_MULTIPLIER", 2.0, 0.1)
     target_pct: float = env_float("CIBLE_MAX_PCT", 0.0, 0)
     target_min_pct: float = env_float("CIBLE_MIN_PCT", 5.0, 0)
-    tickers_per_run: int = env_int("TICKERS_PAR_RUN", 500, 50)
+    tickers_per_run: int = env_int("TICKERS_PAR_RUN", 100000, 1)  # compatibilité ancienne configuration
     batch_size: int = min(100, env_int("TAILLE_LOT_TELECHARGEMENT", 80, 10))
     runtime_minutes: int = env_int("DUREE_MAX_MINUTES", 28, 1)
     safety_seconds: int = env_int("MARGE_SECURITE_SECONDES", 120, 0)
@@ -1138,10 +1138,11 @@ def run_scan(args: argparse.Namespace) -> int:
             cursor = 0
             retry_queue: list[str] = []
             unprocessed_retries: list[str] = []
-            run_limit = args.limit if args.limit is not None else CFG.tickers_per_run
-            tickers = list(dict.fromkeys(forced))[:max(1, run_limit)]
+            forced = list(dict.fromkeys(forced))
+            run_limit = args.limit if args.limit is not None else len(forced)
+            tickers = forced[:max(1, run_limit)]
             new_candidate_count = len(tickers)
-            LOG.info("Univers forcé : %d tickers (%s)", len(tickers), args.tickers_file)
+            LOG.info("Univers forcé : %d/%d tickers (%s)", len(tickers), len(forced), args.tickers_file)
         except OSError as exc:
             LOG.error("Lecture --tickers-file impossible : %s", exc)
             errors["tickers_file"] = 1
@@ -1161,22 +1162,24 @@ def run_scan(args: argparse.Namespace) -> int:
             ))
             candidates = [str(x).upper() for x in state.get("candidats", [])]
             remaining_candidates = candidates[cursor:]
-            run_limit = args.limit if args.limit is not None else CFG.tickers_per_run
+            # Par défaut, un lancement traite tout l'univers restant.
+            # --limit reste disponible uniquement pour les essais manuels.
+            total_available = len(retry_queue) + len(remaining_candidates)
+            run_limit = args.limit if args.limit is not None else total_available
             run_limit = max(1, run_limit)
 
-            # Si de nouveaux candidats restent, réserver au plus la moitié du
-            # passage aux reprises. S'il n'en reste plus, vider la file de reprise.
-            retry_budget = min(
-                len(retry_queue),
-                max(1, run_limit // 2) if remaining_candidates else run_limit,
-            )
-            retry_batch = retry_queue[:retry_budget]
+            retry_batch = retry_queue[:run_limit]
             new_budget = max(0, run_limit - len(retry_batch))
             new_batch = remaining_candidates[:new_budget]
 
             tickers = list(dict.fromkeys(retry_batch + new_batch))
             unprocessed_retries = retry_queue[len(retry_batch):]
             new_candidate_count = len(new_batch)
+            LOG.info(
+                "Analyse complète demandée : %d titres (%d reprises + %d nouveaux), "
+                "limite de temps %d min",
+                len(tickers), len(retry_batch), len(new_batch), args.max_runtime,
+            )
 
     next_cursor = cursor + new_candidate_count
     if not tickers:
