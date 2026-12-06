@@ -15,7 +15,7 @@ concurrency:
 jobs:
   scan:
     runs-on: ubuntu-latest
-    timeout-minutes: 35
+    timeout-minutes: 60
     steps:
       - name: Recuperer le depot
         uses: actions/checkout@v4
@@ -42,7 +42,7 @@ jobs:
         run: pip install -r requirements.txt
 
       - name: Lancer le scanner
-        run: python agents_bourse.py --run-now --max-runtime 28
+        run: python agents_bourse.py --run-now --max-runtime 55
         env:
           TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
           TELEGRAM_CHAT_ID: ${{ secrets.TELEGRAM_CHAT_ID }}
@@ -50,10 +50,10 @@ jobs:
           GITHUB_REPOSITORY: ${{ github.repository }}
           CACHE_TTL_HEURES: "3"
           BUDGET_PAR_TRADE: "250"
-          DUREE_MAX_MINUTES: "28"
+          DUREE_MAX_MINUTES: "55"
           VALEUR_JOUR_MIN: "10000"
           SCREENER_WORKERS: "8"
-          TAILLE_LOT_TELECHARGEMENT: "1000"
+          TAILLE_LOT_TELECHARGEMENT: "250"
 
       - name: Sauvegarder les fichiers d'etat
         run: |
