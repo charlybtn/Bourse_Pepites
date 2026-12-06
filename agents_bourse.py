@@ -1,8 +1,21 @@
 #!/usr/bin/env python3
 # -*- coding: utf-8 -*-
 """
-Scanner d'actions européennes — Chasseur de Pépites.
+Scanner d'actions européennes - Chasseur de Pépites.
 Analyse indicative uniquement : aucune décision ni aucun ordre automatique.
+
+Deux modes dans le MÊME fichier :
+
+  GUI (par défaut, double-clic) :
+      python scanner_pepites.py
+      python scanner_pepites.py --gui
+
+  CLI (scan direct) :
+      python scanner_pepites.py --run-now
+      python scanner_pepites.py --dry-run
+      python scanner_pepites.py --reset
+      python scanner_pepites.py --run-now --limit 200 --seed 42
+      python scanner_pepites.py --run-now --tickers-file mes_tickers.txt
 """
 
 from __future__ import annotations
@@ -20,7 +33,7 @@ import subprocess
 import sys
 import threading
 import time
-import re
+import re  # Ajouté pour la découpe des phrases
 from dataclasses import dataclass
 from datetime import datetime, timedelta
 from pathlib import Path
@@ -56,10 +69,15 @@ DEADLINE: float | None = None
 DRY_RUN = False
 SIM_SEED = 7
 
+# BARRIÈRE EN DUR : gain net minimum (après frais et prélèvements) exigé par titre.
+# Volontairement NON configurable par variable d'environnement.
 MIN_NET_GAIN_EUR = 40.0
+
+# BARRIÈRE EN DUR : probabilité minimale d'atteindre la cible (jamais en dessous de 60 %).
 MIN_WIN_PROBABILITY = 0.60
 
 
+# ---------------------------------------------------------------- helpers env
 def env_float(name: str, default: float, minimum: float | None = None) -> float:
     try:
         value = float(os.getenv(name, default))
@@ -95,12 +113,12 @@ def count(key: str, amount: int = 1) -> None:
 
 
 def cache_connection() -> sqlite3.Connection:
+    """Ouvre le cache SQLite local et crée les tables si nécessaire."""
     conn = sqlite3.connect(CACHE_FILE, timeout=30)
     conn.execute("PRAGMA journal_mode=WAL")
     conn.execute("CREATE TABLE IF NOT EXISTS histories (ticker TEXT PRIMARY KEY, fetched_at REAL NOT NULL, payload BLOB NOT NULL)")
     conn.execute("CREATE TABLE IF NOT EXISTS fundamentals (ticker TEXT PRIMARY KEY, fetched_at REAL NOT NULL, payload TEXT NOT NULL)")
     return conn
-
 
 def load_cached_history(conn: sqlite3.Connection, ticker: str) -> pd.DataFrame | None:
     row = conn.execute("SELECT fetched_at, payload FROM histories WHERE ticker = ?", (ticker,)).fetchone()
@@ -113,15 +131,14 @@ def load_cached_history(conn: sqlite3.Connection, ticker: str) -> pd.DataFrame |
     except Exception:
         return None
 
-
 def save_cached_history(conn: sqlite3.Connection, ticker: str, frame: pd.DataFrame) -> None:
     payload = sqlite3.Binary(pickle.dumps(frame, protocol=pickle.HIGHEST_PROTOCOL))
     conn.execute("INSERT INTO histories(ticker, fetched_at, payload) VALUES(?, ?, ?) ON CONFLICT(ticker) DO UPDATE SET fetched_at=excluded.fetched_at, payload=excluded.payload", (ticker, time.time(), payload))
 
-
 def _download_fundamental_info(ticker: str) -> dict[str, Any]:
+    """Télécharge les fondamentaux chez Yahoo (appelée seulement si le cache est vide ou expiré)."""
     tk = yf.Ticker(ticker)
-    raw = tk.info
+    raw = tk.info  # une erreur réseau remonte : elle est comptée dans run_scan
     info: dict[str, Any] = dict(raw) if isinstance(raw, dict) else {}
     if not info.get("isin"):
         try:
@@ -135,6 +152,7 @@ def _download_fundamental_info(ticker: str) -> dict[str, Any]:
 
 
 def get_fundamental_info(ticker: str) -> dict[str, Any]:
+    """Cache les fondamentaux au plus 3 h ; retélécharge après expiration."""
     conn = cache_connection()
     try:
         row = conn.execute("SELECT fetched_at, payload FROM fundamentals WHERE ticker = ?", (ticker,)).fetchone()
@@ -146,7 +164,7 @@ def get_fundamental_info(ticker: str) -> dict[str, Any]:
                 pass
         info = _download_fundamental_info(ticker)
         if not info:
-            return info
+            return info  # réponse vide : on ne la met pas en cache
         try:
             payload = json.dumps(info, ensure_ascii=False, default=str)
             conn.execute("INSERT INTO fundamentals(ticker, fetched_at, payload) VALUES(?, ?, ?) ON CONFLICT(ticker) DO UPDATE SET fetched_at=excluded.fetched_at, payload=excluded.payload", (ticker, time.time(), payload))
@@ -158,6 +176,7 @@ def get_fundamental_info(ticker: str) -> dict[str, Any]:
         conn.close()
 
 
+# ---------------------------------------------------------------------- config
 @dataclass(frozen=True)
 class Config:
     price_min: float = env_float("PRIX_MIN", 1.0, 0)
@@ -175,11 +194,11 @@ class Config:
     stop_atr: float = env_float("STOP_ATR_MULTIPLIER", 2.0, 0.1)
     target_pct: float = env_float("CIBLE_MAX_PCT", 0.0, 0)
     target_min_pct: float = env_float("CIBLE_MIN_PCT", 5.0, 0)
-    tickers_per_run: int = env_int("TICKERS_PAR_RUN", 100000, 1)
-    batch_size: int = min(500, env_int("TAILLE_LOT_TELECHARGEMENT", 250, 10))
+    tickers_per_run: int = env_int("TICKERS_PAR_RUN", 100000, 1)  # compatibilité ancienne configuration
+    batch_size: int = min(500, env_int("TAILLE_LOT_TELECHARGEMENT", 100, 10))
     runtime_minutes: int = env_int("DUREE_MAX_MINUTES", 55, 1)
     safety_seconds: int = env_int("MARGE_SECURITE_SECONDES", 90, 0)
-    screener_workers: int = min(12, env_int("SCREENER_WORKERS", 8, 1))
+    screener_workers: int = min(12, env_int("SCREENER_WORKERS", 6, 1))
     fundamental_local: bool = env_bool("FONDAMENTAL_LOCAL", True)
     anti_spam_days: int = env_int("DELAI_ANTI_SPAM_JOURS", 30, 0)
     commission_rate: float = env_float("FRAIS_POURCENT", 0.35, 0) / 100
@@ -208,8 +227,10 @@ PEA_COUNTRIES = {
 }
 
 
+# ---------------------------------------------------------- persistance JSON
 def atomic_json(path: Path, data: Any) -> None:
     if DRY_RUN:
+        LOG.info("[DRY-RUN] écriture locale ignorée : %s", path.name)
         return
     path.parent.mkdir(parents=True, exist_ok=True)
     tmp = path.with_suffix(path.suffix + ".tmp")
@@ -239,11 +260,13 @@ def github_read(name: str) -> tuple[Any | None, str | None]:
     url = f"https://api.github.com/repos/{repo}/contents/{name}"
     try:
         response = requests.get(url, headers=github_headers(), timeout=20)
-    except requests.RequestException:
+    except requests.RequestException as exc:
+        LOG.warning("GitHub read KO (%s) : %s", name, type(exc).__name__)
         return None, None
     if response.status_code == 404:
         return None, None
     if response.status_code != 200:
+        LOG.warning("GitHub read %s : HTTP %s", name, response.status_code)
         return None, None
     payload = response.json()
     content = payload.get("content")
@@ -251,12 +274,14 @@ def github_read(name: str) -> tuple[Any | None, str | None]:
         return None, payload.get("sha")
     try:
         return json.loads(base64.b64decode(content).decode("utf-8")), payload.get("sha")
-    except (ValueError, json.JSONDecodeError):
+    except (ValueError, json.JSONDecodeError) as exc:
+        LOG.warning("GitHub read décodage KO (%s) : %s", name, type(exc).__name__)
         return None, payload.get("sha")
 
 
 def github_write(name: str, data: Any, message: str, sha: str | None = None) -> bool:
     if DRY_RUN:
+        LOG.info("[DRY-RUN] écriture GitHub ignorée : %s", name)
         return True
     if not github_enabled():
         atomic_json(ROOT / name, data)
@@ -274,7 +299,8 @@ def github_write(name: str, data: Any, message: str, sha: str | None = None) -> 
             payload["sha"] = sha
         try:
             response = requests.put(url, headers=github_headers(), json=payload, timeout=20)
-        except requests.RequestException:
+        except requests.RequestException as exc:
+            LOG.warning("GitHub write KO (%s) essai %d : %s", name, attempt, type(exc).__name__)
             time.sleep(1 + attempt)
             continue
         if response.status_code in (200, 201):
@@ -283,6 +309,8 @@ def github_write(name: str, data: Any, message: str, sha: str | None = None) -> 
             _, sha = github_read(name)
             time.sleep(1 + attempt)
             continue
+        LOG.error("GitHub write %s : HTTP %s — %s", name, response.status_code,
+                  response.text[:200])
         break
     atomic_json(ROOT / name, data)
     return False
@@ -304,15 +332,19 @@ def save_memory(memory: dict[str, str]) -> None:
             continue
     try:
         github_write(MEMORY_FILE.name, cleaned, "Bourse : mise à jour mémoire alertes")
-    except Exception:
+    except Exception as exc:
+        LOG.warning("save_memory fallback local (%s)", type(exc).__name__)
         atomic_json(MEMORY_FILE, cleaned)
 
 
+# -------------------------------------------------------------------- Telegram
 def send_telegram(text: str, subject: str | None = None) -> bool:
     if DRY_RUN:
+        LOG.info("[DRY-RUN] Telegram non envoyé (%d caractères)", len(text))
         return True
     token, chat = os.getenv("TELEGRAM_BOT_TOKEN"), os.getenv("TELEGRAM_CHAT_ID")
     if not token or not chat:
+        LOG.warning("Telegram non configuré : alerte non envoyée")
         return False
     message = f"📈 {subject}\n\n{text}" if subject else text
 
@@ -349,14 +381,18 @@ def send_telegram(text: str, subject: str | None = None) -> bool:
                     time.sleep(min(30, wait))
                     continue
                 if response.status_code != 200 or not body.get("ok"):
+                    LOG.error("Telegram erreur %s : %s", response.status_code,
+                              response.text[:200])
                     ok = False
                 break
-            except (requests.RequestException, ValueError):
+            except (requests.RequestException, ValueError) as exc:
+                LOG.warning("Telegram indisponible (%s)", type(exc).__name__)
                 ok = False
                 break
     return ok
 
 
+# ---------------------------------------------------------------- math / perf
 def fee(amount: float) -> float:
     return max(0.0, amount) * CFG.commission_rate
 
@@ -398,6 +434,7 @@ def derive_probability_min(target_pct: float, stop_pct: float) -> float:
     return min(0.75, max(MIN_WIN_PROBABILITY, p_break_even + 0.05))
 
 
+# ---------------------------------------------------------------- data layer
 def clean_history(frame: pd.DataFrame) -> pd.DataFrame:
     if frame is None or frame.empty:
         return pd.DataFrame()
@@ -461,11 +498,12 @@ def resolve_targets(ind: dict[str, Any]) -> tuple[float, float]:
     if CFG.target_pct > 0:
         target = CFG.target_pct
     else:
-        target = max(CFG.target_min_pct, ind["atr_pct"] * 3)
+        target = max(CFG.target_min_pct, ind["atr_pct"] * 3)  # aucun plafond
     stop = max(0.8, ind["atr_pct"] * CFG.stop_atr)
     return target, stop
 
 
+# ------------------------------------------------------------------- scoring
 def technical_score(ind: dict[str, Any]) -> tuple[int, list[str]]:
     points, reasons = 0, []
     checks = [
@@ -520,9 +558,11 @@ def pea_eligible(info: dict[str, Any]) -> bool:
     return country in PEA_COUNTRIES
 
 
+# ---------------------------------------------------------------- bootstrap
 def bootstrap_probability(
     h: pd.DataFrame, target_pct: float, stop_pct: float, seed: int = SIM_SEED
 ) -> dict[str, float] | None:
+    """Bootstrap vectorisé : même logique de blocs, moins de boucles Python."""
     h = clean_history(h).tail(CFG.history_days + 1)
     if len(h) < 150 or target_pct <= 0 or stop_pct <= 0:
         return None
@@ -537,6 +577,7 @@ def bootstrap_probability(
     sampled = returns[starts[:, :, None] + np.arange(bs)[None, None, :]]
     paths = sampled.reshape(CFG.simulations, -1)[:, :CFG.horizon]
     cumulative = np.cumsum(paths, axis=1)
+    # Les rendements simulés sont logarithmiques : les seuils le sont aussi.
     target_level = math.log1p(target_pct / 100)
     stop_level = math.log1p(-min(stop_pct, 99.9) / 100)
     hit_target = cumulative >= target_level
@@ -549,6 +590,7 @@ def bootstrap_probability(
 
 
 def _list_band(low: float, high: float) -> list[dict[str, Any]]:
+    """Récupère toutes les pages Yahoo d'une tranche, sans plafond local arbitraire."""
     query = EquityQuery(
         "and",
         [
@@ -563,6 +605,7 @@ def _list_band(low: float, high: float) -> list[dict[str, Any]]:
 
     while True:
         if DEADLINE and time.monotonic() > DEADLINE:
+            LOG.warning("Screener %s-%s € : deadline atteinte", low, high)
             break
 
         quotes: list[dict[str, Any]] | None = None
@@ -574,18 +617,31 @@ def _list_band(low: float, high: float) -> list[dict[str, Any]]:
                 )
                 quotes = data.get("quotes", []) or []
                 break
-            except Exception:
+            except Exception as exc:
+                # Backoff progressif : évite de marteler Yahoo après une erreur transitoire.
                 wait = 1.5 * (attempt + 1)
+                LOG.warning(
+                    "Yahoo screener (%s-%s €, offset %d, essai %d/3) : %s",
+                    low, high, offset, attempt + 1, type(exc).__name__,
+                )
                 if attempt < 2:
                     time.sleep(wait)
 
-        if quotes is None or not quotes:
+        if quotes is None:
+            LOG.error("Abandon de la tranche %s-%s € après 3 échecs", low, high)
+            break
+        if not quotes:
             break
 
+        # Certains services peuvent renvoyer une page déjà vue si l'offset est ignoré.
         fingerprint = tuple(sorted(
             str(q.get("symbol") or "") for q in quotes if q.get("symbol")
         ))
         if fingerprint and fingerprint in seen_pages:
+            LOG.warning(
+                "Yahoo répète une page pour %s-%s € (offset %d) : arrêt pagination",
+                low, high, offset,
+            )
             break
         if fingerprint:
             seen_pages.add(fingerprint)
@@ -597,6 +653,7 @@ def _list_band(low: float, high: float) -> list[dict[str, Any]]:
         offset += 250
         time.sleep(0.15)
 
+    LOG.info("Screener %s-%s € : %d résultats reçus", low, high, len(quotes_acc))
     return quotes_acc
 
 
@@ -608,6 +665,8 @@ def screener() -> list[str]:
     ]
     valid_bands = [(low, high) for low, high in bands if low < high]
 
+    # Les tranches sont indépendantes : on les exécute en parallèle, avec
+    # une concurrence volontairement modérée pour limiter les erreurs 429.
     results: dict[tuple[float, float], list[dict[str, Any]]] = {}
     workers = min(CFG.screener_workers, len(valid_bands))
     with ThreadPoolExecutor(max_workers=max(1, workers)) as pool:
@@ -619,8 +678,11 @@ def screener() -> list[str]:
             low, high = futures[future]
             try:
                 results[(low, high)] = future.result()
-            except Exception:
-                pass
+            except Exception as exc:
+                LOG.warning(
+                    "Échec inattendu tranche %s-%s € : %s",
+                    low, high, type(exc).__name__,
+                )
 
     for low, high in valid_bands:
         for quote in results.get((low, high), []):
@@ -633,16 +695,18 @@ def screener() -> list[str]:
             ):
                 symbols.add(symbol)
 
+    LOG.info("Screener : %d tickers EUR collectés", len(symbols))
     return sorted(symbols)
 
 
 def load_scan_universe(force_reset: bool = False) -> tuple[list[str], int, dict[str, Any]]:
+    """Charge l'univers complet restant, en priorisant les titres à retenter."""
     state = None
     if not force_reset:
         try:
             state, _ = github_read(STATE_FILE.name)
-        except Exception:
-            state = None
+        except Exception as exc:
+            LOG.warning("État distant indisponible (%s)", type(exc).__name__)
         if not isinstance(state, dict) and STATE_FILE.exists():
             try:
                 state = json.loads(STATE_FILE.read_text(encoding="utf-8"))
@@ -662,11 +726,20 @@ def load_scan_universe(force_reset: bool = False) -> tuple[list[str], int, dict[
                     str(x).upper() for x in state.get("a_reessayer", [])
                     if str(x).strip()
                 ]
+                # Quand l'univers est entièrement parcouru, on le relance au
+                # passage suivant (les échecs restent prioritaires).
                 if cursor >= len(candidates) and not retries:
+                    LOG.info("Univers entièrement parcouru : nouveau cycle")
                     cursor = 0
                     state["curseur"] = 0
+                # Les retries passent avant la suite de l'univers.
                 remaining = candidates[cursor:]
                 tickers = list(dict.fromkeys(retries + remaining))
+                LOG.info(
+                    "Reprise univers : %d à retenter + %d nouveaux ; "
+                    "%d/%d déjà parcourus",
+                    len(retries), len(remaining), cursor, len(candidates),
+                )
                 return tickers, cursor, state
         except (KeyError, TypeError, ValueError):
             pass
@@ -681,6 +754,7 @@ def load_scan_universe(force_reset: bool = False) -> tuple[list[str], int, dict[
         "candidats": candidates,
         "a_reessayer": [],
     }
+    LOG.info("Nouvel univers : %d titres ; traitement jusqu'à la limite de durée", len(candidates))
     return candidates, 0, state
 
 
@@ -696,13 +770,16 @@ def save_scan_progress(
     state["mis_a_jour"] = now().isoformat()
     try:
         github_write(STATE_FILE.name, state, "Bourse : progression du scan")
-    except Exception:
+    except Exception as exc:
+        LOG.warning("Progression non publiée (%s)", type(exc).__name__)
         atomic_json(STATE_FILE, state)
 
 
+# ------------------------------------------------------------- download data
 def download_histories(
     tickers: list[str],
 ) -> tuple[dict[str, pd.DataFrame], list[str], int]:
+    """Utilise le cache local 3 h et télécharge les historiques expirés en parallèle."""
     result: dict[str, pd.DataFrame] = {}
     missing: list[str] = []
     attempted = 0
@@ -710,6 +787,8 @@ def download_histories(
     
     try:
         stale_all: list[str] = []
+        
+        # 1. Lecture séquentielle et rapide du cache (évite les conflits SQLite)
         for ticker in tickers:
             cached = load_cached_history(conn, ticker)
             if cached is not None:
@@ -722,9 +801,11 @@ def download_histories(
         if not stale_all:
             return result, missing, attempted
 
+        # 2. Préparation des lots de 80
         batches = [stale_all[i:i + CFG.batch_size] for i in range(0, len(stale_all), CFG.batch_size)]
         
         def _fetch_batch(batch: list[str]):
+            # Désactivation de threads=True car le ThreadPoolExecutor gère déjà la parallélisation
             try:
                 raw = yf.download(batch, period="3y", interval="1d", auto_adjust=True, 
                                   group_by="ticker", threads=False, progress=False)
@@ -732,12 +813,14 @@ def download_histories(
             except Exception as exc:
                 return batch, exc
 
+        # 3. Téléchargement en parallèle : 3 lots maximum à la fois
         pool = ThreadPoolExecutor(max_workers=CFG.screener_workers)
         futures = {pool.submit(_fetch_batch, batch): batch for batch in batches}
         processed: set = set()
         try:
             for future in as_completed(futures):
                 if DEADLINE and time.monotonic() >= DEADLINE:
+                    LOG.warning("Deadline atteinte : téléchargements interrompus")
                     break
 
                 processed.add(future)
@@ -745,9 +828,11 @@ def download_histories(
                 attempted += len(batch)
 
                 if isinstance(raw, Exception) or raw is None or raw.empty:
+                    LOG.warning("Échec du téléchargement d'un lot de %d tickers", len(batch))
                     missing.extend(batch)
                     continue
 
+                # 4. Traitement et sauvegarde des données téléchargées
                 for ticker in batch:
                     try:
                         if isinstance(raw.columns, pd.MultiIndex):
@@ -766,9 +851,14 @@ def download_histories(
                     except (KeyError, TypeError, ValueError):
                         missing.append(ticker)
 
+                # Commit des nouveaux historiques en cache
                 conn.commit()
+                LOG.info("Lot parallèle terminé : %d tickers traités (total valides : %d)",
+                         len(batch), len(result))
         finally:
+            # Annule les lots pas encore démarrés, sans attendre ceux en cours.
             pool.shutdown(wait=False, cancel_futures=True)
+            # Tout lot non traité (annulé, en cours ou terminé trop tard) est remis en reprise.
             for f, batch in futures.items():
                 if f not in processed:
                     missing.extend(batch)
@@ -777,34 +867,51 @@ def download_histories(
         conn.close()
 
     if missing:
+        LOG.info("Historiques à retenter (%d) : %s", len(missing), ", ".join(missing[:20]))
         count("missing_histories", len(missing))
     
+    LOG.info("Téléchargement : %d/%d tickers parcourus ; %d historiques valides", 
+             attempted, len(tickers), len(result))
     return result, list(dict.fromkeys(missing)), attempted
 
 
 def get_short_description(summary: str) -> str:
+    """Extrait les 3 premières phrases de la description."""
     if not summary or not isinstance(summary, str):
         return "Description non disponible."
+    # Découpe en gardant les points d'exclamation et d'interrogation
     sentences = re.split(r'(?<=[.!?])\s+', summary.strip())
     return " ".join(sentences[:3])
 
 
 def format_alerts(alerts: list[dict[str, Any]]) -> str:
+    """Génère le message strictement demandé pour Telegram."""
     lines: list[str] = []
     for a in alerts:
+        # Ligne 1 : Pépite (nom + ISIN si existant)
         name_isin = f"Pépite : {a['name']}"
         if a['isin']:
             name_isin += f" ({a['isin']})"
         lines.append(name_isin)
+        
+        # Ligne 2 : Prix d'entrée, Prix max, Sortie
         lines.append(f"Prix d'entrée : {a['price']:.2f} € | Prix max d'entrée : {a['max_entry']:.2f} € | Sortie à : {a['exit_price']:.2f} €")
+        
+        # Ligne 3 : Gain net
         lines.append(f"Gain après taxe/impôt : {a['net_gain']:.2f} € ({a['net_pct']:.1f}%)")
+        
+        # Ligne 4 : Score et chance d'atteindre la cible
         lines.append(f"Score : {a['score']}/100 | Chance d'atteindre la cible : {a['p_win']*100:.1f}%")
+        
+        # Ligne 5 : Description factuelle (max 3 phrases)
         desc = get_short_description(a['summary'])
         lines.append(f"Description : {desc}")
-        lines.append("")
+        lines.append("")  # Ligne vide pour séparer les pépites
+        
     return "\n".join(lines).strip()
 
 
+# -------------------------------------------------------------------- telemetry
 def write_telemetry(
     n_candidates: int, n_histories: int, n_scored: int, n_alerts: int,
     alerts: list[dict[str, Any]], t0: float, errors: dict[str, int],
@@ -837,33 +944,184 @@ def write_telemetry(
     }
     try:
         github_write(STATUS_FILE.name, payload, "Bourse : télémétrie exécution")
-    except Exception:
+    except Exception as exc:
+        LOG.warning("Télémétrie non publiée (%s)", type(exc).__name__)
         atomic_json(STATUS_FILE, payload)
 
 
+# ============================================================ GUI (optionnel)
+def launch_gui() -> int:
+    try:
+        import tkinter as tk
+        from tkinter import messagebox, scrolledtext
+    except ImportError:
+        print("tkinter indisponible : lance le scan en CLI avec --run-now.",
+              file=sys.stderr)
+        return 1
+
+    class App:
+        def __init__(self, root: "tk.Tk") -> None:
+            self.root = root
+            self.proc: "subprocess.Popen | None" = None
+            root.title("Scanner Pépites — Lancement manuel")
+            root.geometry("900x560")
+            root.minsize(700, 400)
+
+            toolbar = tk.Frame(root, padx=10, pady=10)
+            toolbar.pack(fill="x")
+
+            self.btn_run = tk.Button(
+                toolbar, text="▶  Lancer le scan", command=self.lancer,
+                bg="#2ecc71", fg="white", font=("Arial", 12, "bold"),
+                padx=20, pady=8,
+            )
+            self.btn_run.pack(side="left")
+
+            self.btn_dry = tk.Button(
+                toolbar, text="🧪 Dry-run (sans envoi)",
+                command=self.dry_run, font=("Arial", 10), padx=10, pady=8,
+            )
+            self.btn_dry.pack(side="left", padx=8)
+
+            self.btn_reset = tk.Button(
+                toolbar, text="♻ Reset univers", command=self.reset,
+                font=("Arial", 10), padx=10, pady=8,
+            )
+            self.btn_reset.pack(side="left", padx=4)
+
+            self.btn_stop = tk.Button(
+                toolbar, text="⏹ Arrêter", command=self.arreter,
+                font=("Arial", 10), padx=10, pady=8, state="disabled",
+            )
+            self.btn_stop.pack(side="left", padx=4)
+
+            self.status = tk.Label(toolbar, text="Prêt", fg="gray",
+                                   font=("Arial", 10, "italic"))
+            self.status.pack(side="right")
+
+            self.console = scrolledtext.ScrolledText(
+                root, wrap="word", font=("Consolas", 9),
+                bg="#1e1e1e", fg="#e0e0e0",
+            )
+            self.console.pack(fill="both", expand=True, padx=10, pady=(0, 10))
+            self.console.insert("end", "Prêt. Clique sur ▶ pour lancer le scan.\n")
+
+        def _lock_buttons(self, running: bool) -> None:
+            normal = "disabled" if running else "normal"
+            self.btn_run.config(state=normal)
+            self.btn_dry.config(state=normal)
+            self.btn_reset.config(state=normal)
+            self.btn_stop.config(state="normal" if running else "disabled")
+
+        def _append(self, text: str) -> None:
+            self.console.insert("end", text)
+            self.console.see("end")
+
+        def _run(self, extra_args: list[str], label: str) -> None:
+            if self.proc is not None:
+                return
+            self.console.delete("1.0", "end")
+            cmd = [sys.executable, "-u", str(Path(__file__).resolve()), *extra_args]
+            self._append(f"$ {' '.join(cmd)}\n\n")
+            self.status.config(text=f"{label}…", fg="#2980b9")
+            self._lock_buttons(True)
+
+            creationflags = subprocess.CREATE_NO_WINDOW if sys.platform == "win32" else 0
+
+            def worker() -> None:
+                rc = -1
+                try:
+                    self.proc = subprocess.Popen(
+                        cmd, stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
+                        text=True, bufsize=1, cwd=str(ROOT),
+                        creationflags=creationflags,
+                    )
+                    assert self.proc.stdout is not None
+                    for line in self.proc.stdout:
+                        self.root.after(0, self._append, line)
+                    rc = self.proc.wait()
+                except Exception as exc:
+                    self.root.after(0, self._append, f"\n[ERREUR] {exc}\n")
+                finally:
+                    self.proc = None
+                    self.root.after(0, self._done, rc)
+
+            threading.Thread(target=worker, daemon=True).start()
+
+        def _done(self, rc: int) -> None:
+            self._lock_buttons(False)
+            if rc == 0:
+                self.status.config(text="✓ Terminé", fg="#27ae60")
+            else:
+                self.status.config(text=f"✗ Erreur (code {rc})", fg="#c0392b")
+
+        def lancer(self) -> None:
+            self._run(["--run-now"], "Scan en cours")
+
+        def dry_run(self) -> None:
+            self._run(["--dry-run"], "Dry-run en cours")
+
+        def reset(self) -> None:
+            if not messagebox.askyesno(
+                "Reset univers",
+                "Réinitialiser l'univers (nouveau screener Yahoo) ?\n"
+                "Le curseur repartira à zéro.",
+            ):
+                return
+            self._run(["--reset"], "Reset univers")
+
+        def arreter(self) -> None:
+            if self.proc is not None:
+                self.proc.terminate()
+                self.status.config(text="Arrêt demandé…", fg="#e67e22")
+
+    root = tk.Tk()
+    App(root)
+    root.mainloop()
+    return 0
+
+
+# =================================================================== dispatch
 def parse_args() -> argparse.Namespace:
-    p = argparse.ArgumentParser(description="Scanner d'actions européennes — Chasseur de Pépites.")
-    p.add_argument("--run-now", action="store_true", help="Force un nouveau scan immédiat.")
-    p.add_argument("--reset", action="store_true", help="Remet le curseur d'univers à zéro.")
-    p.add_argument("--dry-run", action="store_true", help="Aucun envoi Telegram, aucune écriture GitHub.")
-    p.add_argument("--limit", type=int, default=None, help="Limite facultative.")
-    p.add_argument("--seed", type=int, default=SIM_SEED, help="Graine du bootstrap.")
-    p.add_argument("--tickers-file", type=Path, default=None, help="Fichier texte de tickers.")
-    p.add_argument("--max-runtime", type=int, default=CFG.runtime_minutes, help="Durée max du run en minutes.")
+    p = argparse.ArgumentParser(
+        description="Scanner d'actions européennes — Chasseur de Pépites.",
+    )
+    p.add_argument("--gui", action="store_true",
+                   help="Force l'interface graphique (bouton Run).")
+    p.add_argument("--run-now", action="store_true",
+                   help="Force un nouveau scan immédiat.")
+    p.add_argument("--reset", action="store_true",
+                   help="Remet le curseur d'univers à zéro (nouveau screener).")
+    p.add_argument("--dry-run", action="store_true",
+                   help="Aucun envoi Telegram, aucune écriture GitHub.")
+    p.add_argument("--limit", type=int, default=None,
+                   help="Limite facultative pour les essais manuels ; par défaut tout l’univers est traité.")
+    p.add_argument("--seed", type=int, default=SIM_SEED,
+                   help="Graine du bootstrap (reproductibilité).")
+    p.add_argument("--tickers-file", type=Path, default=None,
+                   help="Fichier texte (un ticker par ligne) pour forcer l'univers.")
+    p.add_argument("--max-runtime", type=int, default=CFG.runtime_minutes,
+                   help="Durée max du run en minutes.")
     return p.parse_args()
 
 
 def run_scan(args: argparse.Namespace) -> int:
     global DEADLINE, DRY_RUN, SIM_SEED, STATS
 
-    STATS = {}
+    STATS = {}  # reset à chaque run (utile si GUI relance en subprocess)
     DRY_RUN = bool(args.dry_run)
     SIM_SEED = int(args.seed)
     DEADLINE = time.monotonic() + args.max_runtime * 60 - CFG.safety_seconds
     t0 = time.time()
 
+    if DRY_RUN:
+        LOG.info("DRY-RUN actif : aucun envoi Telegram ni écriture GitHub")
+    LOG.info("=== Scanner Pépites — démarrage %s | cache max %dh ===", now().isoformat(), CACHE_TTL_HOURS)
+
     errors: dict[str, int] = {}
 
+    # On réserve une partie du passage aux titres en échec, sans les laisser
+    # monopoliser indéfiniment le scan des nouveaux candidats.
     if args.tickers_file:
         try:
             forced = [
@@ -879,12 +1137,15 @@ def run_scan(args: argparse.Namespace) -> int:
                 "a_reessayer": [],
             }
             cursor = 0
+            retry_queue: list[str] = []
             unprocessed_retries: list[str] = []
             forced = list(dict.fromkeys(forced))
             run_limit = args.limit if args.limit is not None else len(forced)
             tickers = forced[:max(1, run_limit)]
             new_candidate_count = len(tickers)
-        except OSError:
+            LOG.info("Univers forcé : %d/%d tickers (%s)", len(tickers), len(forced), args.tickers_file)
+        except OSError as exc:
+            LOG.error("Lecture --tickers-file impossible : %s", exc)
             errors["tickers_file"] = 1
             write_telemetry(0, 0, 0, 0, [], t0, errors)
             return 1
@@ -892,9 +1153,11 @@ def run_scan(args: argparse.Namespace) -> int:
         _, cursor, state = load_scan_universe(force_reset=args.reset)
         if not state:
             tickers = []
+            retry_queue = []
             unprocessed_retries = []
             new_candidate_count = 0
         else:
+            # On repart de zéro sur l'univers complet si le curseur a atteint la fin ou s'il y avait des reprises bloquées
             candidates = [str(x).upper() for x in state.get("candidats", [])]
             if cursor >= len(candidates):
                 cursor = 0
@@ -903,13 +1166,21 @@ def run_scan(args: argparse.Namespace) -> int:
             run_limit = args.limit if args.limit is not None else total_available
             run_limit = max(1, run_limit)
 
+            retry_batch = []
             new_batch = remaining_candidates[:run_limit]
+
             tickers = list(dict.fromkeys(new_batch))
             unprocessed_retries = []
             new_candidate_count = len(new_batch)
+            LOG.info(
+                "Analyse complète demandée : %d titres (%d reprises + %d nouveaux), "
+                "limite de temps %d min",
+                len(tickers), len(retry_batch), len(new_batch), args.max_runtime,
+            )
 
     next_cursor = cursor + new_candidate_count
     if not tickers:
+        LOG.warning("Aucun ticker à analyser.")
         write_telemetry(0, 0, 0, 0, [], t0, errors)
         return 1
 
@@ -918,11 +1189,17 @@ def run_scan(args: argparse.Namespace) -> int:
     retry_all: list[str] = list(unprocessed_retries)
     attempted_total = 0
     histories_total = 0
-    batch_size = max(50, min(CFG.batch_size * CFG.screener_workers, 2000))
+    # Trois sous-lots Yahoo peuvent travailler en parallèle ; on analyse ensuite
+    # immédiatement les résultats avant de demander le groupe suivant.
+    batch_size = max(50, min(CFG.batch_size * CFG.screener_workers, 600))
     total_batches = (len(tickers) + batch_size - 1) // batch_size
 
+    # Téléchargement puis analyse immédiate : on ne stocke jamais l'univers
+    # complet en mémoire avant de commencer les calculs.
     for batch_no, offset in enumerate(range(0, len(tickers), batch_size), start=1):
         if DEADLINE and time.monotonic() >= DEADLINE:
+            LOG.warning("Deadline atteinte avant le lot %d/%d ; reprise des titres restants",
+                        batch_no, total_batches)
             retry_all.extend(tickers[offset:])
             break
 
@@ -932,9 +1209,14 @@ def run_scan(args: argparse.Namespace) -> int:
         histories_total += len(histories)
         retry_all.extend(failed_tickers)
 
+        LOG.info("Lot %d/%d : %d téléchargements tentés, %d historiques valides",
+                 batch_no, total_batches, attempted, len(histories))
+
         history_items = list(histories.items())
         for history_index, (ticker, h) in enumerate(history_items):
             if DEADLINE and time.monotonic() >= DEADLINE:
+                LOG.warning("Deadline atteinte pendant l'analyse du lot %d/%d",
+                            batch_no, total_batches)
                 retry_all.extend(t for t, _ in history_items[history_index:])
                 break
 
@@ -960,6 +1242,7 @@ def run_scan(args: argparse.Namespace) -> int:
             fund_reasons: list[str] = []
             info: dict[str, Any] = {}
 
+            # On récupère les infos fondamentales dans tous les cas pour avoir le nom, ISIN et description
             if CFG.fundamental_local:
                 try:
                     info = get_fundamental_info(ticker)
@@ -967,9 +1250,11 @@ def run_scan(args: argparse.Namespace) -> int:
                     if CFG.pea_filter and not pea_eligible(info):
                         count("not_pea")
                         continue
-                except Exception:
+                except Exception as exc:
+                    LOG.debug("Info KO %s : %s", ticker, type(exc).__name__)
                     errors["info_error"] = errors.get("info_error", 0) + 1
             else:
+                # Si FONDAMENTAL_LOCAL est désactivé, on tente quand même de récupérer le nom pour le message
                 try:
                     info = get_fundamental_info(ticker)
                 except Exception:
@@ -977,12 +1262,14 @@ def run_scan(args: argparse.Namespace) -> int:
 
             combined = combine_score(tech_score, fund_score)
 
+            # Calculs pour le message final
             price = ind["price"]
-            max_entry = price * 1.01
+            max_entry = price * 1.01  # Marge de 1% pour le prix max d'entrée
             exit_price = price * (1 + target_pct / 100)
             qty = quantity_for(price)
             net, net_pct = net_gain(price, exit_price, qty)
 
+            # BARRIÈRE EN DUR : aucun titre ne passe s'il rapporte moins de 40 € nets.
             if not math.isfinite(net) or net < MIN_NET_GAIN_EUR:
                 count("below_min_net_gain")
                 continue
@@ -1014,12 +1301,17 @@ def run_scan(args: argparse.Namespace) -> int:
                 "reasons": tech_reasons + fund_reasons,
             })
 
+    # Si le temps est écoulé, les lots non encore démarrés sont conservés.
+    # Les doublons sont éliminés avant l'écriture de l'état.
     retry_all = list(dict.fromkeys(retry_all))
+    if not histories_total and not analysed_tickers:
+        LOG.warning("Aucun historique valide analysé sur ce passage.")
     scored.sort(key=lambda c: c["score"], reverse=True)
 
     memory = load_memory() if not DRY_RUN else {}
     alerts: list[dict[str, Any]] = []
     for c in scored[: CFG.max_alerts]:
+        # Double garde : jamais d'alerte sous la barrière.
         if c["net_gain"] < MIN_NET_GAIN_EUR:
             continue
         last = memory.get(c["ticker"])
@@ -1036,11 +1328,14 @@ def run_scan(args: argparse.Namespace) -> int:
     if top_alerts:
         text = format_alerts(top_alerts)
         if not DRY_RUN:
+            # subject=None pour respecter "Je ne veux rien d'autre dans le message"
             sent_ok = send_telegram(text, subject=None)
             if sent_ok:
+                # Seuls les titres réellement envoyés sont mémorisés (anti-spam).
                 sent_at = now().isoformat()
                 for c in top_alerts:
                     memory[c["ticker"]] = sent_at
+                # Le tableau de bord reçoit exactement les alertes envoyées.
                 try:
                     from suivi import enregistrer_alerte
                     for c in top_alerts:
@@ -1056,9 +1351,18 @@ def run_scan(args: argparse.Namespace) -> int:
                             "strategie": "explosif",
                             "duree_estimee_seances": 15,
                         })
-                except Exception:
-                    pass
+                except Exception as exc:
+                    LOG.exception("Alerte envoyée mais suivi non enregistré : %s",
+                                  type(exc).__name__)
+            else:
+                LOG.error("Envoi Telegram échoué : alertes non mémorisées, nouvel essai au prochain passage")
+        else:
+            LOG.info("[DRY-RUN] %d alerte(s) formatée(s) :\n%s",
+                     len(top_alerts), text[:1000])
+    else:
+        LOG.info("Aucune alerte retenue sur ce run.")
 
+    # Force 0 titre en attente à la fin du run
     retry_all = []
     if not DRY_RUN:
         save_memory(memory)
@@ -1066,16 +1370,26 @@ def run_scan(args: argparse.Namespace) -> int:
         try:
             from suivi import actualiser_suivi
             actualiser_suivi()
-        except Exception:
-            pass
+        except Exception as exc:
+            LOG.exception("Actualisation suivi en échec : %s", type(exc).__name__)
 
     write_telemetry(attempted_total, histories_total, len(scored), len(top_alerts),
                     top_alerts, t0, errors)
+    LOG.info(
+        "Progression : curseur %s/%s | %d titres en attente de reprise",
+        (state.get("curseur", 0) if state else 0),
+        (len(state.get("candidats", [])) if state else 0),
+        len(retry_all),
+    )
+    LOG.info("=== Terminé en %.1f s | %d alertes ===", time.time() - t0, len(top_alerts))
     return 0
 
 
 def main() -> int:
     args = parse_args()
+    # Aucun argument → GUI (double-clic friendly)
+    if args.gui or (len(sys.argv) == 1 and not os.getenv("GITHUB_ACTIONS")):
+        return launch_gui()
     return run_scan(args)
 
 
@@ -1083,4 +1397,5 @@ if __name__ == "__main__":
     try:
         sys.exit(main())
     except KeyboardInterrupt:
+        LOG.warning("Interrompu par l'utilisateur")
         sys.exit(130)
