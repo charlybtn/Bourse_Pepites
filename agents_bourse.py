@@ -322,7 +322,7 @@ def load_memory() -> dict[str, str]:
 
 
 def save_memory(memory: dict[str, str]) -> None:
-    cutoff = now() - timedelta(days=365)
+    cutoff = now() - timedelta(days=CFG.anti_spam_days)
     cleaned: dict[str, str] = {}
     for ticker, stamp in memory.items():
         try:
@@ -917,9 +917,11 @@ def write_telemetry(
 ) -> None:
     payload = {
         "run_at": now().isoformat(),
+        "heure_paris": now().isoformat(),
         "duration_s": round(time.time() - t0, 2),
         "n_candidates": n_candidates,
         "n_histories": n_histories,
+        "historiques_recus": n_histories,
         "n_scored": n_scored,
         "n_alerts": n_alerts,
         "stats": dict(STATS),
@@ -1117,6 +1119,8 @@ def run_scan(args: argparse.Namespace) -> int:
 
     errors: dict[str, int] = {}
 
+    # On réserve une partie du passage aux titres en échec, sans les laisser
+    # monopoliser indéfiniment le scan des nouveaux candidats.
     if args.tickers_file:
         try:
             forced = [
@@ -1124,10 +1128,19 @@ def run_scan(args: argparse.Namespace) -> int:
                 for t in args.tickers_file.read_text(encoding="utf-8").splitlines()
                 if t.strip() and not t.strip().startswith("#")
             ]
-            tickers = forced[: (args.limit or CFG.tickers_per_run)]
+            state = {
+                "version": 3,
+                "cree_le": now().isoformat(),
+                "curseur": 0,
+                "candidats": forced,
+                "a_reessayer": [],
+            }
             cursor = 0
-            state: dict[str, Any] = {"version": 2, "cree_le": now().isoformat(),
-                                     "curseur": 0, "candidats": forced}
+            retry_queue: list[str] = []
+            unprocessed_retries: list[str] = []
+            run_limit = args.limit if args.limit is not None else CFG.tickers_per_run
+            tickers = list(dict.fromkeys(forced))[:max(1, run_limit)]
+            new_candidate_count = len(tickers)
             LOG.info("Univers forcé : %d tickers (%s)", len(tickers), args.tickers_file)
         except OSError as exc:
             LOG.error("Lecture --tickers-file impossible : %s", exc)
@@ -1135,27 +1148,46 @@ def run_scan(args: argparse.Namespace) -> int:
             write_telemetry(0, 0, 0, 0, [], t0, errors)
             return 1
     else:
-        tickers, cursor, state = load_scan_universe(
-            force_reset=args.reset
-        )
-        if args.limit:
-            tickers = tickers[: args.limit]
+        _, cursor, state = load_scan_universe(force_reset=args.reset)
+        if not state:
+            tickers = []
+            retry_queue = []
+            unprocessed_retries = []
+            new_candidate_count = 0
+        else:
+            retry_queue = list(dict.fromkeys(
+                str(x).upper() for x in state.get("a_reessayer", [])
+                if str(x).strip()
+            ))
+            candidates = [str(x).upper() for x in state.get("candidats", [])]
+            remaining_candidates = candidates[cursor:]
+            run_limit = args.limit if args.limit is not None else CFG.tickers_per_run
+            run_limit = max(1, run_limit)
 
+            # Si de nouveaux candidats restent, réserver au plus la moitié du
+            # passage aux reprises. S'il n'en reste plus, vider la file de reprise.
+            retry_budget = min(
+                len(retry_queue),
+                max(1, run_limit // 2) if remaining_candidates else run_limit,
+            )
+            retry_batch = retry_queue[:retry_budget]
+            new_budget = max(0, run_limit - len(retry_batch))
+            new_batch = remaining_candidates[:new_budget]
+
+            tickers = list(dict.fromkeys(retry_batch + new_batch))
+            unprocessed_retries = retry_queue[len(retry_batch):]
+            new_candidate_count = len(new_batch)
+
+    next_cursor = cursor + new_candidate_count
     if not tickers:
         LOG.warning("Aucun ticker à analyser.")
         write_telemetry(0, 0, 0, 0, [], t0, errors)
         return 1
 
     histories, retry_tickers, attempted = download_histories(tickers)
-    # Le curseur ne dépasse que les titres effectivement tentés.
-    next_cursor = cursor + max(0, attempted - len([
-        t for t in tickers[:attempted] if t in set(state.get("a_reessayer", []))
-    ])) if state else cursor + attempted
-
     if not histories:
         LOG.warning("Aucun historique reçu sur ce passage.")
-        remaining_after_attempt = tickers[attempted:]
-        retry_all = list(dict.fromkeys(retry_tickers + remaining_after_attempt))
+        retry_all = list(dict.fromkeys(unprocessed_retries + retry_tickers))
         if not DRY_RUN:
             save_scan_progress(state, next_cursor, retry_all)
         write_telemetry(attempted, 0, 0, 0, [], t0, errors)
@@ -1274,8 +1306,28 @@ def run_scan(args: argparse.Namespace) -> int:
             sent_ok = send_telegram(text, subject=None)
             if sent_ok:
                 # Seuls les titres réellement envoyés sont mémorisés (anti-spam).
+                sent_at = now().isoformat()
                 for c in top_alerts:
-                    memory[c["ticker"]] = now().isoformat()
+                    memory[c["ticker"]] = sent_at
+                # Le tableau de bord reçoit exactement les alertes envoyées.
+                try:
+                    from suivi import enregistrer_alerte
+                    for c in top_alerts:
+                        enregistrer_alerte({
+                            "ticker": c["ticker"],
+                            "nom": c["name"],
+                            "isin": c["isin"] or "Inconnu",
+                            "date_alerte": sent_at,
+                            "prix_actuel": c["price"],
+                            "prix_cible": c["exit_price"],
+                            "prix_achat_max": c["max_entry"],
+                            "horizon": CFG.horizon,
+                            "strategie": "explosif",
+                            "duree_estimee_seances": 15,
+                        })
+                except Exception as exc:
+                    LOG.exception("Alerte envoyée mais suivi non enregistré : %s",
+                                  type(exc).__name__)
             else:
                 LOG.error("Envoi Telegram échoué : alertes non mémorisées, nouvel essai au prochain passage")
         else:
@@ -1288,7 +1340,9 @@ def run_scan(args: argparse.Namespace) -> int:
         save_memory(memory)
         # Tout historique téléchargé mais non analysé reste dans la file de reprise.
         not_analysed = [t for t in histories if t not in analysed_tickers]
-        retry_all = list(dict.fromkeys(retry_tickers + not_analysed + tickers[attempted:]))
+        retry_all = list(dict.fromkeys(
+            unprocessed_retries + retry_tickers + not_analysed
+        ))
         save_scan_progress(state, next_cursor, retry_all)
 
     write_telemetry(attempted, len(histories), len(scored), len(top_alerts),
