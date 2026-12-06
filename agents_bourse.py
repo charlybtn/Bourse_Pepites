@@ -796,7 +796,7 @@ def download_histories(
                 count("history_cache_hits")
             else:
                 stale_all.append(ticker)
-        attempted = len(tickers)
+        attempted = len(tickers) - len(stale_all)
 
         if not stale_all:
             return result, missing, attempted
@@ -825,6 +825,7 @@ def download_histories(
 
                 processed.add(future)
                 batch, raw = future.result()
+                attempted += len(batch)
 
                 if isinstance(raw, Exception) or raw is None or raw.empty:
                     LOG.warning("Échec du téléchargement d'un lot de %d tickers", len(batch))
@@ -1094,7 +1095,7 @@ def parse_args() -> argparse.Namespace:
     p.add_argument("--dry-run", action="store_true",
                    help="Aucun envoi Telegram, aucune écriture GitHub.")
     p.add_argument("--limit", type=int, default=None,
-                   help="Limite le nombre de tickers traités.")
+                   help="Limite facultative pour les essais manuels ; par défaut tout l’univers est traité.")
     p.add_argument("--seed", type=int, default=SIM_SEED,
                    help="Graine du bootstrap (reproductibilité).")
     p.add_argument("--tickers-file", type=Path, default=None,
@@ -1187,102 +1188,128 @@ def run_scan(args: argparse.Namespace) -> int:
         write_telemetry(0, 0, 0, 0, [], t0, errors)
         return 1
 
-    histories, retry_tickers, attempted = download_histories(tickers)
-    if not histories:
-        LOG.warning("Aucun historique reçu sur ce passage.")
-        retry_all = list(dict.fromkeys(unprocessed_retries + retry_tickers))
-        if not DRY_RUN:
-            save_scan_progress(state, next_cursor, retry_all)
-        write_telemetry(attempted, 0, 0, 0, [], t0, errors)
-        return 0
-
     scored: list[dict[str, Any]] = []
     analysed_tickers: set[str] = set()
-    for ticker, h in histories.items():
+    retry_all: list[str] = list(unprocessed_retries)
+    attempted_total = 0
+    histories_total = 0
+    # Trois sous-lots Yahoo peuvent travailler en parallèle ; on analyse ensuite
+    # immédiatement les résultats avant de demander le groupe suivant.
+    batch_size = max(10, min(CFG.batch_size * CFG.screener_workers, 300))
+    total_batches = (len(tickers) + batch_size - 1) // batch_size
+
+    # Téléchargement puis analyse immédiate : on ne stocke jamais l'univers
+    # complet en mémoire avant de commencer les calculs.
+    for batch_no, offset in enumerate(range(0, len(tickers), batch_size), start=1):
         if DEADLINE and time.monotonic() >= DEADLINE:
-            LOG.warning("Deadline atteinte : analyses interrompues, reprise au prochain lancement")
+            LOG.warning("Deadline atteinte avant le lot %d/%d ; reprise des titres restants",
+                        batch_no, total_batches)
+            retry_all.extend(tickers[offset:])
             break
-        analysed_tickers.add(ticker)
-        ind = indicators(h)
-        if not ind:
-            count("no_indicators")
-            continue
-        tech_score, tech_reasons = technical_score(ind)
-        if tech_score < CFG.score_min:
-            continue
 
-        target_pct, stop_pct = resolve_targets(ind)
-        boot = bootstrap_probability(h, target_pct, stop_pct, seed=SIM_SEED)
-        if not boot:
-            count("no_bootstrap")
-            continue
-        p_min = derive_probability_min(target_pct, stop_pct)
-        if boot["p_win"] < p_min or boot["p_low"] < CFG.lower_bound_min:
-            continue
+        current_batch = tickers[offset:offset + batch_size]
+        histories, failed_tickers, attempted = download_histories(current_batch)
+        attempted_total += attempted
+        histories_total += len(histories)
+        retry_all.extend(failed_tickers)
 
-        fund_score: int | None = None
-        fund_reasons: list[str] = []
-        info: dict[str, Any] = {}
-        
-        # On récupère les infos fondamentales dans tous les cas pour avoir le nom, ISIN et description
-        if CFG.fundamental_local:
-            try:
-                info = get_fundamental_info(ticker)
-                fund_score, fund_reasons = fundamental_score(info)
-                if CFG.pea_filter and not pea_eligible(info):
-                    count("not_pea")
-                    continue
-            except Exception as exc:
-                LOG.debug("Info KO %s : %s", ticker, type(exc).__name__)
-                errors["info_error"] = errors.get("info_error", 0) + 1
-        else:
-            # Si FONDAMENTAL_LOCAL est désactivé, on tente quand même de récupérer le nom pour le message
-            try:
-                info = get_fundamental_info(ticker)
-            except Exception:
-                pass
+        LOG.info("Lot %d/%d : %d téléchargements tentés, %d historiques valides",
+                 batch_no, total_batches, attempted, len(histories))
 
-        combined = combine_score(tech_score, fund_score)
-        
-        # Calculs pour le message final
-        price = ind["price"]
-        max_entry = price * 1.01  # Marge de 1% pour le prix max d'entrée
-        exit_price = price * (1 + target_pct / 100)
-        qty = quantity_for(price)
-        net, net_pct = net_gain(price, exit_price, qty)
+        history_items = list(histories.items())
+        for history_index, (ticker, h) in enumerate(history_items):
+            if DEADLINE and time.monotonic() >= DEADLINE:
+                LOG.warning("Deadline atteinte pendant l'analyse du lot %d/%d",
+                            batch_no, total_batches)
+                retry_all.extend(t for t, _ in history_items[history_index:])
+                break
 
-        # BARRIÈRE EN DUR : aucun titre ne passe s'il rapporte moins de 40 € nets.
-        if not math.isfinite(net) or net < MIN_NET_GAIN_EUR:
-            count("below_min_net_gain")
-            continue
-        
-        name = info.get("longName") or info.get("shortName") or ticker
-        isin = info.get("isin") or ""
-        summary = info.get("longBusinessSummary") or ""
+            analysed_tickers.add(ticker)
+            ind = indicators(h)
+            if not ind:
+                count("no_indicators")
+                continue
+            tech_score, tech_reasons = technical_score(ind)
+            if tech_score < CFG.score_min:
+                continue
 
-        scored.append({
-            "ticker": ticker,
-            "name": name,
-            "isin": isin,
-            "summary": summary,
-            "price": price,
-            "max_entry": max_entry,
-            "exit_price": exit_price,
-            "net_gain": net,
-            "net_pct": net_pct,
-            "rsi": ind["rsi"],
-            "target_pct": target_pct,
-            "stop_pct": stop_pct,
-            "tech_score": tech_score,
-            "fund_score": fund_score,
-            "score": combined,
-            "p_win": boot["p_win"],
-            "p_low": boot["p_low"],
-            "trials": boot["trials"],
-            "p_min": p_min,
-            "reasons": tech_reasons + fund_reasons,
-        })
+            target_pct, stop_pct = resolve_targets(ind)
+            boot = bootstrap_probability(h, target_pct, stop_pct, seed=SIM_SEED)
+            if not boot:
+                count("no_bootstrap")
+                continue
+            p_min = derive_probability_min(target_pct, stop_pct)
+            if boot["p_win"] < p_min or boot["p_low"] < CFG.lower_bound_min:
+                continue
 
+            fund_score: int | None = None
+            fund_reasons: list[str] = []
+            info: dict[str, Any] = {}
+
+            # On récupère les infos fondamentales dans tous les cas pour avoir le nom, ISIN et description
+            if CFG.fundamental_local:
+                try:
+                    info = get_fundamental_info(ticker)
+                    fund_score, fund_reasons = fundamental_score(info)
+                    if CFG.pea_filter and not pea_eligible(info):
+                        count("not_pea")
+                        continue
+                except Exception as exc:
+                    LOG.debug("Info KO %s : %s", ticker, type(exc).__name__)
+                    errors["info_error"] = errors.get("info_error", 0) + 1
+            else:
+                # Si FONDAMENTAL_LOCAL est désactivé, on tente quand même de récupérer le nom pour le message
+                try:
+                    info = get_fundamental_info(ticker)
+                except Exception:
+                    pass
+
+            combined = combine_score(tech_score, fund_score)
+
+            # Calculs pour le message final
+            price = ind["price"]
+            max_entry = price * 1.01  # Marge de 1% pour le prix max d'entrée
+            exit_price = price * (1 + target_pct / 100)
+            qty = quantity_for(price)
+            net, net_pct = net_gain(price, exit_price, qty)
+
+            # BARRIÈRE EN DUR : aucun titre ne passe s'il rapporte moins de 40 € nets.
+            if not math.isfinite(net) or net < MIN_NET_GAIN_EUR:
+                count("below_min_net_gain")
+                continue
+
+            name = info.get("longName") or info.get("shortName") or ticker
+            isin = info.get("isin") or ""
+            summary = info.get("longBusinessSummary") or ""
+
+            scored.append({
+                "ticker": ticker,
+                "name": name,
+                "isin": isin,
+                "summary": summary,
+                "price": price,
+                "max_entry": max_entry,
+                "exit_price": exit_price,
+                "net_gain": net,
+                "net_pct": net_pct,
+                "rsi": ind["rsi"],
+                "target_pct": target_pct,
+                "stop_pct": stop_pct,
+                "tech_score": tech_score,
+                "fund_score": fund_score,
+                "score": combined,
+                "p_win": boot["p_win"],
+                "p_low": boot["p_low"],
+                "trials": boot["trials"],
+                "p_min": p_min,
+                "reasons": tech_reasons + fund_reasons,
+            })
+
+    # Si le temps est écoulé, les lots non encore démarrés sont conservés.
+    # Les doublons sont éliminés avant l'écriture de l'état.
+    retry_all = list(dict.fromkeys(retry_all))
+    if not histories_total and not analysed_tickers:
+        LOG.warning("Aucun historique valide analysé sur ce passage.")
     scored.sort(key=lambda c: c["score"], reverse=True)
 
     memory = load_memory() if not DRY_RUN else {}
@@ -1341,20 +1368,15 @@ def run_scan(args: argparse.Namespace) -> int:
 
     if not DRY_RUN:
         save_memory(memory)
-        # Tout historique téléchargé mais non analysé reste dans la file de reprise.
-        not_analysed = [t for t in histories if t not in analysed_tickers]
-        retry_all = list(dict.fromkeys(
-            unprocessed_retries + retry_tickers + not_analysed
-        ))
         save_scan_progress(state, next_cursor, retry_all)
 
-    write_telemetry(attempted, len(histories), len(scored), len(top_alerts),
+    write_telemetry(attempted_total, histories_total, len(scored), len(top_alerts),
                     top_alerts, t0, errors)
     LOG.info(
         "Progression : curseur %s/%s | %d titres en attente de reprise",
         (state.get("curseur", 0) if state else 0),
         (len(state.get("candidats", [])) if state else 0),
-        len(state.get("a_reessayer", [])) if state else 0,
+        len(retry_all),
     )
     LOG.info("=== Terminé en %.1f s | %d alertes ===", time.time() - t0, len(top_alerts))
     return 0
