@@ -52,6 +52,8 @@ jobs:
           BUDGET_PAR_TRADE: "250"
           DUREE_MAX_MINUTES: "28"
           VALEUR_JOUR_MIN: "10000"
+          SCREENER_WORKERS: "8"
+          TAILLE_LOT_TELECHARGEMENT: "1000"
 
       - name: Sauvegarder les fichiers d'etat
         run: |
