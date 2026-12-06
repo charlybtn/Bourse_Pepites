@@ -6,8 +6,7 @@ from __future__ import annotations
 import base64
 import json
 import os
-import time
-from datetime import datetime, timedelta
+from datetime import datetime
 from pathlib import Path
 from zoneinfo import ZoneInfo
 
@@ -20,8 +19,10 @@ DATA_FILE = ROOT / "suivi.json"
 BUDGET = float(os.getenv("BUDGET_PAR_TRADE", "250"))
 HORIZON = int(os.getenv("HORIZON", "30"))
 
+
 def _now() -> datetime:
     return datetime.now(PARIS)
+
 
 def _read() -> tuple[dict, str | None]:
     if not DATA_FILE.exists():
@@ -30,7 +31,7 @@ def _read() -> tuple[dict, str | None]:
         data = json.loads(DATA_FILE.read_text(encoding="utf-8"))
     except Exception:
         data = {"alertes": [], "maj": _now().isoformat()}
-    
+
     sha = None
     token = os.getenv("GITHUB_TOKEN")
     repo = os.getenv("GITHUB_REPOSITORY")
@@ -44,13 +45,12 @@ def _read() -> tuple[dict, str | None]:
                 sha = j.get("sha")
                 remote_content = base64.b64decode(j["content"]).decode("utf-8")
                 remote_data = json.loads(remote_content)
-                # La version distante est la source de vérité : cela permet
-                # notamment de propager une remise à zéro volontaire de suivi.json.
                 if isinstance(remote_data, dict) and isinstance(remote_data.get("alertes"), list):
                     data = remote_data
         except Exception:
             pass
     return data, sha
+
 
 def _write(data: dict, sha: str | None, message: str):
     DATA_FILE.write_text(json.dumps(data, ensure_ascii=False, indent=1), encoding="utf-8")
@@ -69,15 +69,16 @@ def _write(data: dict, sha: str | None, message: str):
     except Exception:
         pass
 
+
 def enregistrer_alerte(alerte: dict):
     data, sha = _read()
     ticker = alerte.get("ticker")
     if not ticker:
         return
-    
+
     prix_actuel = alerte.get("prix_actuel", alerte.get("prix_alerte", 0))
     quantite = int(BUDGET // prix_actuel) if prix_actuel > 0 else 0
-    
+
     nouvelle = {
         "ticker": ticker,
         "nom": alerte.get("nom", ticker),
@@ -95,8 +96,7 @@ def enregistrer_alerte(alerte: dict):
         "statut": "achat",
         "historique": []
     }
-    
-    # Ne remplace pas l'historique d'une ancienne alerte du même titre.
+
     cle = (ticker, nouvelle["date_alerte"])
     existantes = [
         a for a in data.get("alertes", [])
@@ -106,6 +106,7 @@ def enregistrer_alerte(alerte: dict):
     data["alertes"] = existantes
     data["maj"] = _now().isoformat()
     _write(data, sha, f"Suivi : ajout alerte {ticker}")
+
 
 def actualiser_suivi():
     data, sha = _read()
@@ -128,10 +129,7 @@ def actualiser_suivi():
             continue
         ticker = alert["ticker"]
         try:
-            if len(tickers) == 1:
-                df = data_yf
-            else:
-                df = data_yf[ticker]
+            df = data_yf if len(tickers) == 1 else data_yf[ticker]
             if df.empty or "Close" not in df.columns:
                 continue
             close_series = df["Close"].dropna()
@@ -142,7 +140,7 @@ def actualiser_suivi():
 
         session_rows = alert.setdefault("historique", [])
         known_dates = {row[0] for row in session_rows}
-        
+
         for dt, val in close_series.items():
             date_str = dt.date().isoformat()
             if date_str not in known_dates:
@@ -156,10 +154,8 @@ def actualiser_suivi():
 
         current_price = alert["prix_actuel"]
         target = alert.get("prix_cible", current_price * 1.2)
-        stop = alert.get("prix_achat_max", current_price * 0.9) # approximation stop
-        
         close_date = session_rows[-1][0] if session_rows else _now().date().isoformat()
-        
+
         if current_price >= target:
             alert.update(statut="objectif_atteint", prix_cloture=current_price, date_cloture=close_date)
             changed = True
