@@ -1,3 +1,4 @@
+[README.md](https://github.com/user-attachments/files/35937562/README.md)
 # Bourse Pépites
 
 Scanner indicatif d'actions européennes et tableau de bord PWA. Le programme ne passe aucun ordre et ne garantit aucun rendement.
@@ -5,8 +6,8 @@ Scanner indicatif d'actions européennes et tableau de bord PWA. Le programme ne
 ## Fichiers à conserver
 
 - `agents_bourse.py` : scanner principal (seul fichier scanner à exécuter).
-- `suivi.py` : enregistre les alertes dans le tableau de bord et met à jour leur suivi.
-- `suivi.json` : données des alertes suivies.
+- `suivi.py` : enregistre chaque alerte Telegram envoyée dans le tableau de bord et actualise les cours. Le statut initial est « Achat ».
+- `suivi.json` : données des alertes suivies. Une nouvelle alerte est ajoutée sans effacer l'historique des précédentes.
 - `memoire_alertes.json` : mémoire anti-répétition des alertes.
 - `etat_scan_progression.json` : univers et curseur de reprise du scan.
 - `derniere_execution.json` : télémétrie de la dernière exécution.
@@ -39,5 +40,8 @@ Pour une simulation sans écriture ni envoi : `python agents_bourse.py --run-now
 - Durée maximale : 28 minutes (`DUREE_MAX_MINUTES`).
 - Cache : 3 heures maximum (`CACHE_TTL_HEURES`, plafonné à 3).
 - Les titres en échec sont retentés ; un échec ne constitue pas une exclusion définitive.
+- Une alerte envoyée est mémorisée pendant 30 jours à partir de son envoi. À l'expiration, son entrée anti-spam est supprimée et le titre peut être proposé de nouveau s'il satisfait toujours les critères.
+- Le scanner traite au maximum 500 tickers par passage par défaut ; la progression est reprise au lancement suivant.
+- Le tableau de bord permet de marquer une alerte « Non prise » ; ce choix ne bloque pas le scanner et n'efface pas son délai anti-spam.
 
 Les probabilités sont des estimations statistiques fondées sur les historiques, pas des prédictions. Vérifier les cours, frais, liquidité, fiscalité et éligibilité PEA auprès du courtier avant toute décision.
