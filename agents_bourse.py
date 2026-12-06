@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 # -*- coding: utf-8 -*-
 """
-Scanner d'actions européennes - Chasseur de Pépites.
+Scanner d'actions européennes — Chasseur de Pépites.
 Analyse indicative uniquement : aucune décision ni aucun ordre automatique.
 """
 
@@ -44,112 +44,119 @@ logging.basicConfig(
 
 MEMORY_FILE = ROOT / "memoire_alertes.json"
 STATE_FILE = ROOT / "etat_scan_progression.json"
-TELEMETRY_FILE = ROOT / "derniere_execution.json"
-CACHE_DB = ROOT / "cache_bourse.sqlite3"
+STATUS_FILE = ROOT / "derniere_execution.json"
+CACHE_FILE = ROOT / "cache_bourse.sqlite3"
+try:
+    CACHE_TTL_HOURS = max(1, min(3, int(os.getenv("CACHE_TTL_HEURES", "3"))))
+except ValueError:
+    CACHE_TTL_HOURS = 3
 
-CACHE_TTL_HOURS = int(os.getenv("CACHE_TTL_HEURES", "3"))
-CACHE_TTL_SECONDS = max(1, min(CACHE_TTL_HOURS, 3)) * 3600
+STATS: dict[str, int] = {}
+DEADLINE: float | None = None
+DRY_RUN = False
+SIM_SEED = 7
 
 MIN_NET_GAIN_EUR = 40.0
 MIN_WIN_PROBABILITY = 0.60
-SIM_SEED = 42
-DRY_RUN = False
-STATS: dict[str, int] = {}
-DEADLINE = 0.0
+
 
 def env_float(name: str, default: float, minimum: float | None = None) -> float:
-    val = os.getenv(name)
-    if val is not None:
-        try:
-            f = float(val)
-            if minimum is None or f >= minimum:
-                return f
-        except ValueError:
-            pass
-    return default
+    try:
+        value = float(os.getenv(name, default))
+        if not math.isfinite(value) or (minimum is not None and value < minimum):
+            raise ValueError
+        return value
+    except (TypeError, ValueError):
+        LOG.warning("Variable %s invalide : valeur par défaut %s utilisée", name, default)
+        return default
+
 
 def env_int(name: str, default: int, minimum: int = 1) -> int:
-    val = os.getenv(name)
-    if val is not None:
-        try:
-            i = int(val)
-            if i >= minimum:
-                return i
-        except ValueError:
-            pass
-    return default
+    try:
+        value = int(os.getenv(name, default))
+        if value < minimum:
+            raise ValueError
+        return value
+    except (TypeError, ValueError):
+        LOG.warning("Variable %s invalide : valeur par défaut %s utilisée", name, default)
+        return default
+
 
 def env_bool(name: str, default: bool = False) -> bool:
-    val = os.getenv(name)
-    if val is not None:
-        return val.strip().lower() in {"1", "true", "yes", "oui", "on"}
-    return default
+    return os.getenv(name, str(default)).strip().lower() in {"1", "true", "yes", "oui", "on"}
+
 
 def now() -> datetime:
     return datetime.now(PARIS)
 
+
 def count(key: str, amount: int = 1) -> None:
     STATS[key] = STATS.get(key, 0) + amount
 
+
 def cache_connection() -> sqlite3.Connection:
-    conn = sqlite3.connect(CACHE_DB, timeout=30)
-    conn.execute("PRAGMA journal_mode=WAL;")
-    conn.execute("""
-        CREATE TABLE IF NOT EXISTS history_cache (
-            ticker TEXT PRIMARY KEY,
-            updated_at REAL,
-            data BLOB
-        )
-    """)
-    conn.commit()
+    conn = sqlite3.connect(CACHE_FILE, timeout=30)
+    conn.execute("PRAGMA journal_mode=WAL")
+    conn.execute("CREATE TABLE IF NOT EXISTS histories (ticker TEXT PRIMARY KEY, fetched_at REAL NOT NULL, payload BLOB NOT NULL)")
+    conn.execute("CREATE TABLE IF NOT EXISTS fundamentals (ticker TEXT PRIMARY KEY, fetched_at REAL NOT NULL, payload TEXT NOT NULL)")
     return conn
 
+
 def load_cached_history(conn: sqlite3.Connection, ticker: str) -> pd.DataFrame | None:
-    cur = conn.cursor()
-    cur.execute("SELECT updated_at, data FROM history_cache WHERE ticker = ?", (ticker,))
-    row = cur.fetchone()
-    if not row:
-        return None
-    updated_at, blob = row
-    if time.time() - updated_at > CACHE_TTL_SECONDS:
+    row = conn.execute("SELECT fetched_at, payload FROM histories WHERE ticker = ?", (ticker,)).fetchone()
+    if not row or time.time() - float(row[0]) > CACHE_TTL_HOURS * 3600:
         return None
     try:
-        df = pickle.loads(blob)
-        if isinstance(df, pd.DataFrame) and not df.empty:
-            return df
+        frame = pickle.loads(row[1])
+        cleaned = clean_history(frame)
+        return cleaned if len(cleaned) >= 210 else None
     except Exception:
-        pass
-    return None
+        return None
+
 
 def save_cached_history(conn: sqlite3.Connection, ticker: str, frame: pd.DataFrame) -> None:
-    try:
-        blob = pickle.dumps(frame, protocol=pickle.HIGHEST_PROTOCOL)
-        conn.execute(
-            "INSERT OR REPLACE INTO history_cache (ticker, updated_at, data) VALUES (?, ?, ?)",
-            (ticker, time.time(), sqlite3.Binary(blob))
-        )
-        conn.commit()
-    except Exception:
-        pass
+    payload = sqlite3.Binary(pickle.dumps(frame, protocol=pickle.HIGHEST_PROTOCOL))
+    conn.execute("INSERT INTO histories(ticker, fetched_at, payload) VALUES(?, ?, ?) ON CONFLICT(ticker) DO UPDATE SET fetched_at=excluded.fetched_at, payload=excluded.payload", (ticker, time.time(), payload))
+
 
 def _download_fundamental_info(ticker: str) -> dict[str, Any]:
-    try:
-        t = yf.Ticker(ticker)
-        fast = t.fast_info
-        info = {}
-        for k in ["currency", "marketCap", "regularMarketPrice"]:
-            if k in fast:
-                info[k] = fast[k]
-        full = t.info or {}
-        for k, v in full.items():
-            if k not in info:
-                info[k] = v
-        return info
-    except Exception:
-        return {}
+    tk = yf.Ticker(ticker)
+    raw = tk.info
+    info: dict[str, Any] = dict(raw) if isinstance(raw, dict) else {}
+    if not info.get("isin"):
+        try:
+            isin = str(tk.isin or "").strip().upper()
+        except Exception as exc:
+            LOG.debug("ISIN indisponible %s : %s", ticker, type(exc).__name__)
+            isin = ""
+        if re.fullmatch(r"[A-Z]{2}[A-Z0-9]{9}[0-9]", isin):
+            info["isin"] = isin
+    return info
+
 
 def get_fundamental_info(ticker: str) -> dict[str, Any]:
-    return _download_fundamental_info(ticker)
+    conn = cache_connection()
+    try:
+        row = conn.execute("SELECT fetched_at, payload FROM fundamentals WHERE ticker = ?", (ticker,)).fetchone()
+        if row and time.time() - float(row[0]) <= CACHE_TTL_HOURS * 3600:
+            try:
+                count("fundamental_cache_hits")
+                return json.loads(row[1])
+            except (TypeError, json.JSONDecodeError):
+                pass
+        info = _download_fundamental_info(ticker)
+        if not info:
+            return info
+        try:
+            payload = json.dumps(info, ensure_ascii=False, default=str)
+            conn.execute("INSERT INTO fundamentals(ticker, fetched_at, payload) VALUES(?, ?, ?) ON CONFLICT(ticker) DO UPDATE SET fetched_at=excluded.fetched_at, payload=excluded.payload", (ticker, time.time(), payload))
+            conn.commit()
+        except (TypeError, ValueError, sqlite3.Error) as exc:
+            LOG.debug("Cache fondamentaux KO %s : %s", ticker, type(exc).__name__)
+        return info
+    finally:
+        conn.close()
+
 
 @dataclass(frozen=True)
 class Config:
@@ -169,16 +176,17 @@ class Config:
     target_pct: float = env_float("CIBLE_MAX_PCT", 0.0, 0)
     target_min_pct: float = env_float("CIBLE_MIN_PCT", 5.0, 0)
     tickers_per_run: int = env_int("TICKERS_PAR_RUN", 100000, 1)
-    batch_size: int = env_int("TAILLE_LOT_TELECHARGEMENT", 1000, 50)  # Configuré à 1000
-    runtime_minutes: int = env_int("DUREE_MAX_MINUTES", 28, 1)
-    safety_seconds: int = env_int("MARGE_SECURITE_SECONDES", 120, 0)
-    screener_workers: int = env_int("SCREENER_WORKERS", 8, 1)        # Configuré à 8 workers
+    batch_size: int = min(500, env_int("TAILLE_LOT_TELECHARGEMENT", 250, 10))
+    runtime_minutes: int = env_int("DUREE_MAX_MINUTES", 55, 1)
+    safety_seconds: int = env_int("MARGE_SECURITE_SECONDES", 90, 0)
+    screener_workers: int = min(12, env_int("SCREENER_WORKERS", 8, 1))
     fundamental_local: bool = env_bool("FONDAMENTAL_LOCAL", True)
     anti_spam_days: int = env_int("DELAI_ANTI_SPAM_JOURS", 30, 0)
     commission_rate: float = env_float("FRAIS_POURCENT", 0.35, 0) / 100
     tax_rate: float = env_float("TAUX_PRELEVEMENTS", 0.186, 0)
     pea_filter: bool = env_bool("FILTRE_PEA", False)
     max_alerts: int = env_int("MAX_ALERTES_PAR_RUN", 20, 1)
+
 
 CFG = Config()
 if CFG.price_min >= CFG.price_max:
@@ -196,121 +204,195 @@ PEA_COUNTRIES = {
     "sweden", "denmark", "poland", "czech republic", "czechia", "hungary",
     "romania", "bulgaria", "croatia", "slovakia", "slovenia", "estonia",
     "latvia", "lithuania", "malta", "cyprus", "norway", "iceland",
-    "united kingdom", "uk", "great britain"
+    "liechtenstein",
 }
 
+
 def atomic_json(path: Path, data: Any) -> None:
+    if DRY_RUN:
+        return
+    path.parent.mkdir(parents=True, exist_ok=True)
     tmp = path.with_suffix(path.suffix + ".tmp")
-    tmp.write_text(json.dumps(data, ensure_ascii=False, indent=1), encoding="utf-8")
+    tmp.write_text(json.dumps(data, ensure_ascii=False, indent=2), encoding="utf-8")
     tmp.replace(path)
+
 
 def github_enabled() -> bool:
     return bool(os.getenv("GITHUB_TOKEN") and os.getenv("GITHUB_REPOSITORY"))
+
 
 def github_headers() -> dict[str, str]:
     token = os.getenv("GITHUB_TOKEN", "")
     return {"Authorization": f"Bearer {token}", "Accept": "application/vnd.github+json"}
 
+
 def github_read(name: str) -> tuple[Any | None, str | None]:
     if not github_enabled():
-        return None, None
-    repo = os.getenv("GITHUB_REPOSITORY")
+        path = ROOT / name
+        if not path.exists():
+            return None, None
+        try:
+            return json.loads(path.read_text(encoding="utf-8")), None
+        except (OSError, json.JSONDecodeError):
+            return None, None
+    repo = os.environ["GITHUB_REPOSITORY"]
     url = f"https://api.github.com/repos/{repo}/contents/{name}"
     try:
-        r = requests.get(url, headers=github_headers(), timeout=10)
-        if r.status_code == 200:
-            j = r.json()
-            sha = j.get("sha")
-            content = base64.b64decode(j["content"]).decode("utf-8")
-            return json.loads(content), sha
-    except Exception:
-        pass
-    return None, None
+        response = requests.get(url, headers=github_headers(), timeout=20)
+    except requests.RequestException:
+        return None, None
+    if response.status_code == 404:
+        return None, None
+    if response.status_code != 200:
+        return None, None
+    payload = response.json()
+    content = payload.get("content")
+    if not content:
+        return None, payload.get("sha")
+    try:
+        return json.loads(base64.b64decode(content).decode("utf-8")), payload.get("sha")
+    except (ValueError, json.JSONDecodeError):
+        return None, payload.get("sha")
+
 
 def github_write(name: str, data: Any, message: str, sha: str | None = None) -> bool:
+    if DRY_RUN:
+        return True
     if not github_enabled():
-        return False
-    repo = os.getenv("GITHUB_REPOSITORY")
+        atomic_json(ROOT / name, data)
+        return True
+    repo = os.environ["GITHUB_REPOSITORY"]
     url = f"https://api.github.com/repos/{repo}/contents/{name}"
-    payload_dict = {
-        "message": message,
-        "content": base64.b64encode(json.dumps(data, ensure_ascii=False, indent=1).encode("utf-8")).decode("utf-8"),
-        "branch": "main"
-    }
-    if sha:
-        payload_dict["sha"] = sha
-    try:
-        r = requests.put(url, headers=github_headers(), json=payload_dict, timeout=15)
-        return r.status_code in {200, 201}
-    except Exception:
-        return False
+    for attempt in range(3):
+        payload = {
+            "message": message,
+            "content": base64.b64encode(
+                json.dumps(data, ensure_ascii=False, indent=2).encode()
+            ).decode(),
+        }
+        if sha:
+            payload["sha"] = sha
+        try:
+            response = requests.put(url, headers=github_headers(), json=payload, timeout=20)
+        except requests.RequestException:
+            time.sleep(1 + attempt)
+            continue
+        if response.status_code in (200, 201):
+            return True
+        if response.status_code in (409, 422) and attempt < 2:
+            _, sha = github_read(name)
+            time.sleep(1 + attempt)
+            continue
+        break
+    atomic_json(ROOT / name, data)
+    return False
+
 
 def load_memory() -> dict[str, str]:
-    if MEMORY_FILE.exists():
-        try:
-            return json.loads(MEMORY_FILE.read_text(encoding="utf-8"))
-        except Exception:
-            pass
     data, _ = github_read(MEMORY_FILE.name)
-    if isinstance(data, dict):
-        return data
-    return {}
+    return data if isinstance(data, dict) else {}
+
 
 def save_memory(memory: dict[str, str]) -> None:
     cutoff = now() - timedelta(days=CFG.anti_spam_days)
-    cleaned = {k: v for k, v in memory.items() if datetime.fromisoformat(v) > cutoff}
-    MEMORY_FILE.write_text(json.dumps(cleaned, ensure_ascii=False, indent=1), encoding="utf-8")
-    sha = None
-    if github_enabled():
-        _, sha = github_read(MEMORY_FILE.name)
-    github_write(MEMORY_FILE.name, cleaned, "Bourse : mise à jour mémoire alertes", sha)
+    cleaned: dict[str, str] = {}
+    for ticker, stamp in memory.items():
+        try:
+            if datetime.fromisoformat(stamp) >= cutoff:
+                cleaned[ticker] = stamp
+        except (TypeError, ValueError):
+            continue
+    try:
+        github_write(MEMORY_FILE.name, cleaned, "Bourse : mise à jour mémoire alertes")
+    except Exception:
+        atomic_json(MEMORY_FILE, cleaned)
+
 
 def send_telegram(text: str, subject: str | None = None) -> bool:
-    token = os.getenv("TELEGRAM_BOT_TOKEN")
-    chat_id = os.getenv("TELEGRAM_CHAT_ID")
-    if not token or not chat_id:
-        LOG.warning("Telegram non configuré : alerte non envoyée")
+    if DRY_RUN:
+        return True
+    token, chat = os.getenv("TELEGRAM_BOT_TOKEN"), os.getenv("TELEGRAM_CHAT_ID")
+    if not token or not chat:
         return False
-    msg = f"<b>{subject}</b>\n\n{text}" if subject else text
+    message = f"📈 {subject}\n\n{text}" if subject else text
+
+    LIMIT = 3900
+    parts: list[str] = []
+    current = ""
+    for line in message.splitlines(keepends=True):
+        while len(line) > LIMIT:
+            if current:
+                parts.append(current)
+                current = ""
+            parts.append(line[:LIMIT])
+            line = line[LIMIT:]
+        if len(current) + len(line) > LIMIT and current:
+            parts.append(current)
+            current = ""
+        current += line
+    if current:
+        parts.append(current)
+
     url = f"https://api.telegram.org/bot{token}/sendMessage"
-    payload = {
-        "chat_id": chat_id,
-        "text": msg,
-        "parse_mode": "HTML",
-        "disable_web_page_preview": True,
-    }
-    try:
-        r = requests.post(url, json=payload, timeout=10)
-        return r.status_code == 200
-    except Exception as exc:
-        LOG.error("Erreur envoi Telegram : %s", exc)
-        return False
+    ok = True
+    for part in parts:
+        for attempt in range(2):
+            try:
+                response = requests.post(
+                    url,
+                    json={"chat_id": chat, "text": part, "disable_web_page_preview": True},
+                    timeout=20,
+                )
+                body = response.json()
+                if response.status_code == 429 and attempt == 0:
+                    wait = int(body.get("parameters", {}).get("retry_after", 5))
+                    time.sleep(min(30, wait))
+                    continue
+                if response.status_code != 200 or not body.get("ok"):
+                    ok = False
+                break
+            except (requests.RequestException, ValueError):
+                ok = False
+                break
+    return ok
+
 
 def fee(amount: float) -> float:
-    return amount * CFG.commission_rate
+    return max(0.0, amount) * CFG.commission_rate
+
 
 def quantity_for(price: float) -> int:
-    if price <= 0:
-        return 1
-    return max(1, int(round(CFG.budget / price)))
+    if not math.isfinite(price) or price <= 0:
+        return 0
+    return max(0, int(CFG.budget // price))
+
 
 def net_gain(entry: float, target: float, quantity: int) -> tuple[float, float]:
     invested = entry * quantity
-    buy_fee = fee(invested)
-    gross_proceeds = target * quantity
-    sell_fee = fee(gross_proceeds)
-    gross_gain = gross_proceeds - invested - buy_fee - sell_fee
-    if gross_gain <= 0:
-        net = gross_gain
-    else:
-        net = gross_gain * (1.0 - CFG.tax_rate)
-    net_pct = (net / invested) * 100 if invested > 0 else 0.0
-    return net, net_pct
+    sold = target * quantity
+    cost = invested + fee(invested)
+    gross = sold - fee(sold) - cost
+    net = gross * (1 - CFG.tax_rate) if gross > 0 else gross
+    return net, (net / cost * 100) if cost else 0.0
+
 
 def wilson_lower(successes: int, trials: int, z: float = 1.645) -> float:
     if trials <= 0:
         return 0.0
-    phat = successes / trials
-    denom = 1.0 + (z**2) / trials
-    center = phat + (z**2) / (2 * trials)
-    spread = z * math.sqrt((phat *
+    p = successes / trials
+    den = 1 + z * z / trials
+    return (
+        p + z * z / (2 * trials)
+        - z * math.sqrt(p * (1 - p) / trials + z * z / (4 * trials * trials))
+    ) / den
+
+
+def derive_probability_min(target_pct: float, stop_pct: float) -> float:
+    if CFG.probability_min > 0:
+        return max(MIN_WIN_PROBABILITY, CFG.probability_min)
+    round_fees_pct = CFG.commission_rate * 2 * 100
+    denom = target_pct * (1 - CFG.tax_rate) + stop_pct
+    if denom <= 0:
+        return MIN_WIN_PROBABILITY
+    p_break_even = (stop_pct + round_fees_pct) / denom
+    return min(0.75, max(MIN_WIN_PROBABILITY, p_break_even + 0
