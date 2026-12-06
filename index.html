@@ -25,7 +25,7 @@ h2{font-size:13px;text-transform:uppercase;letter-spacing:.05em;color:var(--mut)
 .haut{display:flex;justify-content:space-between;gap:8px;align-items:baseline}
 .nom{font-weight:600}
 .badge{font-size:12px;padding:2px 8px;border-radius:99px;border:1px solid var(--line);white-space:nowrap}
-.cible_atteinte,.vendue{color:var(--ok);border-color:var(--ok)}
+.objectif_atteint,.cible_atteinte,.vendue{color:var(--ok);border-color:var(--ok)}
 .delai_depasse{color:var(--ko);border-color:var(--ko)}
 .barre{height:8px;background:var(--line);border-radius:4px;margin:10px 0 6px;overflow:hidden}
 .barre i{display:block;height:100%;background:var(--acc)}
@@ -65,7 +65,7 @@ const $ = s => document.querySelector(s);
 const eur = n => n.toLocaleString("fr-FR", {style: "currency", currency: "EUR"});
 const esc = s => String(s ?? "").replace(/[&<>"]/g, c => ({"&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;"}[c]));
 const fd = s => new Date(s).toLocaleDateString("fr-FR", {day: "numeric", month: "short"});
-const LABEL = {en_cours: "En cours", cible_atteinte: "Cible atteinte", delai_depasse: "Délai dépassé", vendue: "Vendue"};
+const LABEL = {achat: "Achat", en_cours: "Achat", non_prise: "Non prise", objectif_atteint: "Objectif atteint", cible_atteinte: "Objectif atteint", delai_depasse: "Délai dépassé", vendue: "Vendue"};
 const CLE = a => a.ticker + "|" + a.date_alerte;
 
 let DATA = {alertes: []}, OUVERT = null, MASQUEES = false, STATUT = null;
@@ -101,7 +101,8 @@ async function chargerStatut() {
 
 function calc(a) {
   const o = ov(a), entree = o.entree ?? a.prix_alerte, qte = o.qte ?? a.quantite;
-  const statut = o.sortie != null ? "vendue" : a.statut, fin = statut !== "en_cours";
+  const statut = o.sortie != null ? "vendue" : (o.statut ?? a.statut);
+  const fin = ["objectif_atteint", "cible_atteinte", "delai_depasse", "vendue"].includes(statut);
   const px = o.sortie != null ? o.sortie : fin ? a.prix_cloture : (a.prix_actuel ?? entree);
   const investi = entree * qte, brut = (px - entree) * qte - (investi + px * qte) * FRAIS_PCT() / 100, net = brut > 0 ? brut * (1 - PREL_PCT() / 100) : brut;
   const prog = a.prix_cible > entree ? Math.max(0, Math.min(100, (px - entree) / (a.prix_cible - entree) * 100)) : 100;
@@ -144,7 +145,7 @@ function carte(a) {
   
   // --- Modification demandée : Voyant vert ou rouge selon l'atteinte de l'objectif
   let voyant = "⚪";
-  if (c.statut === "cible_atteinte" || c.statut === "vendue") voyant = "🟢";
+  if (c.statut === "objectif_atteint" || c.statut === "cible_atteinte" || c.statut === "vendue") voyant = "🟢";
   else if (c.statut === "delai_depasse") voyant = "🔴";
 
   return `<div class="carte"><div class="clic" onclick="basculer('${k}')">
@@ -159,7 +160,8 @@ function carte(a) {
 
 function afficher() {
   const toutes = (DATA.alertes || []).slice().sort((x, y) => String(y.date_alerte).localeCompare(String(x.date_alerte)));
-  const prises = toutes.filter(a => ov(a).pris !== false), masquees = toutes.filter(a => ov(a).pris === false);
+  const estNonPrise = a => ov(a).statut === "non_prise" || ov(a).pris === false;
+  const prises = toutes.filter(a => !estNonPrise(a)), masquees = toutes.filter(estNonPrise);
   const cs = prises.map(a => [a, calc(a)]), ouv = cs.filter(([, c]) => !c.fin), fin = cs.filter(([, c]) => c.fin);
   const total = cs.reduce((s, [, c]) => s + c.net, 0), gagnees = fin.filter(([, c]) => c.net > 0).length;
   $("#resume").innerHTML = `
@@ -179,7 +181,7 @@ function afficher() {
   let texte = "Cours mis à jour : " + m + (DATA.hors_ligne ? " (hors ligne)" : "");
   if (STATUT && STATUT.heure_paris) {
     const p = new Date(STATUT.heure_paris).toLocaleString("fr-FR", {dateStyle: "short", timeStyle: "short"});
-    texte += ` · Dernier passage : ${p} (${STATUT.historiques_recus ?? 0} titres analysés)`;
+    texte += ` · Dernier passage : ${p} (${STATUT.historiques_recus ?? STATUT.n_histories ?? 0} historiques reçus)`;
   }
   $("#maj").textContent = texte;
   $("#frais").value = FRAIS_PCT();
@@ -194,8 +196,8 @@ function enregistrer(k) {
   maj(k, o => ({...o, entree: e !== null && e !== a.prix_alerte ? e : null, qte: q !== null && q !== a.quantite ? q : null, sortie: s}));
 }
 function reinit(k) { maj(k, () => ({})); }
-function masquer(k) { OUVERT = null; maj(k, o => ({...o, pris: false})); }
-function restaurer(k) { maj(k, o => { const n = {...o}; delete n.pris; return n; }); }
+function masquer(k) { OUVERT = null; maj(k, o => ({...o, statut: "non_prise", pris: false})); }
+function restaurer(k) { maj(k, o => { const n = {...o}; delete n.pris; if (n.statut === "non_prise") delete n.statut; return n; }); }
 function majPrel(v) { const x = parseFloat(String(v).replace(",", ".")); REG.prelPct = isFinite(x) && x >= 0 ? x : 17.2; sauver(); afficher(); }
 function majFrais(v) { const x = parseFloat(String(v).replace(",", ".")); REG.fraisPct = isFinite(x) && x >= 0 ? x : 0.35; sauver(); afficher(); }
 
