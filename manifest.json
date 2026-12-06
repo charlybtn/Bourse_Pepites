@@ -1,20 +1,24 @@
 {
-  "name": "Suivi des pépites",
+  "name": "Bourse Pépites",
   "short_name": "Pépites",
-  "start_url": ".",
+  "description": "Tableau de bord de suivi des alertes Bourse Pépites",
+  "start_url": "./index.html",
+  "scope": "./",
   "display": "standalone",
-  "background_color": "#0f766e",
+  "background_color": "#f6f7f9",
   "theme_color": "#0f766e",
   "icons": [
     {
       "src": "icon-192.png",
       "sizes": "192x192",
-      "type": "image/png"
+      "type": "image/png",
+      "purpose": "any"
     },
     {
       "src": "icon-512.png",
       "sizes": "512x512",
-      "type": "image/png"
+      "type": "image/png",
+      "purpose": "any"
     }
   ]
 }
