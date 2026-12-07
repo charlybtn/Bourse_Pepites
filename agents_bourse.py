@@ -68,6 +68,8 @@ STATS: dict[str, int] = {}
 DEADLINE: float | None = None
 DRY_RUN = False
 SIM_SEED = 7
+OFFLINE_DATA_DIR: Path | None = None
+OFFLINE_METADATA: dict[str, Any] = {}
 
 # BARRIÈRE EN DUR : gain net minimum (après frais et prélèvements) exigé par titre.
 # Volontairement NON configurable par variable d'environnement.
@@ -152,7 +154,10 @@ def _download_fundamental_info(ticker: str) -> dict[str, Any]:
 
 
 def get_fundamental_info(ticker: str) -> dict[str, Any]:
-    """Cache les fondamentaux au plus 3 h ; retélécharge après expiration."""
+    """En mode offline, lit exclusivement les fondamentaux du run de collecte."""
+    if OFFLINE_DATA_DIR is not None:
+        item = OFFLINE_METADATA.get(ticker, {})
+        return dict(item.get("fundamentals", {}))
     conn = cache_connection()
     try:
         row = conn.execute("SELECT fetched_at, payload FROM fundamentals WHERE ticker = ?", (ticker,)).fetchone()
@@ -202,7 +207,7 @@ class Config:
     fundamental_local: bool = env_bool("FONDAMENTAL_LOCAL", True)
     anti_spam_days: int = env_int("DELAI_ANTI_SPAM_JOURS", 30, 0)
     commission_rate: float = env_float("FRAIS_POURCENT", 0.35, 0) / 100
-    tax_rate: float = env_float("TAUX_PRELEVEMENTS", 0.186, 0)
+    tax_rate: float = env_float("TAUX_PRELEVEMENTS", 0.19, 0)
     pea_filter: bool = env_bool("FILTRE_PEA", False)
     max_alerts: int = env_int("MAX_ALERTES_PAR_RUN", 20, 1)
 
@@ -558,9 +563,60 @@ def pea_eligible(info: dict[str, Any]) -> bool:
     return country in PEA_COUNTRIES
 
 
+# ---------------------------------------------------------- actualites / news
+POSITIVE_NEWS = {
+    "upgrade", "upgraded", "raises guidance", "record revenue", "record profit",
+    "beats estimates", "beat estimates", "contract win", "new contract", "approval",
+    "approved", "partnership", "acquisition", "buyback", "dividend increase",
+    "hausse", "relèvement", "relève", "contrat", "gagne", "approbation",
+    "bénéfice record", "résultats supérieurs", "croissance", "partenariat",
+}
+NEGATIVE_NEWS = {
+    "downgrade", "downgraded", "cuts guidance", "misses estimates", "missed estimates",
+    "profit warning", "warning", "investigation", "lawsuit", "fine", "recall",
+    "bankruptcy", "default", "debt restructuring", "dilution", "layoffs",
+    "baisse", "abaissement", "avertissement", "enquête", "amende", "rappel",
+    "faillite", "défaut", "perte", "retrait", "licenciement",
+}
+
+def news_sentiment(articles: list[dict[str, Any]]) -> dict[str, float]:
+    """Score lexical conservateur, pondéré par fraîcheur et importance disponible."""
+    now_ts = time.time()
+    weighted = total = 0.0
+    used = 0
+    seen: set[str] = set()
+    for article in articles or []:
+        title = str(article.get("title") or "").strip()
+        if not title:
+            continue
+        key = re.sub(r"\W+", " ", title.lower()).strip()
+        if not key or key in seen:
+            continue
+        seen.add(key)
+        text = (title + " " + str(article.get("summary") or "")).lower()
+        pos = sum(1 for term in POSITIVE_NEWS if term in text)
+        neg = sum(1 for term in NEGATIVE_NEWS if term in text)
+        raw = (pos - neg) / max(1, pos + neg)
+        if raw == 0:
+            continue
+        try:
+            published = float(article.get("providerPublishTime") or article.get("published_at") or now_ts)
+        except (TypeError, ValueError):
+            published = now_ts
+        age_days = max(0.0, (now_ts - published) / 86400.0)
+        freshness = math.exp(-age_days / 7.0)
+        importance = max(0.5, min(2.0, float(article.get("importance", 1.0) or 1.0)))
+        weight = freshness * importance
+        weighted += raw * weight
+        total += weight
+        used += 1
+    score = weighted / total if total else 0.0
+    return {"score": float(max(-1.0, min(1.0, score))), "articles": float(used)}
+
+
 # ---------------------------------------------------------------- bootstrap
 def bootstrap_probability(
-    h: pd.DataFrame, target_pct: float, stop_pct: float, seed: int = SIM_SEED
+    h: pd.DataFrame, target_pct: float, stop_pct: float, seed: int = SIM_SEED, news_score: float = 0.0
 ) -> dict[str, float] | None:
     """Bootstrap vectorisé : même logique de blocs, moins de boucles Python."""
     h = clean_history(h).tail(CFG.history_days + 1)
@@ -576,6 +632,12 @@ def bootstrap_probability(
     starts = rng.integers(0, max(1, n - bs + 1), size=(CFG.simulations, n_blocks))
     sampled = returns[starts[:, :, None] + np.arange(bs)[None, None, :]]
     paths = sampled.reshape(CFG.simulations, -1)[:, :CFG.horizon]
+    # Le sentiment agit sur la dérive quotidienne, pas sur la volatilité.
+    # Effet plafonné à +/- 8 points de base par séance pour éviter qu'un titre
+    # ou un flux de titres d'actualité ne domine artificiellement l'historique.
+    news_daily_drift = max(-0.0008, min(0.0008, float(news_score) * 0.0008))
+    if news_daily_drift:
+        paths = paths + news_daily_drift
     cumulative = np.cumsum(paths, axis=1)
     # Les rendements simulés sont logarithmiques : les seuils le sont aussi.
     target_level = math.log1p(target_pct / 100)
@@ -902,8 +964,11 @@ def format_alerts(alerts: list[dict[str, Any]]) -> str:
         
         # Ligne 4 : Score et chance d'atteindre la cible
         lines.append(f"Score : {a['score']}/100 | Chance d'atteindre la cible : {a['p_win']*100:.1f}%")
-        
-        # Ligne 5 : Description factuelle (max 3 phrases)
+        news_score = float(a.get("news_score", 0.0))
+        news_label = "favorable" if news_score > 0.10 else ("défavorable" if news_score < -0.10 else "neutre")
+        lines.append(f"Actualités : {news_label} ({a.get('news_articles', 0)} article(s), score {news_score:+.2f})")
+
+        # Ligne 6 : Description factuelle (max 3 phrases)
         desc = get_short_description(a['summary'])
         lines.append(f"Description : {desc}")
         lines.append("")  # Ligne vide pour séparer les pépites
@@ -933,6 +998,8 @@ def write_telemetry(
             for a in alerts
         ],
         "config": {
+            "tax_rate": CFG.tax_rate,
+            "commission_rate": CFG.commission_rate,
             "horizon": CFG.horizon,
             "simulations": CFG.simulations,
             "block_size": CFG.block_size,
@@ -1102,15 +1169,26 @@ def parse_args() -> argparse.Namespace:
                    help="Fichier texte (un ticker par ligne) pour forcer l'univers.")
     p.add_argument("--max-runtime", type=int, default=CFG.runtime_minutes,
                    help="Durée max du run en minutes.")
+    p.add_argument("--offline-data-dir", type=Path, default=None,
+                   help="Données pré-téléchargées par le run mémoire ; interdit tout accès Yahoo.")
     return p.parse_args()
 
 
 def run_scan(args: argparse.Namespace) -> int:
-    global DEADLINE, DRY_RUN, SIM_SEED, STATS
+    global DEADLINE, DRY_RUN, SIM_SEED, STATS, OFFLINE_DATA_DIR, OFFLINE_METADATA
 
     STATS = {}  # reset à chaque run (utile si GUI relance en subprocess)
     DRY_RUN = bool(args.dry_run)
     SIM_SEED = int(args.seed)
+    OFFLINE_DATA_DIR = args.offline_data_dir.resolve() if args.offline_data_dir else None
+    OFFLINE_METADATA = {}
+    if OFFLINE_DATA_DIR is not None:
+        meta_path = OFFLINE_DATA_DIR / "metadata.json"
+        if not meta_path.is_file():
+            LOG.error("Artefact offline incomplet : metadata.json absent")
+            return 2
+        OFFLINE_METADATA = json.loads(meta_path.read_text(encoding="utf-8"))
+        LOG.info("Mode strictement offline : %d fiches, aucun appel Yahoo autorisé", len(OFFLINE_METADATA))
     DEADLINE = time.monotonic() + args.max_runtime * 60 - CFG.safety_seconds
     t0 = time.time()
 
@@ -1149,6 +1227,15 @@ def run_scan(args: argparse.Namespace) -> int:
             errors["tickers_file"] = 1
             write_telemetry(0, 0, 0, 0, [], t0, errors)
             return 1
+    elif OFFLINE_DATA_DIR is not None:
+        history_dir = OFFLINE_DATA_DIR / "histories"
+        tickers = sorted(p.name[:-7] for p in history_dir.glob("*.csv.gz"))
+        state = {"version": 4, "cree_le": now().isoformat(), "curseur": len(tickers), "candidats": tickers, "a_reessayer": []}
+        cursor = 0
+        retry_queue = []
+        unprocessed_retries = []
+        new_candidate_count = len(tickers)
+        LOG.info("Univers offline : %d historiques fournis par le run mémoire", len(tickers))
     else:
         _, cursor, state = load_scan_universe(force_reset=args.reset)
         if not state:
@@ -1204,7 +1291,24 @@ def run_scan(args: argparse.Namespace) -> int:
             break
 
         current_batch = tickers[offset:offset + batch_size]
-        histories, failed_tickers, attempted = download_histories(current_batch)
+        if OFFLINE_DATA_DIR is not None:
+            histories = {}
+            failed_tickers = []
+            attempted = 0
+            for symbol in current_batch:
+                file_path = OFFLINE_DATA_DIR / "histories" / f"{symbol}.csv.gz"
+                try:
+                    frame = pd.read_csv(file_path, index_col=0, parse_dates=True, compression="gzip")
+                    cleaned = clean_history(frame)
+                    if len(cleaned) >= 210:
+                        histories[symbol] = cleaned
+                        attempted += 1
+                    else:
+                        failed_tickers.append(symbol)
+                except (OSError, ValueError, pd.errors.ParserError):
+                    failed_tickers.append(symbol)
+        else:
+            histories, failed_tickers, attempted = download_histories(current_batch)
         attempted_total += attempted
         histories_total += len(histories)
         retry_all.extend(failed_tickers)
@@ -1230,7 +1334,9 @@ def run_scan(args: argparse.Namespace) -> int:
                 continue
 
             target_pct, stop_pct = resolve_targets(ind)
-            boot = bootstrap_probability(h, target_pct, stop_pct, seed=SIM_SEED)
+            news_items = OFFLINE_METADATA.get(ticker, {}).get("news", []) if OFFLINE_DATA_DIR is not None else []
+            news = news_sentiment(news_items)
+            boot = bootstrap_probability(h, target_pct, stop_pct, seed=SIM_SEED, news_score=news["score"])
             if not boot:
                 count("no_bootstrap")
                 continue
@@ -1298,6 +1404,8 @@ def run_scan(args: argparse.Namespace) -> int:
                 "p_low": boot["p_low"],
                 "trials": boot["trials"],
                 "p_min": p_min,
+                "news_score": news["score"],
+                "news_articles": int(news["articles"]),
                 "reasons": tech_reasons + fund_reasons,
             })
 
@@ -1362,16 +1470,17 @@ def run_scan(args: argparse.Namespace) -> int:
     else:
         LOG.info("Aucune alerte retenue sur ce run.")
 
-    # Force 0 titre en attente à la fin du run
-    retry_all = []
+    # Conserver les titres réellement en échec pour le prochain cycle.
     if not DRY_RUN:
         save_memory(memory)
-        save_scan_progress(state, next_cursor, retry_all)
-        try:
-            from suivi import actualiser_suivi
-            actualiser_suivi()
-        except Exception as exc:
-            LOG.exception("Actualisation suivi en échec : %s", type(exc).__name__)
+        if OFFLINE_DATA_DIR is None:
+            save_scan_progress(state, next_cursor, retry_all)
+        if OFFLINE_DATA_DIR is None:
+            try:
+                from suivi import actualiser_suivi
+                actualiser_suivi()
+            except Exception as exc:
+                LOG.exception("Actualisation suivi en échec : %s", type(exc).__name__)
 
     write_telemetry(attempted_total, histories_total, len(scored), len(top_alerts),
                     top_alerts, t0, errors)
