@@ -57,8 +57,8 @@ jobs:
           TAUX_PRELEVEMENTS: "0.19"
           DUREE_MAX_MINUTES: "55"
           VALEUR_JOUR_MIN: "10000"
-          SCREENER_WORKERS: "6"
-          TAILLE_LOT_TELECHARGEMENT: "100"
+          SCREENER_WORKERS: "2"
+          TAILLE_LOT_TELECHARGEMENT: "50"
 
       - name: Sauvegarder les fichiers de suivi
         if: always()
