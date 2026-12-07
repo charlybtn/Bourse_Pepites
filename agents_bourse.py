@@ -60,9 +60,9 @@ STATE_FILE = ROOT / "etat_scan_progression.json"
 STATUS_FILE = ROOT / "derniere_execution.json"
 CACHE_FILE = ROOT / "cache_bourse.sqlite3"
 try:
-    CACHE_TTL_HOURS = max(1, min(3, int(os.getenv("CACHE_TTL_HEURES", "3"))))
+    CACHE_TTL_HOURS = max(1, min(24, int(os.getenv("CACHE_TTL_HEURES", "24"))))
 except ValueError:
-    CACHE_TTL_HOURS = 3
+    CACHE_TTL_HOURS = 24
 
 STATS: dict[str, int] = {}
 DEADLINE: float | None = None
@@ -931,8 +931,9 @@ def download_histories(
             except Exception as exc:
                 return batch, exc
 
-        # 3. Téléchargement en parallèle : 3 lots maximum à la fois
-        pool = ThreadPoolExecutor(max_workers=CFG.screener_workers)
+        # 3. Concurrence volontairement limitée : Yahoo renvoie fréquemment des
+        # 401/429 depuis les runners cloud. Plus de threads augmente les échecs.
+        pool = ThreadPoolExecutor(max_workers=min(2, CFG.screener_workers))
         futures = {pool.submit(_fetch_batch, batch): batch for batch in batches}
         processed: set = set()
         try:
@@ -946,9 +947,16 @@ def download_histories(
                 attempted += len(batch)
 
                 if isinstance(raw, Exception) or raw is None or raw.empty:
-                    LOG.warning("Échec du téléchargement d'un lot de %d tickers", len(batch))
+                    reason = type(raw).__name__ if isinstance(raw, Exception) else "réponse vide"
+                    LOG.warning("Échec du téléchargement d'un lot de %d tickers (%s) ; arrêt des requêtes Yahoo restantes", len(batch), reason)
                     missing.extend(batch)
-                    continue
+                    # Une réponse vide après un lot entier est souvent un refus
+                    # Yahoo (401/429). Ne pas marteler l'API avec les lots suivants.
+                    for pending_future, pending_batch in futures.items():
+                        if pending_future not in processed and pending_future is not future:
+                            pending_future.cancel()
+                            missing.extend(pending_batch)
+                    break
 
                 # 4. Traitement et sauvegarde des données téléchargées
                 for ticker in batch:
