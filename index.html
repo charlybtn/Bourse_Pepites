@@ -177,11 +177,17 @@ function afficher() {
     if (MASQUEES) html += masquees.map(a => `<div class="carte haut"><span>${esc(a.nom)} <span class="tick">${esc(a.ticker)} · ${fd(a.date_alerte)}</span></span><button onclick="restaurer('${esc(CLE(a))}')">Restaurer</button></div>`).join("");
   }
   $("#liste").innerHTML = html || '<div class="vide">Aucune alerte pour l\'instant.</div>';
-  const m = DATA.maj ? new Date(DATA.maj).toLocaleString("fr-FR", {dateStyle: "short", timeStyle: "short"}) : "jamais";
-  let texte = "Cours mis à jour : " + m + (DATA.hors_ligne ? " (hors ligne)" : "");
+  const formatDate = value => value
+    ? new Date(value).toLocaleString("fr-FR", {dateStyle: "short", timeStyle: "short"})
+    : "jamais";
+  const collecte = formatDate(DATA.collecte_maj);
+  const suivi = formatDate(DATA.maj);
+  let texte = "Dernière collecte marché : " + collecte;
+  texte += " · Suivi des positions : " + suivi;
+  if (DATA.hors_ligne) texte += " (données locales)";
   if (STATUT && STATUT.heure_paris) {
-    const p = new Date(STATUT.heure_paris).toLocaleString("fr-FR", {dateStyle: "short", timeStyle: "short"});
-    texte += ` · Dernier passage : ${p} (${STATUT.historiques_recus ?? STATUT.n_histories ?? 0} historiques reçus)`;
+    const p = formatDate(STATUT.heure_paris);
+    texte += ` · Dernier scan : ${p} (${STATUT.historiques_recus ?? STATUT.n_histories ?? 0} historiques reçus)`;
   }
   $("#maj").textContent = texte;
   $("#frais").value = FRAIS_PCT();
