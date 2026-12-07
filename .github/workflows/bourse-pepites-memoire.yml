@@ -1,48 +1,23 @@
-name: Bourse Pepites Memoire
-
-on:
-  workflow_dispatch:
-
-permissions:
-  contents: write
-
-concurrency:
-  group: bourse-pepites
-  cancel-in-progress: false
-
-jobs:
-  cache:
-    runs-on: ubuntu-latest
-    timeout-minutes: 60
-    steps:
-      - name: Recuperer le depot
-        uses: actions/checkout@v4
-
-      - name: Restaurer le cache boursier (3 h max par entree)
-        uses: actions/cache@v4
-        with:
-          path: |
-            cache_bourse.sqlite3
-            cache_bourse.sqlite3-wal
-            cache_bourse.sqlite3-shm
-          key: bourse-cache-${{ runner.os }}-${{ github.ref_name }}-${{ github.run_id }}-${{ github.run_attempt }}
-          restore-keys: |
-            bourse-cache-${{ runner.os }}-${{ github.ref_name }}-
-
-      - name: Installer Python
-        uses: actions/setup-python@v5
-        with:
-          python-version: "3.12"
-          cache: pip
-          cache-dependency-path: requirements.txt
-
-      - name: Installer les dependances
-        run: pip install -r requirements.txt
-
-      - name: Charger la memoire boursiere
-        run: python agents_bourse.py --run-now --dry-run --max-runtime 55
-        env:
-          CACHE_TTL_HEURES: "3"
-          DUREE_MAX_MINUTES: "55"
-          SCREENER_WORKERS: "6"
-          TAILLE_LOT_TELECHARGEMENT: "100"
+{
+  "run_at": "2026-12-05T10:59:14.359997+01:00",
+  "duration_s": 808.76,
+  "n_candidates": 24174,
+  "n_histories": 2761,
+  "n_scored": 0,
+  "n_alerts": 0,
+  "stats": {
+    "missing_histories": 21413,
+    "below_min_net_gain": 5
+  },
+  "errors": {},
+  "alerts": [],
+  "config": {
+    "horizon": 30,
+    "simulations": 5000,
+    "block_size": 5,
+    "target_pct": 0.0,
+    "stop_atr": 2.0,
+    "probability_min": 0.0,
+    "lower_bound_min": 0.4
+  }
+}
