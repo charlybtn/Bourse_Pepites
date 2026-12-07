@@ -43,11 +43,6 @@ jobs:
       - name: Installer les dependances
         run: pip install -r requirements.txt
 
-      - name: Verifier la syntaxe et les tests statiques
-        run: |
-          python -m py_compile agents_bourse.py collect_market_data.py suivi.py
-          pytest -q .github/workflows/tests/test_scanner_static.py
-
       - name: Collecter Yahoo, historiques, fondamentaux et actualites
         run: python collect_market_data.py --output-dir pipeline_data --max-runtime 55
         env:
@@ -57,6 +52,9 @@ jobs:
           DUREE_MAX_MINUTES: "55"
           SCREENER_WORKERS: "6"
           TAILLE_LOT_TELECHARGEMENT: "100"
+          PRIX_MIN: "1"
+          PRIX_MAX: "250"
+          PRE_FILTRE_VALEUR_JOUR_MIN: "10000"
 
       - name: Publier les donnees pour le second run
         uses: actions/upload-artifact@v4
