@@ -1,19 +1,20 @@
 {
-  "run_at": "2026-12-06T23:17:19.060916+01:00",
-  "heure_paris": "2026-12-06T23:17:19.060928+01:00",
-  "duration_s": 1635.61,
-  "n_candidates": 46683,
-  "n_histories": 22344,
-  "historiques_recus": 22344,
+  "run_at": "2026-12-07T15:10:26.458140+01:00",
+  "heure_paris": "2026-12-07T15:10:26.458162+01:00",
+  "duration_s": 75.06,
+  "n_candidates": 10183,
+  "n_histories": 10183,
+  "historiques_recus": 10183,
   "n_scored": 0,
   "n_alerts": 0,
   "stats": {
-    "missing_histories": 24339,
-    "below_min_net_gain": 63
+    "below_min_net_gain": 108
   },
   "errors": {},
   "alerts": [],
   "config": {
+    "tax_rate": 0.19,
+    "commission_rate": 0.0034999999999999996,
     "horizon": 30,
     "simulations": 5000,
     "block_size": 5,
