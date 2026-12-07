@@ -108,6 +108,13 @@ def enregistrer_alerte(alerte: dict):
     _write(data, sha, f"Suivi : ajout alerte {ticker}")
 
 
+
+def enregistrer_collecte(timestamp: str | None = None):
+    """Enregistre la dernière collecte du marché, même sans alerte suivie."""
+    data, sha = _read()
+    data["collecte_maj"] = timestamp or _now().isoformat()
+    _write(data, sha, "Suivi : horodatage de la collecte marché")
+
 def actualiser_suivi():
     data, sha = _read()
     alertes = data.get("alertes", [])
