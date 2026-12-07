@@ -3,7 +3,7 @@ name: Bourse Pepites
 on:
   workflow_dispatch:
   schedule:
-    - cron: "15 8,14 * * 1-5"
+    - cron: "0 8,10,13,16 * * 1-5"
 
 permissions:
   contents: write
