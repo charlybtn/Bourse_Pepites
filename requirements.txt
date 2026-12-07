@@ -1,5 +1,6 @@
-yfinance>=0.2.54
-pandas>=2.2.0
-numpy>=1.26.0
+# Dernière version stable de la branche 0.2.x ; évite un saut majeur d'API.
+yfinance==0.2.66
+pandas>=2.2.0,<3.0
+numpy>=1.26.0,<3.0
 requests>=2.31.0
 pytest>=8.0.0
