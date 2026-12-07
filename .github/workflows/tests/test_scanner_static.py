@@ -35,3 +35,22 @@ def test_news_sentiment_changes_bootstrap_drift():
     source = (ROOT / "agents_bourse.py").read_text(encoding="utf-8")
     assert "news_daily_drift" in source
     assert 'news_score=news["score"]' in source
+
+
+def test_early_liquidity_prefilter_is_separate_and_keeps_unknowns():
+    source = (ROOT / "agents_bourse.py").read_text(encoding="utf-8")
+    assert 'PRE_FILTRE_VALEUR_JOUR_MIN", 10_000' in source
+    assert "_quote_daily_value_eur" in source
+    assert "unknown_liquidity += 1" in source
+    assert "elif daily_value < CFG.prefilter_daily_value" in source
+    # Le seuil final de liquidité existant reste indépendant.
+    assert 'VALEUR_JOUR_MIN", 10_000' in source
+
+def test_dashboard_displays_collection_and_scan_dates():
+    source = (ROOT / "index.html").read_text(encoding="utf-8")
+    assert "DATA.collecte_maj" in source
+    assert "Dernier scan :" in source
+
+def test_collection_timestamp_is_saved_even_without_alerts():
+    source = (ROOT / "suivi.py").read_text(encoding="utf-8")
+    assert 'data["collecte_maj"]' in source
