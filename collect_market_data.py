@@ -135,7 +135,12 @@ def main() -> int:
         from suivi import actualiser_suivi
         actualiser_suivi()
     except Exception as exc:
-        LOG.warning("Actualisation du suivi indisponible (%s)", type(exc).__name__)
+        LOG.warning("Actualisation des positions suivies indisponible (%s)", type(exc).__name__)
+    try:
+        from suivi import enregistrer_collecte
+        enregistrer_collecte(bp.now().isoformat())
+    except Exception as exc:
+        LOG.warning("Enregistrement de la date de collecte indisponible (%s)", type(exc).__name__)
     LOG.info("Artefact prêt : %d historiques, %d fiches presse/fondamentaux, %d échecs/reprises",
              valid_total, len(metadata), len(set(failed)))
     return 0 if valid_total else 1
