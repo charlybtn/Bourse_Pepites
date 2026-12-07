@@ -54,3 +54,21 @@ def test_dashboard_displays_collection_and_scan_dates():
 def test_collection_timestamp_is_saved_even_without_alerts():
     source = (ROOT / "suivi.py").read_text(encoding="utf-8")
     assert 'data["collecte_maj"]' in source
+
+
+def test_collector_checkpoints_and_uses_bounded_batches():
+    source = (ROOT / "collect_market_data.py").read_text(encoding="utf-8")
+    assert "batch_size = max(100, min(bp.CFG.batch_size * 20, 1000))" in source
+    assert "bp.save_scan_progress(state, next_cursor" in source
+    assert "metadata_path.write_text" in source
+
+def test_screener_applies_only_defensible_universe_filters():
+    source = (ROOT / "agents_bourse.py").read_text(encoding="utf-8")
+    assert 'quote.get("quoteType") == "EQUITY"' in source
+    assert 'currency == "EUR"' in source
+    assert 'PRE_FILTRE_VALEUR_JOUR_MIN", 10_000' in source
+    assert 'PRIX_MIN", 1.0' in source and 'PRIX_MAX", 250.0' in source
+
+def test_yfinance_is_pinned_to_a_known_compatible_minor_line():
+    requirements = (ROOT / "requirements.txt").read_text(encoding="utf-8")
+    assert "yfinance==0.2.66" in requirements
