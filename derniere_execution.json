@@ -1,14 +1,14 @@
 {
-  "run_at": "2026-12-07T15:10:26.458140+01:00",
-  "heure_paris": "2026-12-07T15:10:26.458162+01:00",
-  "duration_s": 75.06,
-  "n_candidates": 10183,
-  "n_histories": 10183,
-  "historiques_recus": 10183,
+  "run_at": "2026-12-07T23:27:30.847362+01:00",
+  "heure_paris": "2026-12-07T23:27:30.847379+01:00",
+  "duration_s": 13.88,
+  "n_candidates": 1645,
+  "n_histories": 1645,
+  "historiques_recus": 1645,
   "n_scored": 0,
   "n_alerts": 0,
   "stats": {
-    "below_min_net_gain": 108
+    "below_min_net_gain": 5
   },
   "errors": {},
   "alerts": [],
