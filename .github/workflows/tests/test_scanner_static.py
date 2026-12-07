@@ -1,7 +1,7 @@
 import ast
 from pathlib import Path
 
-ROOT = Path(__file__).resolve().parents[1]
+ROOT = Path(__file__).resolve().parents[3]
 
 def test_scanner_parses():
     ast.parse((ROOT / "agents_bourse.py").read_text(encoding="utf-8"))
@@ -16,3 +16,22 @@ def test_fundamental_cache_is_not_recursive():
     tree = ast.parse((ROOT / "agents_bourse.py").read_text(encoding="utf-8"))
     fn = next(n for n in tree.body if isinstance(n, ast.FunctionDef) and n.name == "get_fundamental_info")
     assert not any(isinstance(n, ast.Call) and isinstance(n.func, ast.Name) and n.func.id == "get_fundamental_info" for n in ast.walk(fn))
+
+
+def test_tax_rate_defaults_to_19_percent():
+    import ast
+    tree = ast.parse((ROOT / "agents_bourse.py").read_text(encoding="utf-8"))
+    source = (ROOT / "agents_bourse.py").read_text(encoding="utf-8")
+    assert 'TAUX_PRELEVEMENTS", 0.19' in source
+
+
+def test_second_run_has_offline_data_mode():
+    source = (ROOT / "agents_bourse.py").read_text(encoding="utf-8")
+    assert "--offline-data-dir" in source
+    assert "Mode strictement offline" in source
+
+
+def test_news_sentiment_changes_bootstrap_drift():
+    source = (ROOT / "agents_bourse.py").read_text(encoding="utf-8")
+    assert "news_daily_drift" in source
+    assert 'news_score=news["score"]' in source
