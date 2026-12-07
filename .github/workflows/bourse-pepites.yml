@@ -1,37 +1,37 @@
 name: Bourse Pepites
 
 on:
-  workflow_dispatch:
   workflow_run:
     workflows: ["Bourse Pepites Memoire"]
-    types:
-      - completed
+    types: [completed]
 
 permissions:
   contents: write
+  actions: read
 
 concurrency:
-  group: bourse-pepites
+  group: bourse-pepites-pipeline
   cancel-in-progress: false
 
 jobs:
   scan:
+    if: ${{ github.event.workflow_run.conclusion == 'success' }}
     runs-on: ubuntu-latest
     timeout-minutes: 60
     steps:
       - name: Recuperer le depot
         uses: actions/checkout@v4
-
-      - name: Restaurer le cache boursier (3 h max par entree)
-        uses: actions/cache@v4
         with:
-          path: |
-            cache_bourse.sqlite3
-            cache_bourse.sqlite3-wal
-            cache_bourse.sqlite3-shm
-          key: bourse-cache-${{ runner.os }}-${{ github.ref_name }}-${{ github.run_id }}-${{ github.run_attempt }}
-          restore-keys: |
-            bourse-cache-${{ runner.os }}-${{ github.ref_name }}-
+          ref: ${{ github.event.workflow_run.head_branch }}
+
+      - name: Telecharger exactement les donnees du run memoire declencheur
+        uses: actions/download-artifact@v4
+        with:
+          name: bourse-pepites-market-data
+          run-id: ${{ github.event.workflow_run.id }}
+          github-token: ${{ secrets.GITHUB_TOKEN }}
+          repository: ${{ github.repository }}
+          path: pipeline_data
 
       - name: Installer Python
         uses: actions/setup-python@v5
@@ -43,25 +43,29 @@ jobs:
       - name: Installer les dependances
         run: pip install -r requirements.txt
 
-      - name: Lancer le scanner (Cache deja chaud)
-        run: python agents_bourse.py --run-now --max-runtime 55
+      - name: Verifier l'artefact du premier run
+        run: python -c "import json,pathlib; p=pathlib.Path('pipeline_data'); m=json.loads((p/'manifest.json').read_text()); assert list((p/'histories').glob('*.csv.gz')); print(m)"
+
+      - name: Lancer le scanner strictement hors ligne (aucun appel Yahoo)
+        run: python agents_bourse.py --run-now --offline-data-dir pipeline_data --max-runtime 55
         env:
           TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
           TELEGRAM_CHAT_ID: ${{ secrets.TELEGRAM_CHAT_ID }}
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           GITHUB_REPOSITORY: ${{ github.repository }}
-          CACHE_TTL_HEURES: "3"
           BUDGET_PAR_TRADE: "250"
+          TAUX_PRELEVEMENTS: "0.19"
           DUREE_MAX_MINUTES: "55"
           VALEUR_JOUR_MIN: "10000"
           SCREENER_WORKERS: "6"
           TAILLE_LOT_TELECHARGEMENT: "100"
 
-      - name: Sauvegarder les fichiers d'etat
+      - name: Sauvegarder les fichiers de suivi
+        if: always()
         run: |
           git config user.name "github-actions[bot]"
           git config user.email "github-actions[bot]@users.noreply.github.com"
-          git add suivi.json memoire_alertes.json etat_scan_progression.json derniere_execution.json
+          git add suivi.json memoire_alertes.json derniere_execution.json etat_scan_progression.json
           git diff --cached --quiet || git commit -m "Mise a jour automatique suivi et progression"
-          git pull --rebase origin main || true
-          git push
+          git pull --rebase origin "${{ github.event.workflow_run.head_branch }}" || true
+          git push origin "HEAD:${{ github.event.workflow_run.head_branch }}"
