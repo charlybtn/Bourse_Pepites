@@ -48,15 +48,29 @@ jobs:
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           GITHUB_REPOSITORY: ${{ github.repository }}
-          CACHE_TTL_HEURES: "3"
+          CACHE_TTL_HEURES: "24"
           DUREE_MAX_MINUTES: "55"
-          SCREENER_WORKERS: "6"
-          TAILLE_LOT_TELECHARGEMENT: "100"
+          # Deux requêtes concurrentes au maximum pour limiter 401/429 Yahoo.
+          SCREENER_WORKERS: "2"
+          TAILLE_LOT_TELECHARGEMENT: "50"
           PRIX_MIN: "1"
           PRIX_MAX: "250"
           PRE_FILTRE_VALEUR_JOUR_MIN: "10000"
 
+      # Sauvegarde même si l'utilisateur annule le job : le cache SQLite
+      # contient les lots d'historiques déjà terminés.
+      - name: Sauvegarder le cache boursier même en cas d'interruption
+        if: always()
+        uses: actions/cache/save@v4
+        with:
+          path: |
+            cache_bourse.sqlite3
+            cache_bourse.sqlite3-wal
+            cache_bourse.sqlite3-shm
+          key: bourse-cache-${{ runner.os }}-${{ github.ref_name }}-${{ github.run_id }}-${{ github.run_attempt }}
+
       - name: Publier les donnees pour le second run
+        if: success()
         uses: actions/upload-artifact@v4
         with:
           name: bourse-pepites-market-data
