@@ -1,8 +1,7 @@
 name: Bourse Pepites Memoire
 
 on:
-  schedule:
-    - cron: "0 6,9,12,15 * * 1-5"
+  workflow_dispatch:
 
 permissions:
   contents: write
