@@ -1,0 +1,43 @@
+# Rapport des corrections — Bourse Pépites
+
+## Corrections apportées
+
+- Ajout d'un coupe-circuit Yahoo : après une limitation/refus (401/429, crumb invalide ou lot complet vide), la collecte arrête les requêtes Yahoo de la session au lieu de continuer à alimenter les erreurs.
+- Un screener interrompu par une limitation Yahoo, une erreur persistante ou la deadline ne sauvegarde plus un univers partiel comme s'il était complet.
+- Les lots d'historiques déjà terminés sont sauvegardés même si la deadline vient d'être atteinte.
+- Les reprises sont plafonnées à 200 titres prioritaires par passage (avec un minimum de 50 selon la taille de lot). Les nouveaux candidats continuent donc d'avancer ; les reprises non sélectionnées restent dans la file.
+- Les fondamentaux utilisent maintenant `get_fundamental_info()` et son cache SQLite au lieu de contourner ce cache.
+- Les réponses fondamentales vides sont également mises en cache pour éviter de redemander les mêmes informations chaque jour.
+- Ajout d'un cache SQLite durable pour les actualités, avec le même TTL que le cache boursier (`CACHE_TTL_HEURES`, 24 h dans les workflows). Les compteurs de cache sont ajoutés au manifeste et au journal.
+- Une erreur de limitation pendant l'enrichissement interrompt immédiatement les requêtes suivantes et remet les titres concernés en reprise.
+- Ajout de tests statiques et exécution de ces tests dans les deux workflows.
+
+## Éléments volontairement conservés
+
+- Prix : 1 à 250 € ; titres ordinaires (`EQUITY`) ; devise EUR.
+- Préfiltre de valeur échangée : 10 000 €/jour ; si la donnée est absente, le titre reste conservé.
+- Score technique minimum : 50/100.
+- 5 000 trajectoires Monte-Carlo.
+- Probabilité minimale : 60 % ; borne basse minimale : 40 %.
+- Gain net minimum : 40 €.
+- Courtage : 0,35 % ; prélèvements : 19 %.
+- Le workflow `bourse-pepites.yml` continue de lancer `agents_bourse.py` avec `--offline-data-dir pipeline_data`. Le chemin hors ligne évite les appels Yahoo du second workflow.
+
+## Vérifications effectuées ici
+
+- Compilation Python de `agents_bourse.py`, `collect_market_data.py` et `suivi.py` : réussie.
+- Tests statiques : 17 réussis (après ajout des vérifications de la mémoire 24 h).
+- Lecture YAML des deux workflows : réussie.
+
+## Limite de validation
+
+Aucun appel réel à Yahoo Finance ni exécution GitHub Actions n'a été effectué depuis cet environnement. Ces corrections réduisent les requêtes répétées et améliorent la reprise, mais ne peuvent pas lever une restriction d'accès imposée par Yahoo aux runners GitHub.
+
+
+## Mémoire des titres rejetés par le second workflow (24 heures)
+
+Le second workflow enregistre désormais dans `memoire_rejets_24h.json` les titres pour lesquels un historique valide a été analysé mais qui ont été écartés par un critère déterministe du scanner (indicateurs indisponibles, score technique insuffisant, simulation non concluante, probabilité/borne basse insuffisante, filtre PEA actif ou gain net inférieur au minimum). Chaque entrée porte une date d'expiration calculée à 24 heures.
+
+Au lancement suivant, `collect_market_data.py` consulte cette mémoire avant tout téléchargement : les titres encore exclus sont retirés de la file de collecte, donc leurs historiques ne sont pas redemandés à Yahoo pendant 24 heures. Ils ne sont pas classés comme des échecs et ne gonflent pas la file de reprises. À expiration, ils redeviennent automatiquement éligibles. Les titres non traités pour cause de deadline, d'erreur Yahoo ou d'historique manquant ne sont pas mémorisés comme rejets.
+
+Cette mémoire est distincte de `memoire_alertes.json` (anti-spam des alertes). Le second workflow versionne le nouveau fichier dans le dépôt afin que le premier workflow puisse le lire au lancement suivant. Aucun seuil du filtre ni aucune simulation n'a été modifié.
