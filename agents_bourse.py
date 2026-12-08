@@ -56,8 +56,6 @@ logging.basicConfig(
 )
 
 MEMORY_FILE = ROOT / "memoire_alertes.json"
-REJECTION_MEMORY_FILE = ROOT / "memoire_rejets_24h.json"
-REJECTION_MEMORY_TTL = timedelta(hours=24)
 STATE_FILE = ROOT / "etat_scan_progression.json"
 STATUS_FILE = ROOT / "derniere_execution.json"
 CACHE_FILE = ROOT / "cache_bourse.sqlite3"
@@ -72,19 +70,6 @@ DRY_RUN = False
 SIM_SEED = 7
 OFFLINE_DATA_DIR: Path | None = None
 OFFLINE_METADATA: dict[str, Any] = {}
-# Coupe-circuit partagé par le screener et les téléchargements : une réponse
-# de limitation Yahoo ne doit pas provoquer des milliers de nouvelles requêtes.
-YAHOO_CIRCUIT_OPEN = False
-SCREENER_INCOMPLETE = False
-
-
-def is_yahoo_rate_limit_error(exc: BaseException) -> bool:
-    text = f"{type(exc).__name__} {exc}".lower()
-    return any(token in text for token in (
-        "yfratelimiterror", "too many requests", "rate limit",
-        "rate limited", "invalid crumb", "http 401", "http 429",
-        "status code 401", "status code 429", "unauthorized",
-    ))
 
 # BARRIÈRE EN DUR : gain net minimum (après frais et prélèvements) exigé par titre.
 # Volontairement NON configurable par variable d'environnement.
@@ -135,7 +120,6 @@ def cache_connection() -> sqlite3.Connection:
     conn.execute("PRAGMA journal_mode=WAL")
     conn.execute("CREATE TABLE IF NOT EXISTS histories (ticker TEXT PRIMARY KEY, fetched_at REAL NOT NULL, payload BLOB NOT NULL)")
     conn.execute("CREATE TABLE IF NOT EXISTS fundamentals (ticker TEXT PRIMARY KEY, fetched_at REAL NOT NULL, payload TEXT NOT NULL)")
-    conn.execute("CREATE TABLE IF NOT EXISTS news (ticker TEXT PRIMARY KEY, fetched_at REAL NOT NULL, payload TEXT NOT NULL)")
     return conn
 
 def load_cached_history(conn: sqlite3.Connection, ticker: str) -> pd.DataFrame | None:
@@ -184,8 +168,8 @@ def get_fundamental_info(ticker: str) -> dict[str, Any]:
             except (TypeError, json.JSONDecodeError):
                 pass
         info = _download_fundamental_info(ticker)
-        # Une réponse vide est également mise en cache : certains titres ne
-        # publient pas de fondamentaux, inutile de les redemander à chaque run.
+        if not info:
+            return info  # réponse vide : on ne la met pas en cache
         try:
             payload = json.dumps(info, ensure_ascii=False, default=str)
             conn.execute("INSERT INTO fundamentals(ticker, fetched_at, payload) VALUES(?, ?, ?) ON CONFLICT(ticker) DO UPDATE SET fetched_at=excluded.fetched_at, payload=excluded.payload", (ticker, time.time(), payload))
@@ -235,13 +219,24 @@ CFG = Config()
 if CFG.price_min >= CFG.price_max:
     raise ValueError("PRIX_MIN doit être inférieur à PRIX_MAX")
 
-# Codes strictement acceptés par EQUITY_SCREENER_EQ_MAP de yfinance 0.2.66.
-# EUX, ENX, TLO et DXE ne sont pas présents dans cette version et provoquent
-# une ValueError dès la construction d'EquityQuery, avant tout appel Yahoo.
+# Valeurs autorisées par yfinance 0.2.66 dans EQUITY_SCREENER_EQ_MAP.
+# Union des places européennes prises en charge (codes Yahoo Screener, pas MIC).
 EXCHANGES = [
-    "BER", "DUS", "FRA", "HAM", "HAN", "GER", "MUN", "STU",
-    "VIE", "BRU", "TAL", "HEL", "MAD", "MCE", "PAR", "AQS",
-    "ATH", "ISE", "MIL", "LIT", "RIS", "AMS", "LIS",
+    "BER", "DUS", "FRA", "HAM", "GER", "MUN", "STU",  # Allemagne
+    "VIE",  # Autriche
+    "BRU",  # Belgique
+    "TAL",  # Estonie
+    "MCE",  # Espagne
+    "HEL",  # Finlande
+    "PAR",  # France
+    "AQS", "IOB", "LSE",  # Royaume-Uni
+    "ATH",  # Grèce
+    "ISE",  # Irlande
+    "MIL",  # Italie
+    "LIT",  # Lituanie
+    "RIS",  # Lettonie
+    "AMS",  # Pays-Bas
+    "LIS",  # Portugal
 ]
 
 PEA_COUNTRIES = {
@@ -362,59 +357,6 @@ def save_memory(memory: dict[str, str]) -> None:
     except Exception as exc:
         LOG.warning("save_memory fallback local (%s)", type(exc).__name__)
         atomic_json(MEMORY_FILE, cleaned)
-
-def load_rejection_memory() -> dict[str, dict[str, str]]:
-    """Lit les rejets déterministes du second workflow encore valides (24 h)."""
-    try:
-        payload = json.loads(REJECTION_MEMORY_FILE.read_text(encoding="utf-8"))
-    except (OSError, json.JSONDecodeError):
-        payload = {}
-    raw = payload.get("titres", {}) if isinstance(payload, dict) else {}
-    active: dict[str, dict[str, str]] = {}
-    current = now()
-    if not isinstance(raw, dict):
-        return active
-    for ticker, entry in raw.items():
-        if not isinstance(entry, dict):
-            continue
-        try:
-            expires = datetime.fromisoformat(str(entry.get("expires_at", "")))
-            if expires.tzinfo is None:
-                expires = expires.replace(tzinfo=PARIS)
-            if expires > current:
-                active[str(ticker).upper()] = {
-                    "rejected_at": str(entry.get("rejected_at", "")),
-                    "expires_at": expires.isoformat(),
-                    "reason": str(entry.get("reason", "rejet_second_workflow")),
-                }
-        except (TypeError, ValueError):
-            continue
-    return active
-
-
-def save_rejection_memory(rejections: dict[str, str]) -> None:
-    """Fusionne les rejets du scan et les conserve 24 h, sans toucher aux seuils."""
-    if DRY_RUN:
-        LOG.info("[DRY-RUN] mémoire des rejets non modifiée")
-        return
-    active = load_rejection_memory()
-    stamp = now()
-    expiry = (stamp + REJECTION_MEMORY_TTL).isoformat()
-    for ticker, reason in rejections.items():
-        active[str(ticker).upper()] = {
-            "rejected_at": stamp.isoformat(),
-            "expires_at": expiry,
-            "reason": str(reason)[:120],
-        }
-    payload = {
-        "version": 1,
-        "ttl_hours": 24,
-        "updated_at": stamp.isoformat(),
-        "titres": active,
-    }
-    atomic_json(REJECTION_MEMORY_FILE, payload)
-    LOG.info("Mémoire rejets 24 h : %d titres actifs (%d nouveaux rejets)",
-             len(active), len(rejections))
 
 
 # -------------------------------------------------------------------- Telegram
@@ -728,7 +670,6 @@ def bootstrap_probability(
 
 def _list_band(low: float, high: float) -> list[dict[str, Any]]:
     """Récupère toutes les pages Yahoo d'une tranche, sans plafond local arbitraire."""
-    global YAHOO_CIRCUIT_OPEN, SCREENER_INCOMPLETE
     query = EquityQuery(
         "and",
         [
@@ -742,11 +683,7 @@ def _list_band(low: float, high: float) -> list[dict[str, Any]]:
     seen_pages: set[tuple[str, ...]] = set()
 
     while True:
-        if YAHOO_CIRCUIT_OPEN:
-            LOG.warning("Screener %s-%s € : coupe-circuit Yahoo ouvert", low, high)
-            break
         if DEADLINE and time.monotonic() > DEADLINE:
-            SCREENER_INCOMPLETE = True
             LOG.warning("Screener %s-%s € : deadline atteinte", low, high)
             break
 
@@ -766,15 +703,10 @@ def _list_band(low: float, high: float) -> list[dict[str, Any]]:
                     "Yahoo screener (%s-%s €, offset %d, essai %d/3) : %s",
                     low, high, offset, attempt + 1, type(exc).__name__,
                 )
-                if is_yahoo_rate_limit_error(exc):
-                    YAHOO_CIRCUIT_OPEN = True
-                    LOG.error("Limitation/refus Yahoo détecté : arrêt des requêtes screener")
-                    break
                 if attempt < 2:
                     time.sleep(wait)
 
         if quotes is None:
-            SCREENER_INCOMPLETE = True
             LOG.error("Abandon de la tranche %s-%s € après 3 échecs", low, high)
             break
         if not quotes:
@@ -858,15 +790,10 @@ def screener() -> list[str]:
             low, high = futures[future]
             try:
                 results[(low, high)] = future.result()
-                if YAHOO_CIRCUIT_OPEN:
-                    for pending in futures:
-                        if pending is not future:
-                            pending.cancel()
-                    break
             except Exception as exc:
                 LOG.warning(
-                    "Échec inattendu tranche %s-%s € : %s (%s)",
-                    low, high, type(exc).__name__, exc,
+                    "Échec inattendu tranche %s-%s € : %s",
+                    low, high, type(exc).__name__,
                 )
     for low, high in valid_bands:
         for quote in results.get((low, high), []):
@@ -897,9 +824,6 @@ def screener() -> list[str]:
                 continue
             symbols.add(symbol)
 
-    if YAHOO_CIRCUIT_OPEN or SCREENER_INCOMPLETE:
-        LOG.error("Screener incomplet (limitation Yahoo ou deadline) : univers partiel écarté")
-        return []
     LOG.info(
         "Screener : %d tickers EUR conservés (préfiltre liquidité >= %.0f € ; %d exclus, %d liquidité inconnue conservés)",
         len(symbols), CFG.prefilter_daily_value, rejected_liquidity, unknown_liquidity,
@@ -987,8 +911,7 @@ def save_scan_progress(
 def download_histories(
     tickers: list[str],
 ) -> tuple[dict[str, pd.DataFrame], list[str], int]:
-    """Utilise le cache SQLite selon CACHE_TTL_HEURES et télécharge les historiques expirés."""
-    global YAHOO_CIRCUIT_OPEN
+    """Utilise le cache local 3 h et télécharge les historiques expirés en parallèle."""
     result: dict[str, pd.DataFrame] = {}
     missing: list[str] = []
     attempted = 0
@@ -1009,13 +932,8 @@ def download_histories(
 
         if not stale_all:
             return result, missing, attempted
-        if YAHOO_CIRCUIT_OPEN:
-            # Les entrées encore fraîches du cache restent utilisables ; aucune
-            # nouvelle requête Yahoo n'est émise pendant le coupe-circuit.
-            missing.extend(stale_all)
-            return result, missing, attempted
 
-        # 2. Préparation des lots selon TAILLE_LOT_TELECHARGEMENT
+        # 2. Préparation des lots de 80
         batches = [stale_all[i:i + CFG.batch_size] for i in range(0, len(stale_all), CFG.batch_size)]
         
         def _fetch_batch(batch: list[str]):
@@ -1034,6 +952,10 @@ def download_histories(
         processed: set = set()
         try:
             for future in as_completed(futures):
+                if DEADLINE and time.monotonic() >= DEADLINE:
+                    LOG.warning("Deadline atteinte : téléchargements interrompus")
+                    break
+
                 processed.add(future)
                 batch, raw = future.result()
                 attempted += len(batch)
@@ -1042,12 +964,6 @@ def download_histories(
                     reason = type(raw).__name__ if isinstance(raw, Exception) else "réponse vide"
                     LOG.warning("Échec du téléchargement d'un lot de %d tickers (%s) ; arrêt des requêtes Yahoo restantes", len(batch), reason)
                     missing.extend(batch)
-                    if isinstance(raw, Exception) and is_yahoo_rate_limit_error(raw):
-                        YAHOO_CIRCUIT_OPEN = True
-                    elif raw is None or (isinstance(raw, pd.DataFrame) and raw.empty):
-                        # Un lot entier vide parmi des titres issus du screener
-                        # est traité comme un refus global probable de Yahoo.
-                        YAHOO_CIRCUIT_OPEN = True
                     # Une réponse vide après un lot entier est souvent un refus
                     # Yahoo (401/429). Ne pas marteler l'API avec les lots suivants.
                     for pending_future, pending_batch in futures.items():
@@ -1079,12 +995,6 @@ def download_histories(
                 conn.commit()
                 LOG.info("Lot parallèle terminé : %d tickers traités (total valides : %d)",
                          len(batch), len(result))
-                if YAHOO_CIRCUIT_OPEN:
-                    LOG.error("Coupe-circuit Yahoo ouvert : aucun autre lot ne sera lancé")
-                    break
-                if DEADLINE and time.monotonic() >= DEADLINE:
-                    LOG.warning("Deadline atteinte après sauvegarde du lot terminé")
-                    break
         finally:
             # Annule les lots pas encore démarrés, sans attendre ceux en cours.
             pool.shutdown(wait=False, cancel_futures=True)
@@ -1441,7 +1351,6 @@ def run_scan(args: argparse.Namespace) -> int:
 
     scored: list[dict[str, Any]] = []
     analysed_tickers: set[str] = set()
-    rejected_by_funnel: dict[str, str] = {}
     retry_all: list[str] = list(unprocessed_retries)
     attempted_total = 0
     histories_total = 0
@@ -1497,11 +1406,9 @@ def run_scan(args: argparse.Namespace) -> int:
             ind = indicators(h)
             if not ind:
                 count("no_indicators")
-                rejected_by_funnel[ticker] = "indicateurs_indisponibles"
                 continue
             tech_score, tech_reasons = technical_score(ind)
             if tech_score < CFG.score_min:
-                rejected_by_funnel[ticker] = f"score_technique<{CFG.score_min}"
                 continue
 
             target_pct, stop_pct = resolve_targets(ind)
@@ -1510,11 +1417,9 @@ def run_scan(args: argparse.Namespace) -> int:
             boot = bootstrap_probability(h, target_pct, stop_pct, seed=SIM_SEED, news_score=news["score"])
             if not boot:
                 count("no_bootstrap")
-                rejected_by_funnel[ticker] = "simulation_non_concluante"
                 continue
             p_min = derive_probability_min(target_pct, stop_pct)
             if boot["p_win"] < p_min or boot["p_low"] < CFG.lower_bound_min:
-                rejected_by_funnel[ticker] = "probabilite_ou_borne_basse_insuffisante"
                 continue
 
             fund_score: int | None = None
@@ -1528,7 +1433,6 @@ def run_scan(args: argparse.Namespace) -> int:
                     fund_score, fund_reasons = fundamental_score(info)
                     if CFG.pea_filter and not pea_eligible(info):
                         count("not_pea")
-                        rejected_by_funnel[ticker] = "non_eligible_pea"
                         continue
                 except Exception as exc:
                     LOG.debug("Info KO %s : %s", ticker, type(exc).__name__)
@@ -1552,7 +1456,6 @@ def run_scan(args: argparse.Namespace) -> int:
             # BARRIÈRE EN DUR : aucun titre ne passe s'il rapporte moins de 40 € nets.
             if not math.isfinite(net) or net < MIN_NET_GAIN_EUR:
                 count("below_min_net_gain")
-                rejected_by_funnel[ticker] = "gain_net_inferieur_au_minimum"
                 continue
 
             name = info.get("longName") or info.get("shortName") or ticker
@@ -1648,7 +1551,6 @@ def run_scan(args: argparse.Namespace) -> int:
     # Conserver les titres réellement en échec pour le prochain cycle.
     if not DRY_RUN:
         save_memory(memory)
-        save_rejection_memory(rejected_by_funnel)
         if OFFLINE_DATA_DIR is None:
             save_scan_progress(state, next_cursor, retry_all)
         if OFFLINE_DATA_DIR is None:
