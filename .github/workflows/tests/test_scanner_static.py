@@ -43,8 +43,8 @@ def test_early_liquidity_prefilter_is_separate_and_keeps_unknowns():
     assert "_quote_daily_value_eur" in source
     assert "unknown_liquidity += 1" in source
     assert "elif daily_value < CFG.prefilter_daily_value" in source
-    # Le seuil final de liquidité existant reste indépendant.
-    assert 'VALEUR_JOUR_MIN", 10_000' in source
+    # Le seuil utilisé dans le score technique est aligné sur le préfiltre.
+    assert 'VALEUR_JOUR_MIN", 5_000' in source
 
 def test_dashboard_displays_collection_and_scan_dates():
     source = (ROOT / "index.html").read_text(encoding="utf-8")
