@@ -192,7 +192,7 @@ class Config:
     min_daily_value: float = env_float("VALEUR_JOUR_MIN", 10_000, 0)
     # Préfiltre distinct, appliqué avant le téléchargement des historiques.
     # Si Yahoo ne fournit pas les champs de volume/prix, le titre est conservé.
-    prefilter_daily_value: float = env_float("PRE_FILTRE_VALEUR_JOUR_MIN", 10_000, 0)
+    prefilter_daily_value: float = env_float("PRE_FILTRE_VALEUR_JOUR_MIN", 5_000, 0)
     min_volume_ratio: float = env_float("VOLUME_RATIO_MIN", 1.5, 0)
     simulations: int = env_int("NB_TRAJECTOIRES", 5000, 500)
     block_size: int = env_int("SIM_BLOC", 5, 1)
