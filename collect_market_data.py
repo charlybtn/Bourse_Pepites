@@ -179,6 +179,7 @@ def main() -> int:
     failed: list[str] = list(unselected_retries)
     processed_symbols: list[str] = []
     errors: dict[str, int] = {}
+    new_processed_total = 0
     next_cursor = min(len(state.get("candidats", [])), cursor + len(skipped_new))
 
     for offset in range(0, len(tickers), batch_size):
@@ -235,8 +236,15 @@ def main() -> int:
         # Point de reprise durable après chaque lot : historiques déjà présents
         # dans SQLite/cache et métadonnées sérialisées avant de passer au suivant.
         metadata_path.write_text(json.dumps(metadata, ensure_ascii=False, default=str), encoding="utf-8")
-        new_processed = sum(1 for symbol in processed_symbols if symbol not in retry_symbols)
-        next_cursor = min(len(state.get("candidats", [])), cursor + len(skipped_new) + new_processed)
+        # Ne compter que les nouveaux candidats du lot courant.
+        # processed_symbols contient tous les lots précédents : le réutiliser
+        # ici ferait recompter les mêmes titres à chaque checkpoint.
+        new_processed_in_batch = sum(1 for symbol in batch if symbol not in retry_symbols)
+        new_processed_total += new_processed_in_batch
+        next_cursor = min(
+            len(state.get("candidats", [])),
+            cursor + len(skipped_new) + new_processed_total,
+        )
         # Les titres non encore traités restent dans candidats[cursor:] ;
         # a_reessayer ne doit contenir que les vrais échecs, sinon le curseur
         # ne progresserait jamais au prochain lancement.
