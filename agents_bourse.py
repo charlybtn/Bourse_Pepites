@@ -235,10 +235,13 @@ CFG = Config()
 if CFG.price_min >= CFG.price_max:
     raise ValueError("PRIX_MIN doit être inférieur à PRIX_MAX")
 
+# Codes strictement acceptés par EQUITY_SCREENER_EQ_MAP de yfinance 0.2.66.
+# EUX, ENX, TLO et DXE ne sont pas présents dans cette version et provoquent
+# une ValueError dès la construction d'EquityQuery, avant tout appel Yahoo.
 EXCHANGES = [
-    "BER", "DUS", "EUX", "FRA", "HAM", "HAN", "GER", "MUN", "STU",
-    "VIE", "BRU", "TAL", "HEL", "MAD", "MCE", "ENX", "PAR", "AQS",
-    "ATH", "ISE", "MIL", "TLO", "LIT", "RIS", "AMS", "DXE", "LIS",
+    "BER", "DUS", "FRA", "HAM", "HAN", "GER", "MUN", "STU",
+    "VIE", "BRU", "TAL", "HEL", "MAD", "MCE", "PAR", "AQS",
+    "ATH", "ISE", "MIL", "LIT", "RIS", "AMS", "LIS",
 ]
 
 PEA_COUNTRIES = {
@@ -862,8 +865,8 @@ def screener() -> list[str]:
                     break
             except Exception as exc:
                 LOG.warning(
-                    "Échec inattendu tranche %s-%s € : %s",
-                    low, high, type(exc).__name__,
+                    "Échec inattendu tranche %s-%s € : %s (%s)",
+                    low, high, type(exc).__name__, exc,
                 )
     for low, high in valid_bands:
         for quote in results.get((low, high), []):
