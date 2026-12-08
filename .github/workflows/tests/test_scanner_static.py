@@ -72,3 +72,42 @@ def test_screener_applies_only_defensible_universe_filters():
 def test_yfinance_is_pinned_to_a_known_compatible_minor_line():
     requirements = (ROOT / "requirements.txt").read_text(encoding="utf-8")
     assert "yfinance==0.2.66" in requirements
+
+
+
+def test_collector_uses_fundamental_cache_and_persistent_news_cache():
+    source = (ROOT / "collect_market_data.py").read_text(encoding="utf-8")
+    assert "bp.get_fundamental_info(symbol)" in source
+    assert "bp._download_fundamental_info(symbol)" not in source
+    scanner = (ROOT / "agents_bourse.py").read_text(encoding="utf-8")
+    assert 'CREATE TABLE IF NOT EXISTS news' in scanner
+    assert 'CREATE TABLE IF NOT EXISTS fundamentals' in scanner
+
+
+def test_collector_retry_queue_does_not_starve_new_candidates():
+    source = (ROOT / "collect_market_data.py").read_text(encoding="utf-8")
+    assert "def select_collection_universe(" in source
+    assert "selected_retries = retries[:max(0, retry_limit)]" in source
+    assert "pending_new = candidates[cursor:]" in source
+
+
+def test_yahoo_rate_limit_opens_circuit_breaker():
+    scanner = (ROOT / "agents_bourse.py").read_text(encoding="utf-8")
+    collector = (ROOT / "collect_market_data.py").read_text(encoding="utf-8")
+    assert "YAHOO_CIRCUIT_OPEN = True" in scanner
+    assert "Coupe-circuit Yahoo activé" in collector
+
+
+def test_second_workflow_records_deterministic_rejections_for_24h():
+    scanner = (ROOT / "agents_bourse.py").read_text(encoding="utf-8")
+    assert 'REJECTION_MEMORY_TTL = timedelta(hours=24)' in scanner
+    assert 'save_rejection_memory(rejected_by_funnel)' in scanner
+    assert 'expires_at' in scanner
+
+
+def test_first_workflow_skips_recently_rejected_tickers_before_history_download():
+    collector = (ROOT / "collect_market_data.py").read_text(encoding="utf-8")
+    assert 'rejected_memory = bp.load_rejection_memory()' in collector
+    assert 'tickers = [symbol for symbol in tickers if symbol not in rejected_symbols]' in collector
+    assert 'rejection_memory_skipped_24h' in collector
+
