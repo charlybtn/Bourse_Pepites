@@ -94,7 +94,7 @@ def test_collector_advances_cursor_without_recounting_previous_batches():
     # puis ajoute ce résultat au cumul déjà traité dans les lots précédents.
     assert "new_processed_in_batch = sum(1 for symbol in batch" in source
     assert "new_processed_total += new_processed_in_batch" in source
-    assert "cursor + len(skipped_new) + new_processed_total" in source
+    assert "cursor + new_processed_total" in source
     # L'ancien calcul recompte tous les lots précédents à chaque checkpoint.
     assert "sum(1 for symbol in processed_symbols" not in source
 
@@ -113,3 +113,11 @@ def test_scanner_supports_manual_run_with_recent_memory_artifact():
     assert "maxAgeMs = 8 * 60 * 60 * 1000" in source
     assert "workflow_run.id" in source
     assert "Aucun historique fourni" in source
+
+
+def test_collector_does_not_call_missing_rejection_memory_api():
+    source = (ROOT / "collect_market_data.py").read_text(encoding="utf-8")
+    # agents_bourse.py ne fournit pas cette API : le collecteur ne doit pas l'appeler.
+    assert "bp.load_rejection_memory()" not in source
+    assert "skipped_new" not in source
+    assert "rejection_memory_skipped_24h" not in source
