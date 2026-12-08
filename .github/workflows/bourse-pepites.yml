@@ -1,3 +1,4 @@
+
 name: Bourse Pepites
 
 on:
@@ -43,6 +44,9 @@ jobs:
       - name: Installer les dependances
         run: pip install -r requirements.txt
 
+      - name: Vérifier les tests statiques du scanner et de la collecte
+        run: python -m pytest -q .github/workflows/tests/test_scanner_static.py
+
       - name: Verifier l'artefact du premier run
         run: python -c "import json,pathlib; p=pathlib.Path('pipeline_data'); m=json.loads((p/'manifest.json').read_text()); assert list((p/'histories').glob('*.csv.gz')); print(m)"
 
@@ -65,7 +69,7 @@ jobs:
         run: |
           git config user.name "github-actions[bot]"
           git config user.email "github-actions[bot]@users.noreply.github.com"
-          git add suivi.json memoire_alertes.json derniere_execution.json etat_scan_progression.json
+          git add suivi.json memoire_alertes.json memoire_rejets_24h.json derniere_execution.json etat_scan_progression.json
           git diff --cached --quiet || git commit -m "Mise a jour automatique suivi et progression"
           git pull --rebase origin "${{ github.event.workflow_run.head_branch }}" || true
           git push origin "HEAD:${{ github.event.workflow_run.head_branch }}"
