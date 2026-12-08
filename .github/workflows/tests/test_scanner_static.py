@@ -88,9 +88,14 @@ def test_exchange_query_values_are_valid_for_pinned_yfinance():
     assert not ({"HAN", "EUX", "MAD", "ENX", "TLO", "DXE"} & set(EXCHANGES))
 
 
-def test_collector_advances_cursor_only_for_current_batch():
+def test_collector_advances_cursor_without_recounting_previous_batches():
     source = (ROOT / "collect_market_data.py").read_text(encoding="utf-8")
+    # Chaque checkpoint compte uniquement les nouveaux titres du lot courant,
+    # puis ajoute ce résultat au cumul déjà traité dans les lots précédents.
     assert "new_processed_in_batch = sum(1 for symbol in batch" in source
+    assert "new_processed_total += new_processed_in_batch" in source
+    assert "cursor + len(skipped_new) + new_processed_total" in source
+    # L'ancien calcul recompte tous les lots précédents à chaque checkpoint.
     assert "sum(1 for symbol in processed_symbols" not in source
 
 
