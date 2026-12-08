@@ -155,20 +155,6 @@ def main() -> int:
     tickers, retry_symbols, unselected_retries = select_collection_universe(
         state, cursor, retry_limit=retry_limit
     )
-    # Le second workflow mémorise 24 h les rejets déterministes. Le premier
-    # workflow ne redemande ni historique ni enrichissement pendant cette période.
-    rejected_memory = bp.load_rejection_memory()
-    rejected_symbols = set(rejected_memory)
-    skipped_retries = [symbol for symbol in tickers if symbol in rejected_symbols and symbol in retry_symbols]
-    skipped_new = [symbol for symbol in tickers if symbol in rejected_symbols and symbol not in retry_symbols]
-    if rejected_symbols:
-        tickers = [symbol for symbol in tickers if symbol not in rejected_symbols]
-        unselected_retries = [symbol for symbol in unselected_retries if symbol not in rejected_symbols]
-        retry_symbols.difference_update(rejected_symbols)
-        LOG.info(
-            "Mémoire rejets 24 h : %d titres ignorés (%d reprises, %d nouveaux), historiques non retéléchargés",
-            len(skipped_retries) + len(skipped_new), len(skipped_retries), len(skipped_new),
-        )
     LOG.info(
         "File de collecte : %d reprises prioritaires max, %d nouveaux/à venir, %d reprises reportées",
         min(len(retry_symbols), retry_limit),
@@ -180,7 +166,7 @@ def main() -> int:
     processed_symbols: list[str] = []
     errors: dict[str, int] = {}
     new_processed_total = 0
-    next_cursor = min(len(state.get("candidats", [])), cursor + len(skipped_new))
+    next_cursor = min(len(state.get("candidats", [])), cursor)
 
     for offset in range(0, len(tickers), batch_size):
         if time.monotonic() >= bp.DEADLINE:
@@ -243,7 +229,7 @@ def main() -> int:
         new_processed_total += new_processed_in_batch
         next_cursor = min(
             len(state.get("candidats", [])),
-            cursor + len(skipped_new) + new_processed_total,
+            cursor + new_processed_total,
         )
         # Les titres non encore traités restent dans candidats[cursor:] ;
         # a_reessayer ne doit contenir que les vrais échecs, sinon le curseur
@@ -271,7 +257,6 @@ def main() -> int:
         "history_cache_hits": bp.STATS.get("history_cache_hits", 0),
         "fundamental_cache_hits": bp.STATS.get("fundamental_cache_hits", 0),
         "news_cache_hits": bp.STATS.get("news_cache_hits", 0),
-        "rejection_memory_skipped_24h": len(skipped_retries) + len(skipped_new),
         "yahoo_calls_allowed": True,
         "yahoo_circuit_open": bool(bp.YAHOO_CIRCUIT_OPEN or YAHOO_CIRCUIT_OPEN),
     }
