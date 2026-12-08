@@ -1,18 +1,18 @@
-
 name: Bourse Pepites Memoire
 
 on:
   workflow_dispatch:
   schedule:
-    # Du lundi au vendredi à 06:00 UTC (07:00 en hiver, 08:00 en été à Paris).
-    - cron: "0 6 * * 1-5"
+    # Toutes les 4 heures, 7j/7 (GitHub Actions utilise UTC).
+    - cron: "0 */4 * * *"
 
 permissions:
   contents: write
   actions: read
 
+# Un seul collecteur mémoire à la fois, sans annuler le run en cours.
 concurrency:
-  group: bourse-pepites-pipeline
+  group: bourse-pepites-memoire-${{ github.ref }}
   cancel-in-progress: false
 
 jobs:
@@ -44,8 +44,8 @@ jobs:
       - name: Installer les dependances
         run: pip install -r requirements.txt
 
-      - name: Vérifier les tests statiques du scanner et de la collecte
-        run: python -m pytest -q .github/workflows/tests/test_scanner_static.py
+      - name: Verifier le projet et les valeurs Yahoo autorisees
+        run: pytest -q .github/workflows/tests
 
       - name: Collecter Yahoo, historiques, fondamentaux et actualites
         run: python collect_market_data.py --output-dir pipeline_data --max-runtime 55
@@ -54,13 +54,17 @@ jobs:
           GITHUB_REPOSITORY: ${{ github.repository }}
           CACHE_TTL_HEURES: "24"
           DUREE_MAX_MINUTES: "55"
+          # Deux requêtes concurrentes au maximum pour limiter 401/429 Yahoo.
           SCREENER_WORKERS: "2"
           TAILLE_LOT_TELECHARGEMENT: "50"
           PRIX_MIN: "1"
           PRIX_MAX: "250"
           PRE_FILTRE_VALEUR_JOUR_MIN: "10000"
 
-      - name: Sauvegarder le cache boursier même en cas d'interruption
+      # Sauvegarde même si le run est interrompu : seuls les téléchargements
+      # terminés et commités sont conservés. Les entrées expirées ne sont jamais
+      # utilisées comme solution de secours par le code Python.
+      - name: Sauvegarder le cache boursier meme en cas d'interruption
         if: always()
         uses: actions/cache/save@v4
         with:
@@ -77,4 +81,4 @@ jobs:
           name: bourse-pepites-market-data
           path: pipeline_data/
           if-no-files-found: error
-          retention-days: 1
+          retention-days: 7
