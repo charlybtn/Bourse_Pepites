@@ -39,7 +39,7 @@ def test_news_sentiment_changes_bootstrap_drift():
 
 def test_early_liquidity_prefilter_is_separate_and_keeps_unknowns():
     source = (ROOT / "agents_bourse.py").read_text(encoding="utf-8")
-    assert 'PRE_FILTRE_VALEUR_JOUR_MIN", 10_000' in source
+    assert 'PRE_FILTRE_VALEUR_JOUR_MIN", 5_000' in source
     assert "_quote_daily_value_eur" in source
     assert "unknown_liquidity += 1" in source
     assert "elif daily_value < CFG.prefilter_daily_value" in source
@@ -66,8 +66,15 @@ def test_screener_applies_only_defensible_universe_filters():
     source = (ROOT / "agents_bourse.py").read_text(encoding="utf-8")
     assert 'quote.get("quoteType") == "EQUITY"' in source
     assert 'currency == "EUR"' in source
-    assert 'PRE_FILTRE_VALEUR_JOUR_MIN", 10_000' in source
+    assert 'PRE_FILTRE_VALEUR_JOUR_MIN", 5_000' in source
     assert 'PRIX_MIN", 1.0' in source and 'PRIX_MAX", 250.0' in source
+    # Le préfiltre garde les liquidités inconnues : ne pas éliminer une pépite
+    # uniquement parce que Yahoo ne renseigne pas le volume ou le prix moyen.
+    assert "if daily_value is None:" in source
+    assert "unknown_liquidity += 1" in source
+    # Déduplication de l'univers sans imposer de capitalisation minimale.
+    assert "symbols: set[str] = set()" in source
+    assert "marketCap" not in source
 
 def test_yfinance_is_pinned_to_a_known_compatible_minor_line():
     requirements = (ROOT / "requirements.txt").read_text(encoding="utf-8")
