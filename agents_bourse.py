@@ -189,7 +189,7 @@ class Config:
     budget: float = env_float("BUDGET_PAR_TRADE", 250.0, 1)
     horizon: int = env_int("HORIZON_SEANCES", 30, 2)
     score_min: int = env_int("SCORE_MIN", 50, 0)
-    min_daily_value: float = env_float("VALEUR_JOUR_MIN", 10_000, 0)
+    min_daily_value: float = env_float("VALEUR_JOUR_MIN", 5_000, 0)
     # Préfiltre distinct, appliqué avant le téléchargement des historiques.
     # Si Yahoo ne fournit pas les champs de volume/prix, le titre est conservé.
     prefilter_daily_value: float = env_float("PRE_FILTRE_VALEUR_JOUR_MIN", 5_000, 0)
