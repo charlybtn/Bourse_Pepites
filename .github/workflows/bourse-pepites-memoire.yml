@@ -1,16 +1,15 @@
+
 name: Bourse Pepites Memoire
 
 on:
   workflow_dispatch:
-  schedule:
-    # Toutes les 4 heures, 7j/7 (GitHub Actions utilise UTC).
-    - cron: "0 */4 * * *"
 
 permissions:
   contents: write
   actions: read
 
-# Un seul collecteur mémoire à la fois, sans annuler le run en cours.
+# cron-job.org est le seul déclencheur périodique.
+# Un seul collecteur mémoire à la fois.
 concurrency:
   group: bourse-pepites-memoire-${{ github.ref }}
   cancel-in-progress: false
@@ -19,6 +18,7 @@ jobs:
   collect:
     runs-on: ubuntu-latest
     timeout-minutes: 60
+
     steps:
       - name: Recuperer le depot
         uses: actions/checkout@v4
@@ -54,16 +54,13 @@ jobs:
           GITHUB_REPOSITORY: ${{ github.repository }}
           CACHE_TTL_HEURES: "24"
           DUREE_MAX_MINUTES: "55"
-          # Deux requêtes concurrentes au maximum pour limiter 401/429 Yahoo.
           SCREENER_WORKERS: "2"
           TAILLE_LOT_TELECHARGEMENT: "50"
           PRIX_MIN: "1"
           PRIX_MAX: "250"
-          PRE_FILTRE_VALEUR_JOUR_MIN: "10000"
+          PRE_FILTRE_VALEUR_JOUR_MIN: "5000"
 
-      # Sauvegarde même si le run est interrompu : seuls les téléchargements
-      # terminés et commités sont conservés. Les entrées expirées ne sont jamais
-      # utilisées comme solution de secours par le code Python.
+      # Sauvegarde du cache même en cas d'interruption.
       - name: Sauvegarder le cache boursier meme en cas d'interruption
         if: always()
         uses: actions/cache/save@v4
@@ -74,6 +71,9 @@ jobs:
             cache_bourse.sqlite3-shm
           key: bourse-cache-${{ runner.os }}-${{ github.ref_name }}-${{ github.run_id }}-${{ github.run_attempt }}
 
+      # Un artefact partiel peut être publié pour conserver les données
+      # disponibles et permettre les reprises.
+      # À 0 historique, le collecteur échoue et aucun artefact n'est publié.
       - name: Publier les donnees pour le second run
         if: success()
         uses: actions/upload-artifact@v4
