@@ -71,8 +71,8 @@ jobs:
             cache_bourse.sqlite3-shm
           key: bourse-cache-${{ runner.os }}-${{ github.ref_name }}-${{ github.run_id }}-${{ github.run_attempt }}
 
-      - name: Publier les donnees pour le scanner
-        if: success()
+      - name: Publier les donnees exploitables pour le scanner, meme en cas d'echec partiel
+        if: always() && hashFiles('pipeline_data/manifest.json') != ''
         uses: actions/upload-artifact@v4
         with:
           name: bourse-pepites-market-data
