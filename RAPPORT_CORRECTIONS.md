@@ -1,33 +1,10 @@
-Rapport des corrections — Bourse Pépites
-Corrections présentes dans les fichiers livrés
-Cache et collecte
-Création de la table SQLite news, utilisée par le collecteur pour mettre les actualités en cache avec le TTL commun.
-Mise en cache des réponses fondamentales vides, afin d'éviter de répéter chaque jour une requête qui retourne {}.
-Conservation du traitement par lots et des points de reprise.
-Le seuil de préfiltre de liquidité est de 5 000 € de valeur échangée par jour. Une donnée de liquidité absente n'entraîne pas le rejet du titre.
-Mémoire des rejets
-Implémentation de memoire_rejets_24h.json, distincte de la mémoire anti-spam des alertes.
-Les rejets déterministes (indicateurs indisponibles, score technique insuffisant, simulation non concluante, probabilité/borne basse insuffisante, filtre PEA actif ou gain net inférieur au minimum) sont enregistrés avec une expiration à 24 heures.
-Le collecteur évite de retélécharger ces titres pendant la période d'exclusion et les conserve dans la file de reprise pour qu'ils redeviennent éligibles à expiration.
-Les erreurs Yahoo, historiques manquants et échéances de temps ne sont pas mémorisés comme des rejets.
-Suivi et tableau de bord
-L'écriture de suivi.json vérifie la réponse HTTP de GitHub et journalise les échecs au lieu de les ignorer silencieusement.
-Le prix de stop est enregistré pour chaque alerte et le suivi est clôturé si ce stop est atteint.
-L'hypothèse de prélèvements du tableau de bord est alignée sur 19 %, comme dans le scanner. Le libellé indique qu'il s'agit d'une hypothèse de calcul.
-Diagnostics et tests
-Les principales voies de rejet du scanner alimentent des compteurs de diagnostic.
-Les tests statiques couvrent le schéma SQLite, la mémoire des rejets, le seuil fiscal, le stop et la configuration effective des workflows.
-Seuils conservés
-Prix : 1 à 250 € ; actions ordinaires (EQUITY) ; devise EUR.
-Préfiltre de valeur échangée : 5 000 €/jour ; liquidité inconnue conservée.
-Score technique minimum : 50/100 par défaut.
-5 000 trajectoires Monte-Carlo.
-Probabilité minimale : 60 % ; borne basse minimale : 40 %.
-Gain net minimum : 40 €.
-Courtage : 0,35 % ; hypothèse de prélèvements : 19 %.
-Vérifications effectuées
-Compilation syntaxique des trois fichiers Python : réussie.
-Suite de tests .github/workflows/tests : 20 réussis, 1 ignoré.
-Les tests sont exécutés localement sur la copie fournie dans l'archive, sans appel réel à Yahoo Finance ni exécution GitHub Actions.
-Limites
-Aucun appel réel à Yahoo Finance ni exécution GitHub Actions n'a été effectué depuis cet environnement. Les changements ne peuvent donc pas garantir que Yahoo acceptera les requêtes depuis les runners GitHub, ni confirmer le succès d'un prochain run en production.
+Rapport des corrections — Bourse Pépites Corrections présentes dans les fichiers livrés Cache et collecte Création de la table SQLite news, utilisée par le collecteur pour mettre les actualités en cache avec le TTL commun. Mise en cache des réponses fondamentales vides, afin d'éviter de répéter chaque jour une requête qui retourne {}. Conservation du traitement par lots et des points de reprise. Le seuil de préfiltre de liquidité est de 5 000 € de valeur échangée par jour. Une donnée de liquidité absente n'entraîne pas le rejet du titre. Mémoire des rejets Implémentation de memoire_rejets_24h.json, distincte de la mémoire anti-spam des alertes. Les rejets déterministes (indicateurs indisponibles, score technique insuffisant, simulation non concluante, probabilité/borne basse insuffisante, filtre PEA actif ou gain net inférieur au minimum) sont enregistrés avec une expiration à 24 heures. Le collecteur évite de retélécharger ces titres pendant la période d'exclusion et les conserve dans la file de reprise pour qu'ils redeviennent éligibles à expiration. Les erreurs Yahoo, historiques manquants et échéances de temps ne sont pas mémorisés comme des rejets. Suivi et tableau de bord L'écriture de suivi.json vérifie la réponse HTTP de GitHub et journalise les échecs au lieu de les ignorer silencieusement. Le prix de stop est enregistré pour chaque alerte et le suivi est clôturé si ce stop est atteint. L'hypothèse de prélèvements du tableau de bord est alignée sur 19 %, comme dans le scanner. Le libellé indique qu'il s'agit d'une hypothèse de calcul. Diagnostics et tests Les principales voies de rejet du scanner alimentent des compteurs de diagnostic. Les tests statiques couvrent le schéma SQLite, la mémoire des rejets, le seuil fiscal, le stop et la configuration effective des workflows. Seuils conservés Prix : 1 à 250 € ; actions ordinaires (EQUITY) ; devise EUR. Préfiltre de valeur échangée : 5 000 €/jour ; liquidité inconnue conservée. Score technique minimum : 50/100 par défaut. 5 000 trajectoires Monte-Carlo. Probabilité minimale : 60 % ; borne basse minimale : 40 %. Gain net minimum : 40 €. Courtage : 0,35 % ; hypothèse de prélèvements : 19 %. Vérifications effectuées Compilation syntaxique des trois fichiers Python : réussie. Suite de tests .github/workflows/tests : 20 réussis, 1 ignoré. Les tests sont exécutés localement sur la copie fournie dans l'archive, sans appel réel à Yahoo Finance ni exécution GitHub Actions. Limites Aucun appel réel à Yahoo Finance ni exécution GitHub Actions n'a été effectué depuis cet environnement. Les changements ne peuvent donc pas garantir que Yahoo acceptera les requêtes depuis les runners GitHub, ni confirmer le succès d'un prochain run en production.
+Correction prioritaire après analyse du premier run Constat : le collecteur plafonnait les reprises à 200 titres par exécution, alors que la file comptait environ 18 668 titres à retenter. De plus, l'artefact était limité aux historiques exportés pendant l'exécution courante. Corrections apportées :
+Suppression du plafond fixe de 200 reprises ; toute la file est éligible au traitement, avec reprise par lots et checkpoints.
+Suppression du filtre de collecte fondé sur la mémoire des rejets du scanner : les critères de sélection ne doivent pas empêcher l'acquisition de l'historique.
+Reconstruction cumulative de pipeline_data/histories depuis les historiques valides stockés dans SQLite, afin d'inclure les données acquises lors des runs précédents.
+Export de ticker_status.json avec un statut pour chacun des candidats et une liste des symboles sans historique exploitable.
+Manifeste enrichi avec universe_total, histories_available, pending_or_unavailable et collection_complete.
+Fenêtre du workflow mémoire étendue à 340 minutes, avec timeout de job à 350 minutes.
+Verrou du workflow scanner : le second run est refusé tant que tous les candidats n'ont pas un historique exploitable d'au moins 210 séances.
+Vérifications effectuées après ces changements Compilation Python : réussie. Suite pytest .github/workflows/tests : 23 réussis, 1 ignoré. Les tests sont statiques et locaux. Aucun accès Yahoo Finance réel ni run GitHub Actions n'a été exécuté depuis cet environnement. La collecte réelle dépend toujours de la disponibilité des historiques Yahoo et des limites du fournisseur ; si un symbole ne possède pas de données exploitables, le manifeste reste incomplet et le scanner est bloqué plutôt que de présenter un résultat partiel comme complet.
