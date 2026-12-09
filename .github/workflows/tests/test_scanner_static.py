@@ -59,7 +59,8 @@ def test_collection_timestamp_is_saved_even_without_alerts():
 def test_collector_checkpoints_and_uses_bounded_batches():
     source = (ROOT / "collect_market_data.py").read_text(encoding="utf-8")
     assert "batch_size = max(100, min(bp.CFG.batch_size * 20, 1000))" in source
-    assert "bp.save_scan_progress(state, next_cursor" in source
+    assert "bp.save_scan_progress(" in source
+    assert "list(dict.fromkeys(failed + deferred_rejections))" in source
     assert "metadata_path.write_text" in source
 
 def test_screener_applies_only_defensible_universe_filters():
@@ -106,25 +107,53 @@ def test_collector_advances_cursor_without_recounting_previous_batches():
     assert "sum(1 for symbol in processed_symbols" not in source
 
 
-def test_memory_workflow_runs_every_four_hours_all_week():
+def test_memory_workflow_is_manual_and_weekday_cron():
     source = (ROOT / ".github/workflows/bourse-pepites-memoire.yml").read_text(encoding="utf-8")
-    assert 'cron: "0 */4 * * *"' in source
+    assert "workflow_dispatch:" in source
+    assert 'cron: "0 6 * * 1-5"' in source
     assert 'CACHE_TTL_HEURES: "24"' in source
     assert 'retention-days: 7' in source
 
 
-def test_scanner_supports_manual_run_with_recent_memory_artifact():
+def test_scanner_is_manual_and_uses_a_recent_memory_artifact():
     source = (ROOT / ".github/workflows/bourse-pepites.yml").read_text(encoding="utf-8")
     assert "workflow_dispatch:" in source
     assert "listWorkflowRuns" in source
     assert "maxAgeMs = 8 * 60 * 60 * 1000" in source
-    assert "workflow_run.id" in source
+    assert "run_id: run.id" in source
     assert "Aucun historique fourni" in source
 
 
-def test_collector_does_not_call_missing_rejection_memory_api():
-    source = (ROOT / "collect_market_data.py").read_text(encoding="utf-8")
-    # agents_bourse.py ne fournit pas cette API : le collecteur ne doit pas l'appeler.
-    assert "bp.load_rejection_memory()" not in source
-    assert "skipped_new" not in source
-    assert "rejection_memory_skipped_24h" not in source
+def test_rejection_memory_is_implemented_and_used_by_collector():
+    scanner = (ROOT / "agents_bourse.py").read_text(encoding="utf-8")
+    collector = (ROOT / "collect_market_data.py").read_text(encoding="utf-8")
+    assert "def load_rejection_memory()" in scanner
+    assert "def save_rejection_memory(" in scanner
+    assert "remember_rejection(rejected_this_run" in scanner
+    assert "bp.load_rejection_memory()" in collector
+    assert "rejection_memory_skipped_24h" in collector
+
+
+def test_news_cache_table_exists_in_shared_sqlite_schema():
+    source = (ROOT / "agents_bourse.py").read_text(encoding="utf-8")
+    assert "CREATE TABLE IF NOT EXISTS news" in source
+
+
+def test_empty_fundamentals_are_cached():
+    source = (ROOT / "agents_bourse.py").read_text(encoding="utf-8")
+    fn = source.split("def get_fundamental_info", 1)[1].split("# ---", 1)[0]
+    assert "if not info:" not in fn
+    assert "json.dumps(info" in fn
+
+
+def test_dashboard_tax_assumption_matches_scanner():
+    source = (ROOT / "index.html").read_text(encoding="utf-8")
+    assert "REG.prelPct ?? 19" in source
+    assert "17.2" not in source
+
+
+def test_followup_persists_stop_and_checks_it():
+    source = (ROOT / "suivi.py").read_text(encoding="utf-8")
+    assert '"prix_stop": alerte.get("prix_stop")' in source
+    assert 'statut="stop_atteint"' in source
+    assert "response.status_code not in (200, 201)" in source
