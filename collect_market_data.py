@@ -103,7 +103,7 @@ def fetch_news(symbol: str) -> list[dict]:
 
 
 def select_collection_universe(
-    state: dict, cursor: int, retry_limit: int = 200
+    state: dict, cursor: int, retry_limit: int | None = None
 ) -> tuple[list[str], set[str], list[str]]:
     """Priorise quelques reprises sans affamer les nouveaux candidats."""
     candidates = [str(x).upper() for x in state.get("candidats", [])]
@@ -113,7 +113,8 @@ def select_collection_universe(
         str(x).upper() for x in state.get("a_reessayer", [])
         if str(x).strip() and str(x).upper() in already_scanned
     ))
-    selected_retries = retries[:max(0, retry_limit)]
+    limit = len(retries) if retry_limit is None else max(0, retry_limit)
+    selected_retries = retries[:limit]
     remaining_retries = retries[len(selected_retries):]
     pending_new = candidates[cursor:]
     ordered = list(dict.fromkeys(selected_retries + pending_new))
@@ -148,24 +149,18 @@ def main() -> int:
         LOG.error("Le screener n'a fourni aucun ticker ; aucun second run ne sera déclenché")
         return 1
 
-    # Un lot externe = un point de reprise. On limite les reprises prioritaires
-    # afin qu'une longue file d'échecs ne bloque pas les nouveaux titres.
+    # Traiter toute la file restante, sans plafond arbitraire sur les reprises.
+    # La limite réelle est la durée du job ; chaque lot est checkpointé.
     batch_size = max(100, min(bp.CFG.batch_size * 20, 1000))
-    retry_limit = min(200, max(50, batch_size // 5))
     tickers, retry_symbols, unselected_retries = select_collection_universe(
-        state, cursor, retry_limit=retry_limit
+        state, cursor, retry_limit=None
     )
-    rejection_memory = bp.load_rejection_memory()
-    rejected_skipped = 0
     LOG.info(
-        "File de collecte : %d reprises prioritaires max, %d nouveaux/à venir, %d reprises reportées",
-        min(len(retry_symbols), retry_limit),
-        max(0, len(tickers) - min(len(retry_symbols), retry_limit)),
-        len(unselected_retries),
+        "File de collecte : %d titres à retenter, %d nouveaux/à venir ; %d titres au total",
+        len(retry_symbols), max(0, len(tickers) - len(retry_symbols)), len(tickers),
     )
     attempted_total = valid_total = 0
     failed: list[str] = list(unselected_retries)
-    deferred_rejections: list[str] = []
     processed_symbols: list[str] = []
     errors: dict[str, int] = {}
     new_processed_total = 0
@@ -176,23 +171,16 @@ def main() -> int:
             failed.extend(tickers[offset:])
             break
         batch = tickers[offset:offset + batch_size]
-        rejected_batch = [symbol for symbol in batch if symbol in rejection_memory]
-        collect_batch = [symbol for symbol in batch if symbol not in rejection_memory]
-        rejected_skipped += len(rejected_batch)
-        deferred_rejections.extend(rejected_batch)
-        processed_symbols.extend(rejected_batch)
-        if rejected_batch:
-            LOG.info(
-                "Mémoire des rejets 24 h : %d titres ignorés dans ce lot",
-                len(rejected_batch),
-            )
+        # La mémoire de rejets du scanner ne filtre jamais la collecte :
+        # un titre rejeté par le scoring doit tout de même être historisé.
+        collect_batch = batch
         histories, missing, attempted = bp.download_histories(collect_batch)
         processed_symbols.extend(collect_batch)
         attempted_total += attempted
         failed.extend(missing)
         history_items = list(histories.items())
         for history_index, (symbol, history) in enumerate(history_items):
-            if time.monotonic() >= bp.DEADLINE or bp.YAHOO_CIRCUIT_OPEN or YAHOO_CIRCUIT_OPEN:
+            if time.monotonic() >= bp.DEADLINE:
                 # Les historiques de ce lot sont déjà en cache SQLite ; on les
                 # remet en file pour compléter l'enrichissement au prochain run.
                 failed.extend(sym for sym, _ in history_items[history_index:])
@@ -200,6 +188,8 @@ def main() -> int:
             try:
                 history.to_csv(histories_dir / f"{safe_symbol(symbol)}.csv.gz", compression="gzip")
                 valid_total += 1
+                if bp.YAHOO_CIRCUIT_OPEN or YAHOO_CIRCUIT_OPEN:
+                    continue
                 ind = bp.indicators(history)
                 if not ind:
                     continue
@@ -219,18 +209,13 @@ def main() -> int:
                     if bp.is_yahoo_rate_limit_error(exc):
                         bp.YAHOO_CIRCUIT_OPEN = True
                 if bp.YAHOO_CIRCUIT_OPEN or YAHOO_CIRCUIT_OPEN:
-                    failed.extend(sym for sym, _ in history_items[history_index:])
-                    break
+                    continue
                 news = fetch_news(symbol)
                 metadata[symbol] = {"fundamentals": fundamentals, "news": news}
-                if fundamentals_failed or symbol in NEWS_FETCH_FAILED:
-                    failed.append(symbol)
-                if bp.YAHOO_CIRCUIT_OPEN or YAHOO_CIRCUIT_OPEN:
-                    failed.extend(sym for sym, _ in history_items[history_index:])
-                    break
+                # L'enrichissement est secondaire : son échec ne remet pas
+                # en cause la disponibilité de l'historique déjà sauvegardé.
             except Exception as exc:
                 errors["serialize_or_enrich"] = errors.get("serialize_or_enrich", 0) + 1
-                failed.append(symbol)
                 LOG.warning("Préparation des données impossible %s (%s)", symbol, type(exc).__name__)
         # Point de reprise durable après chaque lot : historiques déjà présents
         # dans SQLite/cache et métadonnées sérialisées avant de passer au suivant.
@@ -249,7 +234,7 @@ def main() -> int:
         # ne progresserait jamais au prochain lancement.
         bp.save_scan_progress(
             state, next_cursor,
-            list(dict.fromkeys(failed + deferred_rejections)),
+            list(dict.fromkeys(failed)),
         )
         LOG.info("Collecte : %d/%d titres traités | %d historiques", len(processed_symbols), len(tickers), valid_total)
         if bp.YAHOO_CIRCUIT_OPEN or YAHOO_CIRCUIT_OPEN:
@@ -262,30 +247,96 @@ def main() -> int:
             break
 
     metadata_path.write_text(json.dumps(metadata, ensure_ascii=False, default=str), encoding="utf-8")
+
+    # Reconstruire l'artefact depuis TOUT le cache SQLite, pas uniquement depuis
+    # les historiques téléchargés pendant cette exécution.
+    import pickle
+    conn = bp.cache_connection()
+    exported: list[str] = []
+    statuses: dict[str, str] = {}
+    cumulative_metadata: dict[str, dict] = {}
+    try:
+        candidates = list(dict.fromkeys(str(x).upper() for x in state.get("candidats", [])))
+        for symbol in candidates:
+            fundamental_row = conn.execute(
+                "SELECT payload FROM fundamentals WHERE ticker = ?", (symbol,)
+            ).fetchone()
+            news_row = conn.execute(
+                "SELECT payload FROM news WHERE ticker = ?", (symbol,)
+            ).fetchone()
+            try:
+                fundamentals_payload = json.loads(fundamental_row[0]) if fundamental_row else {}
+            except (TypeError, ValueError, json.JSONDecodeError):
+                fundamentals_payload = {}
+            try:
+                news_payload = json.loads(news_row[0]) if news_row else []
+            except (TypeError, ValueError, json.JSONDecodeError):
+                news_payload = []
+            cumulative_metadata[symbol] = {
+                "fundamentals": fundamentals_payload if isinstance(fundamentals_payload, dict) else {},
+                "news": news_payload if isinstance(news_payload, list) else [],
+            }
+            row = conn.execute(
+                "SELECT payload FROM histories WHERE ticker = ?", (symbol,)
+            ).fetchone()
+            if row:
+                try:
+                    history = bp.clean_history(pickle.loads(row[0]))
+                    if len(history) >= 210:
+                        history.to_csv(
+                            histories_dir / f"{safe_symbol(symbol)}.csv.gz",
+                            compression="gzip",
+                        )
+                        exported.append(symbol)
+                        statuses[symbol] = "history_available"
+                        continue
+                except Exception as exc:
+                    LOG.warning("Historique en cache illisible %s (%s)", symbol, type(exc).__name__)
+            statuses[symbol] = "pending_or_unavailable"
+    finally:
+        conn.close()
+
+    metadata_path.write_text(
+        json.dumps(cumulative_metadata, ensure_ascii=False, default=str),
+        encoding="utf-8",
+    )
+    pending = sorted(set(candidates) - set(exported))
+    retry_set = set(failed)
+    collection_complete = (
+        len(exported) == len(candidates)
+        and next_cursor >= len(candidates)
+        and not pending
+        and not retry_set
+    )
+    (output / "ticker_status.json").write_text(
+        json.dumps(
+            {"total": len(candidates), "history_available": len(exported),
+             "pending_or_unavailable": pending, "statuses": statuses},
+            ensure_ascii=False, indent=2,
+        ),
+        encoding="utf-8",
+    )
     manifest = {
         "created_at": bp.now().isoformat(),
         "source_workflow": "Bourse Pepites Memoire",
-        "tickers_requested": len(tickers),
-        "tickers_processed": len(processed_symbols),
-        "rejection_memory_skipped_24h": rejected_skipped,
-        "histories_available": valid_total,
+        "universe_total": len(candidates),
+        "tickers_requested_this_run": len(tickers),
+        "tickers_processed_this_run": len(processed_symbols),
+        "cursor": next_cursor,
+        "histories_available": len(exported),
+        "pending_or_unavailable": len(pending),
+        "failed_or_pending_this_run": len(retry_set),
+        "collection_complete": collection_complete,
         "metadata_available": len(metadata),
-        "failed_or_pending": len(set(failed)),
-        "failed": len(set(failed)),
         "history_cache_hits": bp.STATS.get("history_cache_hits", 0),
         "fundamental_cache_hits": bp.STATS.get("fundamental_cache_hits", 0),
         "news_cache_hits": bp.STATS.get("news_cache_hits", 0),
-        "yahoo_calls_allowed": True,
         "yahoo_circuit_open": bool(bp.YAHOO_CIRCUIT_OPEN or YAHOO_CIRCUIT_OPEN),
     }
-    (output / "manifest.json").write_text(json.dumps(manifest, ensure_ascii=False, indent=2), encoding="utf-8")
-
-    # Le dernier checkpoint est déjà publié lot par lot ; on finalise ici les
-    # échecs et titres restés en attente à l'approche de la deadline.
-    bp.save_scan_progress(
-        state, next_cursor,
-        list(dict.fromkeys(failed + deferred_rejections)),
+    (output / "manifest.json").write_text(
+        json.dumps(manifest, ensure_ascii=False, indent=2), encoding="utf-8"
     )
+    bp.save_scan_progress(state, next_cursor, list(dict.fromkeys(failed)))
     # La mise à jour des positions suivies est déplacée ici : c'est encore le
     # premier run, seul autorisé à interroger Yahoo Finance.
     try:
@@ -304,11 +355,11 @@ def main() -> int:
         bp.STATS.get("fundamental_cache_hits", 0),
         bp.STATS.get("news_cache_hits", 0),
     )
-    LOG.info("Artefact prêt : %d historiques, %d fiches presse/fondamentaux, %d échecs/reprises",
-             valid_total, len(metadata), len(set(failed)))
-    # Un artefact partiel est utile pour la reprise mais ne doit pas déclencher
-    # le scanner si aucun historique n'a été obtenu.
-    return 0 if valid_total else 1
+    LOG.info("Artefact cumulatif : %d/%d historiques ; collecte complète=%s",
+             len(exported), len(candidates), collection_complete)
+    # Un artefact incomplet peut être archivé pour diagnostic/reprise, mais le
+    # workflow du scanner refusera explicitement de le consommer.
+    return 0 if exported else 1
 
 
 if __name__ == "__main__":
