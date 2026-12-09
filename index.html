@@ -26,7 +26,7 @@ h2{font-size:13px;text-transform:uppercase;letter-spacing:.05em;color:var(--mut)
 .nom{font-weight:600}
 .badge{font-size:12px;padding:2px 8px;border-radius:99px;border:1px solid var(--line);white-space:nowrap}
 .objectif_atteint,.cible_atteinte,.vendue{color:var(--ok);border-color:var(--ok)}
-.delai_depasse{color:var(--ko);border-color:var(--ko)}
+.delai_depasse,.stop_atteint{color:var(--ko);border-color:var(--ko)}
 .barre{height:8px;background:var(--line);border-radius:4px;margin:10px 0 6px;overflow:hidden}
 .barre i{display:block;height:100%;background:var(--acc)}
 .ligne{display:flex;justify-content:space-between;gap:6px;font-size:13px;color:var(--mut)}
@@ -53,7 +53,7 @@ svg.gr{width:100%;height:auto;display:block;margin-bottom:4px}
   <div id="bilan"></div>
   <div id="liste"></div>
   <div class="pied"><label>Frais par ordre (% du montant)</label><input id="frais" type="number" step="0.01" inputmode="decimal" onchange="majFrais(this.value)">
-  <label>Prélèvements sociaux sur les gains (%)</label><input id="prel" type="number" step="0.1" inputmode="decimal" onchange="majPrel(this.value)"></div>
+  <label>Hypothèse de prélèvements sur les gains (%)</label><input id="prel" type="number" step="0.1" inputmode="decimal" onchange="majPrel(this.value)"></div>
 </main>
 <script>
 const RAW = location.hostname.endsWith("github.io")
@@ -65,14 +65,14 @@ const $ = s => document.querySelector(s);
 const eur = n => n.toLocaleString("fr-FR", {style: "currency", currency: "EUR"});
 const esc = s => String(s ?? "").replace(/[&<>"]/g, c => ({"&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;"}[c]));
 const fd = s => new Date(s).toLocaleDateString("fr-FR", {day: "numeric", month: "short"});
-const LABEL = {achat: "Achat", en_cours: "Achat", non_prise: "Non prise", objectif_atteint: "Objectif atteint", cible_atteinte: "Objectif atteint", delai_depasse: "Délai dépassé", vendue: "Vendue"};
+const LABEL = {achat: "Achat", en_cours: "Achat", non_prise: "Non prise", objectif_atteint: "Objectif atteint", cible_atteinte: "Objectif atteint", stop_atteint: "Stop atteint", delai_depasse: "Délai dépassé", vendue: "Vendue"};
 const CLE = a => a.ticker + "|" + a.date_alerte;
 
 let DATA = {alertes: []}, OUVERT = null, MASQUEES = false, STATUT = null;
 let REG = {};
 try { REG = JSON.parse(localStorage.getItem("reglages")) || {}; } catch (e) {}
 const sauver = () => { try { localStorage.setItem("reglages", JSON.stringify(REG)); } catch (e) {} };
-const PREL_PCT = () => REG.prelPct ?? 17.2;
+const PREL_PCT = () => REG.prelPct ?? 19;
 const FRAIS_PCT = () => REG.fraisPct ?? 0.35;
 const ov = a => (REG.a || {})[CLE(a)] || {};
 const trouver = k => DATA.alertes.find(a => CLE(a) === k);
@@ -102,7 +102,7 @@ async function chargerStatut() {
 function calc(a) {
   const o = ov(a), entree = o.entree ?? a.prix_alerte, qte = o.qte ?? a.quantite;
   const statut = o.sortie != null ? "vendue" : (o.statut ?? a.statut);
-  const fin = ["objectif_atteint", "cible_atteinte", "delai_depasse", "vendue"].includes(statut);
+  const fin = ["objectif_atteint", "cible_atteinte", "stop_atteint", "delai_depasse", "vendue"].includes(statut);
   const px = o.sortie != null ? o.sortie : fin ? a.prix_cloture : (a.prix_actuel ?? entree);
   const investi = entree * qte, brut = (px - entree) * qte - (investi + px * qte) * FRAIS_PCT() / 100, net = brut > 0 ? brut * (1 - PREL_PCT() / 100) : brut;
   const prog = a.prix_cible > entree ? Math.max(0, Math.min(100, (px - entree) / (a.prix_cible - entree) * 100)) : 100;
@@ -146,7 +146,7 @@ function carte(a) {
   // --- Modification demandée : Voyant vert ou rouge selon l'atteinte de l'objectif
   let voyant = "⚪";
   if (c.statut === "objectif_atteint" || c.statut === "cible_atteinte" || c.statut === "vendue") voyant = "🟢";
-  else if (c.statut === "delai_depasse") voyant = "🔴";
+  else if (c.statut === "delai_depasse" || c.statut === "stop_atteint") voyant = "🔴";
 
   return `<div class="carte"><div class="clic" onclick="basculer('${k}')">
     <div class="haut"><div><span class="nom">${voyant} ${esc(a.nom)}</span> <span class="tick">${esc(a.ticker)}${a.strategie ? " · " + esc(a.strategie) : ""}</span></div>
@@ -204,7 +204,7 @@ function enregistrer(k) {
 function reinit(k) { maj(k, () => ({})); }
 function masquer(k) { OUVERT = null; maj(k, o => ({...o, statut: "non_prise", pris: false})); }
 function restaurer(k) { maj(k, o => { const n = {...o}; delete n.pris; if (n.statut === "non_prise") delete n.statut; return n; }); }
-function majPrel(v) { const x = parseFloat(String(v).replace(",", ".")); REG.prelPct = isFinite(x) && x >= 0 ? x : 17.2; sauver(); afficher(); }
+function majPrel(v) { const x = parseFloat(String(v).replace(",", ".")); REG.prelPct = isFinite(x) && x >= 0 ? x : 19; sauver(); afficher(); }
 function majFrais(v) { const x = parseFloat(String(v).replace(",", ".")); REG.fraisPct = isFinite(x) && x >= 0 ? x : 0.35; sauver(); afficher(); }
 
 Promise.all([charger(), chargerStatut()]).then(([d, st]) => { DATA = d; STATUT = st; afficher(); }).catch(() => { $("#maj").textContent = "Impossible de charger les données."; });
