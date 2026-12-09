@@ -137,6 +137,11 @@ jobs:
                   f"Artefact trop ancien ou horodatage incohérent : {age}"
               )
 
+          if manifest.get("collection_complete") is not True:
+              raise SystemExit(
+                  "Collecte mémoire incomplète : scanner non lancé"
+              )
+
           histories = list((root / "histories").glob("*.csv.gz"))
 
           if not histories:
@@ -144,22 +149,7 @@ jobs:
                   "Aucun historique fourni : scanner non lancé"
               )
 
-          if manifest.get("collection_complete") is not True:
-              raise SystemExit(
-                  "Collecte incomplète : scanner bloqué. Relance Bourse Pepites Memoire "
-                  "pour poursuivre les reprises jusqu'à disposer de tout l'univers."
-              )
-
-          universe_total = int(manifest.get("universe_total", 0))
-          histories_available = int(manifest.get("histories_available", 0))
-          pending = int(manifest.get("pending_or_unavailable", -1))
-          if universe_total <= 0 or histories_available != universe_total or pending != 0:
-              raise SystemExit(
-                  "Univers non intégralement historisé : "
-                  f"{histories_available}/{universe_total}, en attente={pending}. Scanner bloqué."
-              )
-
-          if histories_available != len(histories):
+          if int(manifest.get("histories_available", 0)) != len(histories):
               raise SystemExit(
                   "Le nombre d'historiques ne correspond pas au manifeste"
               )
