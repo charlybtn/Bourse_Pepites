@@ -70,10 +70,11 @@ def fetch_news(symbol: str) -> list[dict]:
     except Exception as exc:
         NEWS_FETCH_FAILED.add(symbol)
         LOG.warning("Actualités indisponibles pour %s (%s)", symbol, type(exc).__name__)
+        YAHOO_CIRCUIT_OPEN = True
+        bp.YAHOO_CIRCUIT_OPEN = True
         if bp.is_yahoo_rate_limit_error(exc):
-            YAHOO_CIRCUIT_OPEN = True
-            bp.YAHOO_CIRCUIT_OPEN = True
-            LOG.error("Limitation/refus Yahoo détecté pendant les actualités : arrêt de l'enrichissement")
+            bp.open_yahoo_circuit(f"actualités {symbol}: {type(exc).__name__}: {exc}")
+        LOG.error("Erreur Yahoo pendant les actualités : arrêt de l'enrichissement")
         return []
     result = []
     for item in raw:
@@ -102,106 +103,293 @@ def fetch_news(symbol: str) -> list[dict]:
     return result
 
 
-def select_collection_universe(
-    state: dict, cursor: int, retry_limit: int | None = None
-) -> tuple[list[str], set[str], list[str]]:
-    """Priorise quelques reprises sans affamer les nouveaux candidats."""
-    candidates = [str(x).upper() for x in state.get("candidats", [])]
-    cursor = max(0, min(int(cursor), len(candidates)))
-    already_scanned = set(candidates[:cursor])
-    retries = list(dict.fromkeys(
-        str(x).upper() for x in state.get("a_reessayer", [])
-        if str(x).strip() and str(x).upper() in already_scanned
-    ))
-    selected_retries = retries if retry_limit is None else retries[:max(0, retry_limit)]
-    remaining_retries = [] if retry_limit is None else retries[len(selected_retries):]
-    pending_new = candidates[cursor:]
-    ordered = list(dict.fromkeys(selected_retries + pending_new))
-    return ordered, set(retries), remaining_retries
+def _set_universe_membership(
+    primary: list[str], secondary: list[str], reasons: dict[str, list[str]]
+) -> None:
+    """Persiste la priorité des titres dans le cache SQLite entre les runs CI."""
+    conn = bp.cache_connection()
+    now_ts = time.time()
+    try:
+        # La table reflète exactement l'univers actif du fichier d'état courant.
+        conn.execute("DELETE FROM universe_membership")
+        conn.executemany(
+            "INSERT INTO universe_membership(ticker, tier, reason, updated_at) VALUES(?, 'primary', '', ?) "
+            "ON CONFLICT(ticker) DO UPDATE SET tier='primary', reason='', updated_at=excluded.updated_at",
+            [(symbol, now_ts) for symbol in dict.fromkeys(primary)],
+        )
+        secondary_rows = [
+            (symbol, ",".join(reasons.get(symbol, [])), now_ts)
+            for symbol in dict.fromkeys(secondary) if symbol not in set(primary)
+        ]
+        conn.executemany(
+            "INSERT INTO universe_membership(ticker, tier, reason, updated_at) VALUES(?, 'secondary', ?, ?) "
+            "ON CONFLICT(ticker) DO UPDATE SET "
+            "tier='secondary', reason=excluded.reason, updated_at=excluded.updated_at",
+            secondary_rows,
+        )
+        conn.commit()
+    finally:
+        conn.close()
+
+
+def export_cumulative_cache(output: Path) -> tuple[int, int, int, int]:
+    """Exporte séparément les historiques prioritaires et les historiques de réserve."""
+    primary_dir = output / "histories"
+    secondary_dir = output / "histories_secondary"
+    for directory in (primary_dir, secondary_dir):
+        directory.mkdir(parents=True, exist_ok=True)
+        for old_file in directory.glob("*.csv.gz"):
+            old_file.unlink(missing_ok=True)
+
+    conn = bp.cache_connection()
+    primary_count = secondary_count = duplicate_history_excluded = 0
+    metadata: dict[str, dict] = {}
+    try:
+        cutoff = time.time() - bp.CACHE_TTL_HOURS * 3600
+        history_cutoff = time.time() - 7 * 24 * 3600
+        membership = {
+            str(symbol): (str(tier), str(reason or ""))
+            for symbol, tier, reason in conn.execute(
+                "SELECT ticker, tier, reason FROM universe_membership"
+            ).fetchall()
+        }
+        fund_rows = conn.execute(
+            "SELECT ticker, payload FROM fundamentals WHERE fetched_at >= ?", (cutoff,)
+        ).fetchall()
+        fundamentals_by_symbol: dict[str, dict] = {}
+        for symbol, payload in fund_rows:
+            try:
+                info = json.loads(payload)
+                if isinstance(info, dict):
+                    fundamentals_by_symbol[symbol] = info
+                    metadata.setdefault(symbol, {})["fundamentals"] = info
+            except (TypeError, ValueError, json.JSONDecodeError):
+                pass
+
+        # Un ISIN ne peut apparaître que dans un seul dossier : la cotation
+        # prioritaire gagne toujours sur une cotation secondaire.
+        best_by_isin: dict[str, tuple[str, tuple[int, float, float, float]]] = {}
+        duplicate_symbols: set[str] = set()
+        for symbol, info in fundamentals_by_symbol.items():
+            isin = str(info.get("isin") or "").strip().upper()
+            if not re.fullmatch(r"[A-Z]{2}[A-Z0-9]{9}[0-9]", isin):
+                continue
+            try:
+                price = float(info.get("currentPrice") or info.get("regularMarketPrice") or 0)
+                volume = float(info.get("averageDailyVolume3Month") or info.get("averageVolume") or 0)
+                market_cap = float(info.get("marketCap") or 0)
+            except (TypeError, ValueError):
+                price, volume, market_cap = 0.0, 0.0, 0.0
+            tier = membership.get(symbol, ("secondary", ""))[0]
+            rank = (1 if tier == "primary" else 0,
+                    1 if info.get("isPrimaryListing") is True else 0,
+                    price * volume, market_cap)
+            previous = best_by_isin.get(isin)
+            if previous is None:
+                best_by_isin[isin] = (symbol, rank)
+            else:
+                duplicate_symbols.add(symbol if rank <= previous[1] else previous[0])
+                if rank > previous[1]:
+                    best_by_isin[isin] = (symbol, rank)
+
+        rows = conn.execute(
+            "SELECT ticker, payload FROM histories WHERE fetched_at >= ? ORDER BY ticker",
+            (history_cutoff,),
+        )
+        for symbol, payload in rows:
+            tier, _reason = membership.get(symbol, ("unclassified", ""))
+            if tier not in {"primary", "secondary"}:
+                continue
+            if symbol in duplicate_symbols:
+                duplicate_history_excluded += 1
+                continue
+            try:
+                import pickle
+                frame = bp.clean_history(pickle.loads(payload))
+            except Exception:
+                continue
+            if len(frame) < 210:
+                continue
+            if tier == "primary":
+                # La qualité de volume reste un critère de passage au scanner.
+                if bp.history_volume_coverage(frame, 60) < bp.CFG.min_active_volume_ratio:
+                    continue
+                frame.to_csv(primary_dir / f"{safe_symbol(symbol)}.csv.gz", compression="gzip")
+                primary_count += 1
+            else:
+                # Les titres de réserve sont archivés sans leur appliquer le
+                # filtre de régularité qui les a justement envoyés en réserve.
+                frame.to_csv(secondary_dir / f"{safe_symbol(symbol)}.csv.gz", compression="gzip")
+                secondary_count += 1
+
+        news_rows = conn.execute(
+            "SELECT ticker, payload FROM news WHERE fetched_at >= ?", (cutoff,)
+        ).fetchall()
+        for symbol, payload in news_rows:
+            try:
+                metadata.setdefault(symbol, {})["news"] = json.loads(payload)
+            except (TypeError, ValueError, json.JSONDecodeError):
+                pass
+    finally:
+        conn.close()
+
+    (output / "metadata.json").write_text(
+        json.dumps(metadata, ensure_ascii=False, default=str), encoding="utf-8"
+    )
+    return primary_count, secondary_count, len(metadata), duplicate_history_excluded
 
 
 def main() -> int:
     parser = argparse.ArgumentParser()
     parser.add_argument("--output-dir", type=Path, default=Path("pipeline_data"))
-    parser.add_argument("--max-runtime", type=int, default=55)
+    parser.add_argument("--max-runtime", type=int, default=170)
+    parser.add_argument(
+        "--reset-universe", action="store_true",
+        help="Relance le screener pour reconstruire les files prioritaires et secondaires.",
+    )
     args = parser.parse_args()
 
     bp.STATS = {}
     bp.DRY_RUN = False
-    bp.YAHOO_CIRCUIT_OPEN = False
+    bp.YAHOO_CIRCUIT_OPEN = bp.yahoo_circuit_is_open()
     bp.SCREENER_INCOMPLETE = False
     global YAHOO_CIRCUIT_OPEN, NEWS_FETCH_FAILED
     YAHOO_CIRCUIT_OPEN = False
     NEWS_FETCH_FAILED = set()
     bp.DEADLINE = time.monotonic() + args.max_runtime * 60 - bp.CFG.safety_seconds
+
     output = args.output_dir
-    histories_dir = output / "histories"
-    histories_dir.mkdir(parents=True, exist_ok=True)
+    (output / "histories").mkdir(parents=True, exist_ok=True)
+    (output / "histories_secondary").mkdir(parents=True, exist_ok=True)
     metadata_path = output / "metadata.json"
+
+    tickers_from_state, cursor, state = bp.load_scan_universe(force_reset=args.reset_universe)
+    if not tickers_from_state or not state:
+        LOG.error("Le screener n'a fourni aucun ticker ; aucun second run ne sera déclenché")
+        return 1
+
+    primary = list(dict.fromkeys(str(x).upper() for x in state.get("candidats", [])))
+    secondary = list(dict.fromkeys(
+        str(x).upper() for x in state.get("candidats_secondaires", [])
+        if str(x).strip() and str(x).upper() not in set(primary)
+    ))
+    secondary_reasons = state.get("raisons_secondaires", {})
+    if not isinstance(secondary_reasons, dict):
+        secondary_reasons = {}
+    _set_universe_membership(primary, secondary, secondary_reasons)
+
+    cursor = max(0, min(int(cursor), len(primary)))
+    primary_retries = list(dict.fromkeys(
+        str(x).upper() for x in state.get("a_reessayer", [])
+        if str(x).upper() in set(primary)
+    ))
+    secondary_cursor = max(0, min(int(state.get("curseur_secondaire", 0)), len(secondary)))
+    secondary_retries = list(dict.fromkeys(
+        str(x).upper() for x in state.get("a_reessayer_secondaire", [])
+        if str(x).upper() in set(secondary)
+    ))
+
+    # Phase 1 : tous les titres ayant passé les préfiltres. La phase 2 ne
+    # commence que lorsque la phase 1 est terminée et qu'il ne reste aucun retry.
+    if cursor < len(primary) or primary_retries:
+        phase = "primary"
+        phase_retries = primary_retries
+        phase_cursor = cursor
+        phase_universe = primary
+    elif secondary:
+        phase = "secondary"
+        phase_retries = secondary_retries
+        phase_cursor = secondary_cursor
+        phase_universe = secondary
+    else:
+        phase = "complete"
+        phase_retries = []
+        phase_cursor = 0
+        phase_universe = []
+
+    if not phase_universe and phase != "complete":
+        LOG.error("Aucun titre à collecter dans la phase %s", phase)
+        return 1
+
+    remaining = phase_universe[phase_cursor:]
+    retry_set = set(phase_retries)
+    tickers = list(dict.fromkeys(phase_retries + remaining))
+    LOG.info(
+        "Phase %s : %d titres à traiter (%d reprises, %d nouveaux). "
+        "Prioritaires=%d, réserve=%d",
+        phase, len(tickers), len(phase_retries), len(remaining), len(primary), len(secondary),
+    )
+
+    batch_size = max(20, min(bp.CFG.batch_size * 5, 100))
+    attempted_total = valid_total = 0
+    volume_quality_rejected = 0
+    failed: list[str] = []
+    processed_symbols: list[str] = []
+    primary_processed_this_run = 0
+    secondary_processed_this_run = 0
+    errors: dict[str, int] = {}
+    new_processed_total = 0
+    next_cursor = cursor
+    next_secondary_cursor = secondary_cursor
+
     try:
         metadata: dict[str, dict] = json.loads(metadata_path.read_text(encoding="utf-8"))
     except (OSError, json.JSONDecodeError):
         metadata = {}
 
-    tickers_from_state, cursor, state = bp.load_scan_universe()
-    if not tickers_from_state or not state:
-        LOG.error("Le screener n'a fourni aucun ticker ; aucun second run ne sera déclenché")
-        return 1
-
-    # Toutes les reprises sont conservées : aucune limite arbitraire de 200 titres.
-    # Les rejets du scanner ne bloquent jamais la collecte de leurs historiques.
-    batch_size = max(100, min(bp.CFG.batch_size * 20, 1000))
-    tickers, retry_symbols, unselected_retries = select_collection_universe(
-        state, cursor, retry_limit=None
-    )
-    LOG.info(
-        "File de collecte : %d reprises, %d titres au total ; aucun rejet exclu",
-        len(retry_symbols), len(tickers),
-    )
-    attempted_total = valid_total = 0
-    failed: list[str] = list(unselected_retries)
-    processed_symbols: list[str] = []
-    errors: dict[str, int] = {}
-    new_processed_total = 0
-    next_cursor = min(len(state.get("candidats", [])), cursor)
-
     for offset in range(0, len(tickers), batch_size):
-        if time.monotonic() >= bp.DEADLINE:
+        if time.monotonic() >= bp.DEADLINE or bp.yahoo_circuit_is_open():
             failed.extend(tickers[offset:])
             break
         batch = tickers[offset:offset + batch_size]
-        collect_batch = batch
-        histories, missing, attempted = bp.download_histories(collect_batch)
-        processed_symbols.extend(collect_batch)
+        histories, missing, attempted = bp.download_histories(batch)
+        processed_symbols.extend(batch)
+        if phase == "primary":
+            primary_processed_this_run += len(batch)
+        else:
+            secondary_processed_this_run += len(batch)
         attempted_total += attempted
         failed.extend(missing)
+
         history_items = list(histories.items())
         for history_index, (symbol, history) in enumerate(history_items):
             if time.monotonic() >= bp.DEADLINE or bp.YAHOO_CIRCUIT_OPEN or YAHOO_CIRCUIT_OPEN:
-                # Les historiques de ce lot sont déjà en cache SQLite ; on les
-                # remet en file pour compléter l'enrichissement au prochain run.
                 failed.extend(sym for sym, _ in history_items[history_index:])
                 break
-            try:
-                history.to_csv(histories_dir / f"{safe_symbol(symbol)}.csv.gz", compression="gzip")
+
+            if phase == "secondary":
+                # Réserve : historique uniquement, sans fondamentaux ni actualités.
+                # L'artefact la conserve à part ; le run 2 ne la scanne pas.
                 valid_total += 1
-                ind = bp.indicators(history)
-                if not ind:
+                continue
+
+            try:
+                coverage = bp.history_volume_coverage(history, lookback=60)
+                if coverage < bp.CFG.min_active_volume_ratio:
+                    volume_quality_rejected += 1
+                    LOG.info(
+                        "Historique prioritaire non transmis au scanner %s : volume présent sur %.1f%% des 60 dernières séances",
+                        symbol, coverage * 100,
+                    )
                     continue
-                score, _ = bp.technical_score(ind)
-                # Les appels plus coûteux (fondamentaux et presse) ne sont faits
-                # que pour les titres ayant déjà franchi le premier filtre technique.
+                valid_total += 1
+                indicators = bp.indicators(history)
+                if not indicators:
+                    continue
+                score, _ = bp.technical_score(indicators)
                 if score < bp.CFG.score_min:
                     continue
+
                 fundamentals_failed = False
                 try:
-                    # Utilise le cache SQLite TTL au lieu de contourner le cache.
                     fundamentals = bp.get_fundamental_info(symbol)
                 except Exception as exc:
                     LOG.warning("Fondamentaux indisponibles %s (%s)", symbol, type(exc).__name__)
                     fundamentals = {}
                     fundamentals_failed = True
                     if bp.is_yahoo_rate_limit_error(exc):
+                        bp.open_yahoo_circuit(f"fondamentaux {symbol}: {type(exc).__name__}: {exc}")
+                    else:
                         bp.YAHOO_CIRCUIT_OPEN = True
                 if bp.YAHOO_CIRCUIT_OPEN or YAHOO_CIRCUIT_OPEN:
                     failed.extend(sym for sym, _ in history_items[history_index:])
@@ -217,62 +405,173 @@ def main() -> int:
                 errors["serialize_or_enrich"] = errors.get("serialize_or_enrich", 0) + 1
                 failed.append(symbol)
                 LOG.warning("Préparation des données impossible %s (%s)", symbol, type(exc).__name__)
-        # Point de reprise durable après chaque lot : historiques déjà présents
-        # dans SQLite/cache et métadonnées sérialisées avant de passer au suivant.
+
         metadata_path.write_text(json.dumps(metadata, ensure_ascii=False, default=str), encoding="utf-8")
-        # Ne compter que les nouveaux candidats du lot courant.
-        # processed_symbols contient tous les lots précédents : le réutiliser
-        # ici ferait recompter les mêmes titres à chaque checkpoint.
-        new_processed_in_batch = sum(1 for symbol in batch if symbol not in retry_symbols)
+        new_processed_in_batch = sum(1 for symbol in batch if symbol not in retry_set)
         new_processed_total += new_processed_in_batch
-        next_cursor = min(
-            len(state.get("candidats", [])),
-            cursor + new_processed_total,
+        if phase == "primary":
+            next_cursor = min(len(primary), cursor + new_processed_total)
+            bp.save_scan_progress(
+                state, next_cursor, list(dict.fromkeys(failed)),
+                secondary_cursor=secondary_cursor,
+                secondary_retry_tickers=secondary_retries,
+            )
+        else:
+            next_secondary_cursor = min(len(secondary), secondary_cursor + new_processed_total)
+            bp.save_scan_progress(
+                state, len(primary), primary_retries,
+                secondary_cursor=next_secondary_cursor,
+                secondary_retry_tickers=list(dict.fromkeys(failed)),
+            )
+
+        LOG.info(
+            "Phase %s : %d/%d titres parcourus | %d historiques reçus",
+            phase, len(processed_symbols), len(tickers), valid_total,
         )
-        # Les titres non encore traités restent dans candidats[cursor:] ;
-        # a_reessayer ne doit contenir que les vrais échecs, sinon le curseur
-        # ne progresserait jamais au prochain lancement.
-        bp.save_scan_progress(
-            state, next_cursor,
-            list(dict.fromkeys(failed)),
-        )
-        LOG.info("Collecte : %d/%d titres traités | %d historiques", len(processed_symbols), len(tickers), valid_total)
         if bp.YAHOO_CIRCUIT_OPEN or YAHOO_CIRCUIT_OPEN:
-            LOG.error("Coupe-circuit Yahoo activé : arrêt propre, les titres restants seront repris")
             failed.extend(tickers[offset + len(batch):])
+            LOG.error("Coupe-circuit Yahoo activé : arrêt propre, les titres restants seront repris")
             break
         if time.monotonic() >= bp.DEADLINE:
             failed.extend(tickers[offset + len(batch):])
             LOG.warning("Deadline atteinte après sauvegarde du lot : arrêt propre")
             break
 
-    metadata_path.write_text(json.dumps(metadata, ensure_ascii=False, default=str), encoding="utf-8")
+    # Si la file prioritaire est terminée avant la deadline, le même run
+    # enchaîne immédiatement sur la réserve au lieu d'attendre le prochain cron.
+    if (
+        phase == "primary"
+        and next_cursor >= len(primary)
+        and not failed
+        and secondary
+        and time.monotonic() < bp.DEADLINE
+        and not bp.yahoo_circuit_is_open()
+    ):
+        phase = "secondary"
+        secondary_queue = list(dict.fromkeys(secondary_retries + secondary[secondary_cursor:]))
+        secondary_retry_set = set(secondary_retries)
+        secondary_new_processed = 0
+        failed = []
+        LOG.info(
+            "Tous les titres prioritaires sont mémorisés : démarrage de la réserve (%d titres)",
+            len(secondary_queue),
+        )
+        for offset in range(0, len(secondary_queue), batch_size):
+            if time.monotonic() >= bp.DEADLINE or bp.yahoo_circuit_is_open():
+                failed.extend(secondary_queue[offset:])
+                break
+            batch = secondary_queue[offset:offset + batch_size]
+            histories, missing, attempted = bp.download_histories(batch)
+            processed_symbols.extend(batch)
+            secondary_processed_this_run += len(batch)
+            attempted_total += attempted
+            valid_total += len(histories)
+            failed.extend(missing)
+            secondary_new_processed += sum(1 for symbol in batch if symbol not in secondary_retry_set)
+            next_secondary_cursor = min(len(secondary), secondary_cursor + secondary_new_processed)
+            bp.save_scan_progress(
+                state, len(primary), [],
+                secondary_cursor=next_secondary_cursor,
+                secondary_retry_tickers=list(dict.fromkeys(failed)),
+            )
+            LOG.info(
+                "Réserve : %d/%d titres parcourus | %d historiques reçus",
+                len(processed_symbols) - primary_processed_this_run,
+                len(secondary_queue), len(histories),
+            )
+            if bp.yahoo_circuit_is_open():
+                failed.extend(secondary_queue[offset + len(batch):])
+                break
+            if time.monotonic() >= bp.DEADLINE:
+                failed.extend(secondary_queue[offset + len(batch):])
+                break
+
+    failed = list(dict.fromkeys(failed))
+    primary_complete = next_cursor >= len(primary) and not (failed if phase == "primary" else primary_retries)
+    if phase in {"secondary", "complete"}:
+        primary_complete = cursor >= len(primary) and not primary_retries
+
+    primary_histories, secondary_histories, metadata_count, duplicate_isin_excluded = export_cumulative_cache(output)
+    # Le nombre de titres prioritaires déjà récupérés est cumulatif (pas limité au run courant).
+    conn = bp.cache_connection()
+    try:
+        primary_cached = conn.execute(
+            "SELECT COUNT(*) FROM histories h JOIN universe_membership u ON u.ticker=h.ticker "
+            "WHERE u.tier='primary' AND h.fetched_at >= ?",
+            (time.time() - 7 * 24 * 3600,),
+        ).fetchone()[0]
+        primary_histories_older_than_48h = conn.execute(
+            "SELECT COUNT(*) FROM histories h JOIN universe_membership u ON u.ticker=h.ticker "
+            "WHERE u.tier='primary' AND h.fetched_at < ? AND h.fetched_at >= ?",
+            (time.time() - bp.CACHE_TTL_HOURS * 3600, time.time() - 7 * 24 * 3600),
+        ).fetchone()[0]
+    finally:
+        conn.close()
+
     manifest = {
         "created_at": bp.now().isoformat(),
         "source_workflow": "Bourse Pepites Memoire",
-        "tickers_requested": len(tickers),
-        "tickers_processed": len(processed_symbols),
-        "histories_available": valid_total,
-        "collection_complete": bool(valid_total == len(tickers)),
-        "metadata_available": len(metadata),
-        "failed_or_pending": len(set(failed)),
-        "failed": len(set(failed)),
+        "collection_phase": phase,
+        "tickers_requested": len(primary),
+        "tickers_processed": int(primary_cached),
+        "tickers_processed_this_run": primary_processed_this_run,
+        "secondary_processed_this_run": secondary_processed_this_run,
+        "universe_total": len(primary),
+        "histories_available": primary_histories,
+        "primary_histories_cached": int(primary_cached),
+        "primary_histories_older_than_48h": int(primary_histories_older_than_48h),
+        "history_archive_retention_days": 7,
+        "collection_complete": bool(primary_complete),
+        "primary_collection_complete": bool(primary_complete),
+        "secondary_tickers_requested": len(secondary),
+        "secondary_tickers_processed": next_secondary_cursor,
+        "secondary_histories_available": secondary_histories,
+        "secondary_collection_complete": bool(
+            next_secondary_cursor >= len(secondary) and not (failed if phase == "secondary" else secondary_retries)
+        ),
+        "pending_or_unavailable": max(0, len(primary) - int(primary_cached)),
+        "metadata_available": metadata_count,
+        "failed_or_pending": len(failed),
+        "failed_primary": len(failed) if phase == "primary" else len(primary_retries),
+        "failed_secondary": len(failed) if phase == "secondary" else len(secondary_retries),
         "history_cache_hits": bp.STATS.get("history_cache_hits", 0),
         "fundamental_cache_hits": bp.STATS.get("fundamental_cache_hits", 0),
         "news_cache_hits": bp.STATS.get("news_cache_hits", 0),
-        "yahoo_calls_allowed": True,
+        "yahoo_calls_allowed": not bool(bp.YAHOO_CIRCUIT_OPEN or YAHOO_CIRCUIT_OPEN),
         "yahoo_circuit_open": bool(bp.YAHOO_CIRCUIT_OPEN or YAHOO_CIRCUIT_OPEN),
+        "screener_diagnostics": state.get("screener_diagnostics", bp.SCREENER_DIAGNOSTICS),
+        "screener_review_count": len(state.get("a_verifier", [])),
+        "screener_review_symbols": state.get("a_verifier", []),
+        "secondary_rejection_reasons": state.get("raisons_secondaires", {}),
+        "duplicate_isin_excluded": duplicate_isin_excluded,
+        "history_volume_coverage_min": bp.CFG.min_active_volume_ratio,
+        "history_volume_lookback_sessions": 60,
+        "volume_quality_rejected_this_run": volume_quality_rejected,
+        "cumulative_cache_export": True,
+        "scanner_uses_secondary": False,
     }
     (output / "manifest.json").write_text(json.dumps(manifest, ensure_ascii=False, indent=2), encoding="utf-8")
 
-    # Le dernier checkpoint est déjà publié lot par lot ; on finalise ici les
-    # échecs et titres restés en attente à l'approche de la deadline.
-    bp.save_scan_progress(
-        state, next_cursor,
-        list(dict.fromkeys(failed)),
-    )
-    # La mise à jour des positions suivies est déplacée ici : c'est encore le
-    # premier run, seul autorisé à interroger Yahoo Finance.
+    # Dernier point de reprise, sans écraser l'état de la phase inactive.
+    if phase == "primary":
+        bp.save_scan_progress(
+            state, next_cursor, failed,
+            secondary_cursor=secondary_cursor,
+            secondary_retry_tickers=secondary_retries,
+        )
+    elif phase == "secondary":
+        bp.save_scan_progress(
+            state, len(primary), primary_retries,
+            secondary_cursor=next_secondary_cursor,
+            secondary_retry_tickers=failed,
+        )
+    else:
+        bp.save_scan_progress(
+            state, len(primary), primary_retries,
+            secondary_cursor=len(secondary),
+            secondary_retry_tickers=secondary_retries,
+        )
+
     try:
         from suivi import actualiser_suivi
         actualiser_suivi()
@@ -283,17 +582,14 @@ def main() -> int:
         enregistrer_collecte(bp.now().isoformat())
     except Exception as exc:
         LOG.warning("Enregistrement de la date de collecte indisponible (%s)", type(exc).__name__)
+
     LOG.info(
-        "Cache utilisé : %d historiques, %d fondamentaux, %d actualités",
-        bp.STATS.get("history_cache_hits", 0),
-        bp.STATS.get("fundamental_cache_hits", 0),
-        bp.STATS.get("news_cache_hits", 0),
+        "Artefact cumulatif : %d historiques prioritaires, %d historiques secondaires, "
+        "%d fiches fondamentales/actualités ; phase=%s ; reprises=%d",
+        primary_histories, secondary_histories, metadata_count, phase, len(failed),
     )
-    LOG.info("Artefact prêt : %d historiques, %d fiches presse/fondamentaux, %d échecs/reprises",
-             valid_total, len(metadata), len(set(failed)))
-    # Un artefact partiel est utile pour la reprise mais ne doit pas déclencher
-    # le scanner si aucun historique n'a été obtenu.
-    return 0 if valid_total == len(tickers) else 1
+    # Un artefact partiel est valide dès qu'il contient des historiques prioritaires.
+    return 0 if primary_histories > 0 else 1
 
 
 if __name__ == "__main__":
