@@ -155,6 +155,8 @@ def main() -> int:
     tickers, retry_symbols, unselected_retries = select_collection_universe(
         state, cursor, retry_limit=retry_limit
     )
+    rejection_memory = bp.load_rejection_memory()
+    rejected_skipped = 0
     LOG.info(
         "File de collecte : %d reprises prioritaires max, %d nouveaux/à venir, %d reprises reportées",
         min(len(retry_symbols), retry_limit),
@@ -163,6 +165,7 @@ def main() -> int:
     )
     attempted_total = valid_total = 0
     failed: list[str] = list(unselected_retries)
+    deferred_rejections: list[str] = []
     processed_symbols: list[str] = []
     errors: dict[str, int] = {}
     new_processed_total = 0
@@ -173,8 +176,18 @@ def main() -> int:
             failed.extend(tickers[offset:])
             break
         batch = tickers[offset:offset + batch_size]
-        histories, missing, attempted = bp.download_histories(batch)
-        processed_symbols.extend(batch)
+        rejected_batch = [symbol for symbol in batch if symbol in rejection_memory]
+        collect_batch = [symbol for symbol in batch if symbol not in rejection_memory]
+        rejected_skipped += len(rejected_batch)
+        deferred_rejections.extend(rejected_batch)
+        processed_symbols.extend(rejected_batch)
+        if rejected_batch:
+            LOG.info(
+                "Mémoire des rejets 24 h : %d titres ignorés dans ce lot",
+                len(rejected_batch),
+            )
+        histories, missing, attempted = bp.download_histories(collect_batch)
+        processed_symbols.extend(collect_batch)
         attempted_total += attempted
         failed.extend(missing)
         history_items = list(histories.items())
@@ -234,7 +247,10 @@ def main() -> int:
         # Les titres non encore traités restent dans candidats[cursor:] ;
         # a_reessayer ne doit contenir que les vrais échecs, sinon le curseur
         # ne progresserait jamais au prochain lancement.
-        bp.save_scan_progress(state, next_cursor, list(dict.fromkeys(failed)))
+        bp.save_scan_progress(
+            state, next_cursor,
+            list(dict.fromkeys(failed + deferred_rejections)),
+        )
         LOG.info("Collecte : %d/%d titres traités | %d historiques", len(processed_symbols), len(tickers), valid_total)
         if bp.YAHOO_CIRCUIT_OPEN or YAHOO_CIRCUIT_OPEN:
             LOG.error("Coupe-circuit Yahoo activé : arrêt propre, les titres restants seront repris")
@@ -251,9 +267,11 @@ def main() -> int:
         "source_workflow": "Bourse Pepites Memoire",
         "tickers_requested": len(tickers),
         "tickers_processed": len(processed_symbols),
+        "rejection_memory_skipped_24h": rejected_skipped,
         "histories_available": valid_total,
         "metadata_available": len(metadata),
         "failed_or_pending": len(set(failed)),
+        "failed": len(set(failed)),
         "history_cache_hits": bp.STATS.get("history_cache_hits", 0),
         "fundamental_cache_hits": bp.STATS.get("fundamental_cache_hits", 0),
         "news_cache_hits": bp.STATS.get("news_cache_hits", 0),
@@ -264,7 +282,10 @@ def main() -> int:
 
     # Le dernier checkpoint est déjà publié lot par lot ; on finalise ici les
     # échecs et titres restés en attente à l'approche de la deadline.
-    bp.save_scan_progress(state, next_cursor, list(dict.fromkeys(failed)))
+    bp.save_scan_progress(
+        state, next_cursor,
+        list(dict.fromkeys(failed + deferred_rejections)),
+    )
     # La mise à jour des positions suivies est déplacée ici : c'est encore le
     # premier run, seul autorisé à interroger Yahoo Finance.
     try:
