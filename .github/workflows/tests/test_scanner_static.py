@@ -125,7 +125,11 @@ def test_scanner_is_manual_and_uses_a_recent_memory_artifact():
     assert "listWorkflowRuns" in source
     assert "maxAgeMs = 8 * 60 * 60 * 1000" in source
     assert "run_id: run.id" in source
-    assert "Aucun historique fourni" in source
+    assert 'status: "completed"' in source
+    assert 'latestRun.status === "completed"' in source
+    assert "waitDeadline" in source
+    assert "setTimeout(resolve, 30000)" in source
+    assert "Aucun historique exploitable" in source
 
 
 def test_collector_never_skips_histories_due_to_rejection_memory():
@@ -136,9 +140,17 @@ def test_collector_never_skips_histories_due_to_rejection_memory():
     assert "min(200" not in collector
 
 
-def test_scanner_requires_complete_memory_manifest():
+def test_scanner_accepts_partial_memory_when_histories_exist():
     workflow = (ROOT / ".github/workflows/bourse-pepites.yml").read_text(encoding="utf-8")
     assert 'manifest.get("collection_complete") is not True' in workflow
+    assert 'tickers_processed <= 0' in workflow
+    assert 'histories_declared <= 0' in workflow
+    assert 'status: "completed"' in workflow
+
+
+def test_memory_artifact_is_published_after_partial_collection():
+    workflow = (ROOT / ".github/workflows/bourse-pepites-memoire.yml").read_text(encoding="utf-8")
+    assert "if: always() && hashFiles('pipeline_data/manifest.json') != ''" in workflow
 
 
 def test_news_cache_table_exists_in_shared_sqlite_schema():
