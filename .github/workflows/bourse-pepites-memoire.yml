@@ -4,20 +4,22 @@ name: Bourse Pepites Memoire
 on:
   workflow_dispatch:
   schedule:
-    - cron: "0 6 * * 1-5"
+    - cron: "0 */4 * * 1-5"
 
 permissions:
   contents: write
   actions: read
 
+# Verrou global au depot : une seule collecte memoire a la fois,
+# quel que soit le declencheur (cron ou bouton Run workflow).
 concurrency:
-  group: bourse-pepites-memoire-${{ github.ref }}
+  group: bourse-pepites-memoire-${{ github.repository }}
   cancel-in-progress: false
 
 jobs:
   collect:
     runs-on: ubuntu-latest
-    timeout-minutes: 350
+    timeout-minutes: 60
 
     steps:
       - name: Recuperer le depot
@@ -48,12 +50,12 @@ jobs:
         run: pytest -q .github/workflows/tests
 
       - name: Collecter Yahoo, historiques, fondamentaux et actualites
-        run: python collect_market_data.py --output-dir pipeline_data --max-runtime 340
+        run: python collect_market_data.py --output-dir pipeline_data --max-runtime 55
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           GITHUB_REPOSITORY: ${{ github.repository }}
           CACHE_TTL_HEURES: "24"
-          DUREE_MAX_MINUTES: "340"
+          DUREE_MAX_MINUTES: "55"
           SCREENER_WORKERS: "2"
           TAILLE_LOT_TELECHARGEMENT: "50"
           PRIX_MIN: "1"
