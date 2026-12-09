@@ -120,6 +120,7 @@ def cache_connection() -> sqlite3.Connection:
     conn.execute("PRAGMA journal_mode=WAL")
     conn.execute("CREATE TABLE IF NOT EXISTS histories (ticker TEXT PRIMARY KEY, fetched_at REAL NOT NULL, payload BLOB NOT NULL)")
     conn.execute("CREATE TABLE IF NOT EXISTS fundamentals (ticker TEXT PRIMARY KEY, fetched_at REAL NOT NULL, payload TEXT NOT NULL)")
+    conn.execute("CREATE TABLE IF NOT EXISTS news (ticker TEXT PRIMARY KEY, fetched_at REAL NOT NULL, payload TEXT NOT NULL)")
     return conn
 
 def load_cached_history(conn: sqlite3.Connection, ticker: str) -> pd.DataFrame | None:
@@ -168,8 +169,8 @@ def get_fundamental_info(ticker: str) -> dict[str, Any]:
             except (TypeError, json.JSONDecodeError):
                 pass
         info = _download_fundamental_info(ticker)
-        if not info:
-            return info  # réponse vide : on ne la met pas en cache
+        # Mettre aussi les réponses vides en cache : Yahoo peut renvoyer {} pour
+        # certains titres et il ne faut pas répéter cette requête à chaque run.
         try:
             payload = json.dumps(info, ensure_ascii=False, default=str)
             conn.execute("INSERT INTO fundamentals(ticker, fetched_at, payload) VALUES(?, ?, ?) ON CONFLICT(ticker) DO UPDATE SET fetched_at=excluded.fetched_at, payload=excluded.payload", (ticker, time.time(), payload))
@@ -357,6 +358,77 @@ def save_memory(memory: dict[str, str]) -> None:
     except Exception as exc:
         LOG.warning("save_memory fallback local (%s)", type(exc).__name__)
         atomic_json(MEMORY_FILE, cleaned)
+
+
+REJECTION_FILE = ROOT / "memoire_rejets_24h.json"
+REJECTION_TTL_HOURS = 24
+
+
+def load_rejection_memory() -> dict[str, dict[str, str]]:
+    """Charge les rejets déterministes encore valides (TTL strict de 24 h)."""
+    raw, _ = github_read(REJECTION_FILE.name)
+    if not isinstance(raw, dict):
+        try:
+            raw = json.loads(REJECTION_FILE.read_text(encoding="utf-8"))
+        except (OSError, json.JSONDecodeError):
+            raw = {}
+    entries = raw.get("tickers", {}) if isinstance(raw, dict) else {}
+    if not isinstance(entries, dict):
+        return {}
+    current = now()
+    valid: dict[str, dict[str, str]] = {}
+    for ticker, item in entries.items():
+        if not isinstance(item, dict):
+            continue
+        try:
+            expiry = datetime.fromisoformat(item["expires_at"])
+            if expiry.tzinfo is None:
+                expiry = expiry.replace(tzinfo=PARIS)
+            if expiry > current:
+                valid[str(ticker).upper()] = {
+                    "rejected_at": str(item.get("rejected_at", "")),
+                    "expires_at": expiry.isoformat(),
+                    "reason": str(item.get("reason", "rejected")),
+                }
+        except (KeyError, TypeError, ValueError):
+            continue
+    return valid
+
+
+def save_rejection_memory(entries: dict[str, dict[str, str]]) -> None:
+    current = now()
+    cleaned = {}
+    for ticker, item in entries.items():
+        try:
+            expiry = datetime.fromisoformat(item["expires_at"])
+            if expiry.tzinfo is None:
+                expiry = expiry.replace(tzinfo=PARIS)
+            if expiry > current:
+                cleaned[str(ticker).upper()] = item
+        except (KeyError, TypeError, ValueError):
+            continue
+    payload = {
+        "version": 1,
+        "ttl_hours": REJECTION_TTL_HOURS,
+        "updated_at": current.isoformat(),
+        "tickers": cleaned,
+    }
+    try:
+        github_write(REJECTION_FILE.name, payload, "Bourse : mémoire des rejets 24 h")
+    except Exception as exc:
+        LOG.warning("Mémoire des rejets non publiée (%s)", type(exc).__name__)
+        atomic_json(REJECTION_FILE, payload)
+
+
+def remember_rejection(
+    entries: dict[str, dict[str, str]], ticker: str, reason: str
+) -> None:
+    rejected_at = now()
+    entries[ticker.upper()] = {
+        "rejected_at": rejected_at.isoformat(),
+        "expires_at": (rejected_at + timedelta(hours=REJECTION_TTL_HOURS)).isoformat(),
+        "reason": reason,
+    }
 
 
 # -------------------------------------------------------------------- Telegram
@@ -1275,6 +1347,8 @@ def run_scan(args: argparse.Namespace) -> int:
     LOG.info("=== Scanner Pépites — démarrage %s | cache max %dh ===", now().isoformat(), CACHE_TTL_HOURS)
 
     errors: dict[str, int] = {}
+    rejection_memory = load_rejection_memory() if not DRY_RUN else {}
+    rejected_this_run: dict[str, dict[str, str]] = {}
 
     # On réserve une partie du passage aux titres en échec, sans les laisser
     # monopoliser indéfiniment le scan des nouveaux candidats.
@@ -1406,9 +1480,12 @@ def run_scan(args: argparse.Namespace) -> int:
             ind = indicators(h)
             if not ind:
                 count("no_indicators")
+                remember_rejection(rejected_this_run, ticker, "no_indicators")
                 continue
             tech_score, tech_reasons = technical_score(ind)
             if tech_score < CFG.score_min:
+                count("below_technical_score")
+                remember_rejection(rejected_this_run, ticker, "below_technical_score")
                 continue
 
             target_pct, stop_pct = resolve_targets(ind)
@@ -1417,9 +1494,12 @@ def run_scan(args: argparse.Namespace) -> int:
             boot = bootstrap_probability(h, target_pct, stop_pct, seed=SIM_SEED, news_score=news["score"])
             if not boot:
                 count("no_bootstrap")
+                remember_rejection(rejected_this_run, ticker, "no_bootstrap")
                 continue
             p_min = derive_probability_min(target_pct, stop_pct)
             if boot["p_win"] < p_min or boot["p_low"] < CFG.lower_bound_min:
+                count("below_probability_or_lower_bound")
+                remember_rejection(rejected_this_run, ticker, "below_probability_or_lower_bound")
                 continue
 
             fund_score: int | None = None
@@ -1433,6 +1513,7 @@ def run_scan(args: argparse.Namespace) -> int:
                     fund_score, fund_reasons = fundamental_score(info)
                     if CFG.pea_filter and not pea_eligible(info):
                         count("not_pea")
+                        remember_rejection(rejected_this_run, ticker, "not_pea")
                         continue
                 except Exception as exc:
                     LOG.debug("Info KO %s : %s", ticker, type(exc).__name__)
@@ -1456,6 +1537,7 @@ def run_scan(args: argparse.Namespace) -> int:
             # BARRIÈRE EN DUR : aucun titre ne passe s'il rapporte moins de 40 € nets.
             if not math.isfinite(net) or net < MIN_NET_GAIN_EUR:
                 count("below_min_net_gain")
+                remember_rejection(rejected_this_run, ticker, "below_min_net_gain")
                 continue
 
             name = info.get("longName") or info.get("shortName") or ticker
@@ -1532,6 +1614,7 @@ def run_scan(args: argparse.Namespace) -> int:
                             "date_alerte": sent_at,
                             "prix_actuel": c["price"],
                             "prix_cible": c["exit_price"],
+                            "prix_stop": c["price"] * (1 - c["stop_pct"] / 100),
                             "prix_achat_max": c["max_entry"],
                             "horizon": CFG.horizon,
                             "strategie": "explosif",
@@ -1548,8 +1631,11 @@ def run_scan(args: argparse.Namespace) -> int:
     else:
         LOG.info("Aucune alerte retenue sur ce run.")
 
-    # Conserver les titres réellement en échec pour le prochain cycle.
+    # Les rejets déterministes sont mémorisés 24 h ; les erreurs Yahoo/deadline
+    # ne sont jamais ajoutées à cette mémoire.
     if not DRY_RUN:
+        rejection_memory.update(rejected_this_run)
+        save_rejection_memory(rejection_memory)
         save_memory(memory)
         if OFFLINE_DATA_DIR is None:
             save_scan_progress(state, next_cursor, retry_all)
