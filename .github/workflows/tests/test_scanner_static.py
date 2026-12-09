@@ -60,7 +60,7 @@ def test_collector_checkpoints_and_uses_bounded_batches():
     source = (ROOT / "collect_market_data.py").read_text(encoding="utf-8")
     assert "batch_size = max(100, min(bp.CFG.batch_size * 20, 1000))" in source
     assert "bp.save_scan_progress(" in source
-    assert "list(dict.fromkeys(failed + deferred_rejections))" in source
+    assert "list(dict.fromkeys(failed))" in source
     assert "metadata_path.write_text" in source
 
 def test_screener_applies_only_defensible_universe_filters():
@@ -124,14 +124,37 @@ def test_scanner_is_manual_and_uses_a_recent_memory_artifact():
     assert "Aucun historique fourni" in source
 
 
-def test_rejection_memory_is_implemented_and_used_by_collector():
+def test_rejection_memory_never_filters_history_collection():
     scanner = (ROOT / "agents_bourse.py").read_text(encoding="utf-8")
     collector = (ROOT / "collect_market_data.py").read_text(encoding="utf-8")
     assert "def load_rejection_memory()" in scanner
     assert "def save_rejection_memory(" in scanner
     assert "remember_rejection(rejected_this_run" in scanner
-    assert "bp.load_rejection_memory()" in collector
-    assert "rejection_memory_skipped_24h" in collector
+    assert "bp.load_rejection_memory()" not in collector
+    assert "rejection_memory_skipped_24h" not in collector
+
+
+def test_collector_processes_all_retries_and_exports_cumulative_sqlite_histories():
+    collector = (ROOT / "collect_market_data.py").read_text(encoding="utf-8")
+    assert "retry_limit: int | None = None" in collector
+    assert "retry_limit=None" in collector
+    assert "min(200" not in collector
+    assert 'SELECT payload FROM histories WHERE ticker = ?' in collector
+    assert "ticker_status.json" in collector
+    assert '"collection_complete": collection_complete' in collector
+
+
+def test_scanner_refuses_incomplete_collection_manifest():
+    workflow = (ROOT / ".github/workflows/bourse-pepites.yml").read_text(encoding="utf-8")
+    assert 'manifest.get("collection_complete") is not True' in workflow
+    assert "histories_available != universe_total" in workflow
+    assert "pending != 0" in workflow
+
+
+def test_memory_workflow_has_long_window_for_large_universe():
+    workflow = (ROOT / ".github/workflows/bourse-pepites-memoire.yml").read_text(encoding="utf-8")
+    assert "timeout-minutes: 350" in workflow
+    assert "--max-runtime 340" in workflow
 
 
 def test_news_cache_table_exists_in_shared_sqlite_schema():
