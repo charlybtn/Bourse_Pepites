@@ -5,6 +5,7 @@ from __future__ import annotations
 
 import base64
 import json
+import logging
 import os
 from datetime import datetime
 from pathlib import Path
@@ -18,6 +19,7 @@ ROOT = Path(__file__).resolve().parent
 DATA_FILE = ROOT / "suivi.json"
 BUDGET = float(os.getenv("BUDGET_PAR_TRADE", "250"))
 HORIZON = int(os.getenv("HORIZON", "30"))
+LOG = logging.getLogger("suivi")
 
 
 def _now() -> datetime:
@@ -52,22 +54,31 @@ def _read() -> tuple[dict, str | None]:
     return data, sha
 
 
-def _write(data: dict, sha: str | None, message: str):
+def _write(data: dict, sha: str | None, message: str) -> bool:
+    """Écrit localement puis vérifie explicitement la réponse de l'API GitHub."""
     DATA_FILE.write_text(json.dumps(data, ensure_ascii=False, indent=1), encoding="utf-8")
     token = os.getenv("GITHUB_TOKEN")
     repo = os.getenv("GITHUB_REPOSITORY")
     if not token or not repo:
-        return
+        return True
     headers = {"Authorization": f"Bearer {token}", "Accept": "application/vnd.github+json"}
     url = f"https://api.github.com/repos/{repo}/contents/suivi.json"
     content_b64 = base64.b64encode(DATA_FILE.read_bytes()).decode("utf-8")
-    payload = {"message": message, "content": content_b64, "branch": "main"}
+    payload = {"message": message, "content": content_b64, "branch": os.getenv("GITHUB_REF_NAME", "main")}
     if sha:
         payload["sha"] = sha
     try:
-        requests.put(url, headers=headers, json=payload, timeout=15)
-    except Exception:
-        pass
+        response = requests.put(url, headers=headers, json=payload, timeout=20)
+        if response.status_code not in (200, 201):
+            LOG.error(
+                "Écriture GitHub de suivi.json refusée : HTTP %s — %s",
+                response.status_code, response.text[:300],
+            )
+            return False
+        return True
+    except requests.RequestException as exc:
+        LOG.error("Écriture GitHub de suivi.json impossible : %s", type(exc).__name__)
+        return False
 
 
 def enregistrer_alerte(alerte: dict):
@@ -86,6 +97,7 @@ def enregistrer_alerte(alerte: dict):
         "date_alerte": alerte.get("date_alerte", _now().isoformat()),
         "prix_alerte": prix_actuel,
         "prix_cible": alerte.get("prix_cible", prix_actuel * 1.2),
+        "prix_stop": alerte.get("prix_stop"),
         "quantite": quantite,
         "horizon": alerte.get("horizon", HORIZON),
         "strategie": alerte.get("strategie", "explosif"),
@@ -163,7 +175,11 @@ def actualiser_suivi():
         target = alert.get("prix_cible", current_price * 1.2)
         close_date = session_rows[-1][0] if session_rows else _now().date().isoformat()
 
-        if current_price >= target:
+        stop = alert.get("prix_stop")
+        if stop is not None and current_price <= float(stop):
+            alert.update(statut="stop_atteint", prix_cloture=current_price, date_cloture=close_date)
+            changed = True
+        elif current_price >= target:
             alert.update(statut="objectif_atteint", prix_cloture=current_price, date_cloture=close_date)
             changed = True
         elif len(session_rows) >= int(alert.get("horizon", HORIZON)):
