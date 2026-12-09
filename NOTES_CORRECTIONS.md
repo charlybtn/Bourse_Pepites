@@ -1,21 +1,24 @@
-Corrections Bourse Pepites
-Collecte mémoire
-Programmation GitHub Actions toutes les 4 heures, 7 jours sur 7 (`0 */4 * * *`, en UTC).
-Univers de titres conservé jusqu'à 24 heures ; cache des historiques conservé avec son TTL de 24 heures.
-Aucun historique périmé n'est utilisé en secours : une donnée expirée doit être retéléchargée ; si le téléchargement échoue, le titre reste en échec/reprise.
-La liste des places du screener est limitée aux codes européens admis par `yfinance==0.2.66`.
-Correction du curseur de collecte : il avance uniquement du nombre de nouveaux titres du lot courant, afin de ne pas sauter des candidats.
-Les tests du projet sont exécutés avant chaque collecte mémoire.
-Scanner
-Déclenchement automatique après une collecte mémoire réussie.
-Déclenchement manuel activé (`workflow_dispatch`) : bouton Run workflow dans GitHub Actions.
-En manuel, récupération automatique du dernier artefact mémoire réussi, non expiré et âgé de 8 heures maximum, sur la branche sélectionnée.
-En automatique, récupération de l'artefact du run mémoire exact qui a déclenché le scanner.
-Contrôle de fraîcheur et d'intégrité de l'artefact avant l'analyse.
-Le scanner reste strictement hors ligne : aucun appel Yahoo dans le deuxième workflow.
-Lancer le scanner manuellement
+Notes de corrections — Bourse Pépites
+Déclenchement et collecte
+Les deux workflows restent déclenchables manuellement (workflow_dispatch) et par cron uniquement.
+Bourse Pepites Memoire : du lundi au vendredi à 06:00 UTC.
+Bourse Pepites : du lundi au vendredi à 07:00 UTC.
+Le scanner récupère le dernier artefact mémoire réussi, disponible et âgé de 8 heures maximum sur la branche choisie.
+Le deuxième workflow vérifie le manifeste et les historiques avant de démarrer le scanner strictement hors ligne.
+La collecte conserve des lots bornés et sauvegarde le curseur après chaque lot.
+Le préfiltre de valeur échangée est fixé à 5 000 € par jour ; les liquidités inconnues sont conservées.
+Cache et rejets
+Cache SQLite commun : historiques, fondamentaux et actualités, avec TTL de 24 heures dans les workflows.
+Les réponses fondamentales vides sont mises en cache.
+Les rejets déterministes du scanner sont mémorisés 24 heures et ignorés lors de la collecte suivante.
+Les erreurs Yahoo, les historiques manquants et les titres non traités par manque de temps restent des reprises et ne sont pas enregistrés comme rejets.
+Analyse et suivi
+Seuils de sélection conservés : probabilité minimale d'au moins 60 %, borne basse de 40 %, gain net minimal de 40 €.
+Hypothèse de prélèvements alignée à 19 % dans le scanner et le tableau de bord.
+Le suivi enregistre le niveau de stop et clôture le suivi lorsqu'il est atteint, comme pour l'objectif ou l'expiration de l'horizon.
+L'écriture de suivi.json vérifie maintenant le code HTTP renvoyé par GitHub et journalise les échecs.
+Lancer manuellement
 Ouvrir le dépôt GitHub puis l'onglet Actions.
-Sélectionner Bourse Pepites (et non Bourse Pepites Memoire).
-Cliquer sur Run workflow.
-Choisir la branche voulue puis confirmer Run workflow.
-Le lancement manuel échoue volontairement si aucun artefact mémoire réussi, disponible et suffisamment récent n'existe. Dans ce cas, lancer d'abord Bourse Pepites Memoire.
+Sélectionner Bourse Pepites Memoire et cliquer sur Run workflow.
+Après la réussite de la collecte, sélectionner Bourse Pepites et cliquer sur Run workflow.
+Si l'artefact mémoire n'est pas disponible ou a plus de 8 heures, le scanner s'arrête volontairement.
