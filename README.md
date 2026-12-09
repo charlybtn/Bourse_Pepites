@@ -1,46 +1,41 @@
 Bourse Pépites
 Scanner indicatif d'actions européennes et tableau de bord PWA. Le programme ne passe aucun ordre et ne garantit aucun rendement.
-Architecture d'exécution en deux runs
-`.github/workflows/bourse-pepites-memoire.yml` se déclenche manuellement ou du lundi au vendredi à 06:00 UTC. Il est le seul workflow autorisé à interroger Yahoo Finance. Il constitue l'univers, télécharge les historiques, puis récupère les fondamentaux et les actualités des titres ayant franchi le premier filtre technique. Il publie un artefact `bourse-pepites-market-data`.
-À la fin du premier workflow, GitHub déclenche automatiquement `.github/workflows/bourse-pepites.yml` via `workflow_run`, uniquement si le premier run est terminé avec succès. Le second télécharge l'artefact du run déclencheur et lance `agents_bourse.py --offline-data-dir pipeline_data`.
-Le second run lit exclusivement les fichiers CSV compressés et `metadata.json` de cet artefact. Il ne fait aucun appel Yahoo, ni téléchargement d'historique, ni requête de fondamentaux ou d'actualités.
-La collecte conserve les historiques, fondamentaux et actualités dans le cache SQLite (TTL configuré par `CACHE_TTL_HEURES`, 24 h par défaut). Les reprises sont traitées par petits quotas pour ne pas bloquer les nouveaux candidats. En cas de limitation/refus Yahoo (401/429, crumb invalide ou lot entièrement vide), un coupe-circuit arrête les requêtes de la session ; les titres concernés restent en reprise pour un passage ultérieur.
-Le second workflow ne se déclenche pas si la collecte échoue ou ne publie pas l'artefact. Le premier workflow est planifié les jours ouvrés à 06:00 UTC (07:00 en hiver et 08:00 en été à Paris). GitHub Actions peut retarder les tâches planifiées en période de charge.
-Fichiers
-`agents_bourse.py` : moteur d'analyse et de sélection, simulations Monte-Carlo et alertes.
-`collect_market_data.py` : collecte Yahoo réservée au premier run et préparation de l'artefact hors ligne.
-`suivi.py` : suivi des alertes envoyées et actualisation du tableau de bord.
-`suivi.json` : positions suivies.
-`memoire_alertes.json` : mémoire anti-répétition.
-`etat_scan_progression.json` : univers et curseur de reprise du scan.
-`derniere_execution.json` : télémétrie de la dernière exécution.
-`index.html`, `manifest.json`, `icon-192.png`, `icon-512.png` : tableau de bord PWA.
-`requirements.txt` : dépendances Python.
-L'artefact `pipeline_data/` est temporaire et n'est pas committé. Il contient `histories/*.csv.gz`, `metadata.json` (fondamentaux et actualités) et `manifest.json`. Sa rétention GitHub est d'un jour.
-Actualités dans les 5 000 trajectoires
-Le premier run récupère le flux d'actualités Yahoo disponible pour les titres ayant déjà franchi le score technique minimal. Le deuxième run déduplique les titres d'articles, pondère leur sentiment lexical positif/négatif par leur fraîcheur, puis ajoute un ajustement de dérive aux rendements de chaque trajectoire. L'ajustement est borné à +/- 0,08 % par séance. Les actualités favorables poussent donc mécaniquement la dérive simulée vers le haut ; les actualités défavorables la poussent vers le bas ; l'absence de signal ne modifie pas les rendements.
-Cette analyse est un indicateur lexical simple, pas une compréhension exhaustive du contexte journalistique. Le flux Yahoo expose un ensemble limité d'articles récents et ne constitue pas un historique exhaustif de toute la presse. Les scores et probabilités restent des estimations.
+Architecture d'exécution en deux workflows
+.github/workflows/bourse-pepites-memoire.yml : lancement manuel ou planification du lundi au vendredi à 06:00 UTC. C'est le seul workflow qui interroge Yahoo Finance. Il collecte les historiques, puis les fondamentaux et actualités des titres ayant franchi le premier filtre technique. Il publie l'artefact bourse-pepites-market-data.
+.github/workflows/bourse-pepites.yml : lancement manuel ou planification du lundi au vendredi à 07:00 UTC. Il récupère le dernier artefact mémoire réussi, non expiré et âgé de 8 heures maximum, puis lance agents_bourse.py --offline-data-dir pipeline_data.
+Le second workflow ne fait aucun appel Yahoo Finance. Il vérifie la présence et la fraîcheur de l'artefact avant l'analyse. En lancement manuel, il échoue volontairement si aucun artefact suffisamment récent n'est disponible : il faut alors lancer d'abord Bourse Pepites Memoire.
+GitHub Actions utilise l'UTC et peut retarder les tâches planifiées en période de charge.
+Cache et reprises
+Le cache SQLite partagé par les fonctions du scanner contient les historiques, les fondamentaux et les actualités. Le TTL est piloté par CACHE_TTL_HEURES (24 heures dans les workflows). Les réponses fondamentales vides sont également mises en cache pour éviter des requêtes répétées.
+Les reprises sont limitées en nombre pour ne pas bloquer les nouveaux candidats. Les erreurs Yahoo et les titres non traités restent en reprise. Une mémoire distincte de rejets déterministes, avec une expiration de 24 heures, évite de re-collecter immédiatement les titres déjà écartés par les filtres du scanner. Les erreurs réseau et les échéances de temps ne sont pas mémorisées comme des rejets.
+En cas de limitation/refus Yahoo (notamment 401/429 ou erreur assimilée), un coupe-circuit arrête les requêtes de la session ; les titres concernés restent à reprendre.
+Fichiers principaux
+agents_bourse.py : moteur d'analyse, filtres, simulations Monte-Carlo, alertes et télémétrie.
+collect_market_data.py : collecte Yahoo du premier workflow et préparation de l'artefact hors ligne.
+suivi.py : enregistrement des alertes, actualisation des cours, suivi de l'objectif, du stop et de l'horizon.
+suivi.json : positions suivies et dates de mise à jour.
+memoire_alertes.json : mémoire anti-répétition des alertes.
+memoire_rejets_24h.json : rejets déterministes expirant après 24 heures.
+etat_scan_progression.json : univers et curseur de reprise.
+derniere_execution.json : télémétrie de la dernière exécution.
+index.html, manifest.json, icon-192.png, icon-512.png : tableau de bord PWA.
+requirements.txt : dépendances Python.
+L'artefact pipeline_data/ est temporaire. Il contient histories/*.csv.gz, metadata.json (fondamentaux et actualités) et manifest.json. Sa rétention GitHub est de 7 jours.
 Seuils et calculs financiers
-Les barrières de sélection existantes sont conservées : score technique minimum, probabilité de réussite minimale de 60 %, borne basse statistique minimale de 40 % et gain net minimal de 40 €. Le nombre d'alertes n'est pas augmenté artificiellement.
-Le taux `TAUX_PRELEVEMENTS` passe de 18,6 % à 19 %. Les frais de courtage modélisés restent distincts : `FRAIS_POURCENT` vaut 0,35 % par transaction (achat et vente). Le taux de 19 % est une hypothèse de prélèvement sur le gain positif après frais, pas une garantie de couverture de tous les frais ou de la fiscalité individuelle.
+Les barrières de sélection restent strictes : score technique minimal configuré, probabilité minimale de réussite d'au moins 60 %, borne basse statistique minimale de 40 % et gain net minimal de 40 €. Le préfiltre de valeur échangée est de 5 000 € par jour ; lorsque Yahoo ne fournit pas les données nécessaires au calcul, le titre est conservé plutôt que rejeté sur une donnée inconnue.
+Le taux TAUX_PRELEVEMENTS est de 19 %. Les frais de courtage modélisés restent distincts : FRAIS_POURCENT vaut 0,35 % par transaction (achat et vente). Le taux de 19 % est une hypothèse appliquée au gain positif après frais, pas une garantie de couverture de la fiscalité individuelle.
 Secrets GitHub requis
 Dans Settings → Secrets and variables → Actions :
-`TELEGRAM_BOT_TOKEN`
-`TELEGRAM_CHAT_ID`
-`GITHUB_TOKEN` est fourni automatiquement par GitHub Actions. Les workflows demandent `contents: write` pour les fichiers JSON et `actions: read` pour récupérer l'artefact du run précédent.
+TELEGRAM_BOT_TOKEN
+TELEGRAM_CHAT_ID
+GITHUB_TOKEN est fourni automatiquement par GitHub Actions. Les workflows demandent contents: write pour les fichiers JSON et actions: read pour retrouver les artefacts des runs précédents.
 Exécution locale
-```bash
 pip install -r requirements.txt
 python agents_bourse.py --run-now
-```
-Pour lancer le scanner sans réseau Yahoo, il faut d'abord disposer d'un dossier d'artefact créé par `collect_market_data.py` :
-```bash
+Pour lancer le scanner sans réseau Yahoo, il faut d'abord créer un artefact local :
 python collect_market_data.py --output-dir pipeline_data --max-runtime 55
 python agents_bourse.py --run-now --offline-data-dir pipeline_data
-```
-Le deuxième appel ne fait aucun appel Yahoo. Le mode offline échoue explicitement si `metadata.json` est absent.
+Le deuxième appel ne fait aucun appel Yahoo. Le mode offline échoue explicitement si metadata.json est absent.
 Limites et précautions
-Les actualités récupérées sont celles que Yahoo met à disposition au moment du premier run ; leur couverture peut varier selon le titre.
-L'analyse de sentiment repose sur un lexique et peut mal interpréter une négation, une ironie ou le contexte d'un article.
-Les probabilités issues du bootstrap ne sont pas des probabilités garanties de rendement futur. Un backtest chronologique indépendant reste nécessaire avant tout usage en argent réel.
+Les actualités récupérées sont celles que Yahoo met à disposition au moment de la collecte ; leur couverture varie selon les titres. L'analyse de sentiment repose sur un lexique et peut mal interpréter une négation, une ironie ou le contexte d'un article. Les probabilités issues du bootstrap ne sont pas des probabilités garanties de rendement futur. Un backtest chronologique indépendant reste nécessaire avant tout usage en argent réel.
 Vérifier les cours, frais réels, liquidité, fiscalité et éligibilité PEA auprès du courtier avant toute décision.
