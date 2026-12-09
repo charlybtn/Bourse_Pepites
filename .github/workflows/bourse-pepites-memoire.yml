@@ -3,13 +3,13 @@ name: Bourse Pepites Memoire
 
 on:
   workflow_dispatch:
+  schedule:
+    - cron: "0 6 * * 1-5"
 
 permissions:
   contents: write
   actions: read
 
-# cron-job.org est le seul déclencheur périodique.
-# Un seul collecteur mémoire à la fois.
 concurrency:
   group: bourse-pepites-memoire-${{ github.ref }}
   cancel-in-progress: false
@@ -59,8 +59,8 @@ jobs:
           PRIX_MIN: "1"
           PRIX_MAX: "250"
           PRE_FILTRE_VALEUR_JOUR_MIN: "5000"
+          VALEUR_JOUR_MIN: "5000"
 
-      # Sauvegarde du cache même en cas d'interruption.
       - name: Sauvegarder le cache boursier meme en cas d'interruption
         if: always()
         uses: actions/cache/save@v4
@@ -71,10 +71,7 @@ jobs:
             cache_bourse.sqlite3-shm
           key: bourse-cache-${{ runner.os }}-${{ github.ref_name }}-${{ github.run_id }}-${{ github.run_attempt }}
 
-      # Un artefact partiel peut être publié pour conserver les données
-      # disponibles et permettre les reprises.
-      # À 0 historique, le collecteur échoue et aucun artefact n'est publié.
-      - name: Publier les donnees pour le second run
+      - name: Publier les donnees pour le scanner
         if: success()
         uses: actions/upload-artifact@v4
         with:
