@@ -1,55 +1,61 @@
+
 name: Bourse Pepites
 
 on:
-  workflow_run:
-    workflows: ["Bourse Pepites Memoire"]
-    types: [completed]
   workflow_dispatch:
+  schedule:
+    - cron: "0 7 * * 1-5"
 
 permissions:
   contents: write
   actions: read
 
-# Evite deux analyses simultanées (notamment les alertes Telegram en double).
 concurrency:
   group: bourse-pepites-scan-${{ github.repository }}
   cancel-in-progress: false
 
 jobs:
   scan:
-    if: ${{ github.event_name == 'workflow_dispatch' || github.event.workflow_run.conclusion == 'success' }}
     runs-on: ubuntu-latest
     timeout-minutes: 60
+
     steps:
       - name: Recuperer le depot
         uses: actions/checkout@v4
-        with:
-          ref: ${{ github.event_name == 'workflow_run' && github.event.workflow_run.head_branch || github.ref_name }}
 
-      # En lancement manuel, retrouver le dernier run mémoire réussi de la
-      # branche choisie, avec un artefact non expiré et âgé de 8 h maximum.
-      - name: Trouver le dernier artefact memoire recent (lancement manuel)
+      - name: Trouver le dernier artefact memoire recent
         id: memory_run
-        if: ${{ github.event_name == 'workflow_dispatch' }}
         uses: actions/github-script@v7
         with:
           script: |
             const branch = context.ref.replace(/^refs\/heads\//, "");
             const now = Date.now();
             const maxAgeMs = 8 * 60 * 60 * 1000;
-            const runs = await github.paginate(github.rest.actions.listWorkflowRuns, {
-              owner: context.repo.owner,
-              repo: context.repo.repo,
-              workflow_id: "bourse-pepites-memoire.yml",
-              branch,
-              status: "success",
-              per_page: 100
-            });
+
+            const runs = await github.paginate(
+              github.rest.actions.listWorkflowRuns,
+              {
+                owner: context.repo.owner,
+                repo: context.repo.repo,
+                workflow_id: "bourse-pepites-memoire.yml",
+                branch,
+                status: "success",
+                per_page: 100
+              }
+            );
 
             for (const run of runs) {
-              const completedAt = new Date(run.updated_at || run.created_at).getTime();
+              const completedAt = new Date(
+                run.updated_at || run.created_at
+              ).getTime();
+
               const ageMs = now - completedAt;
-              if (!Number.isFinite(completedAt) || ageMs < 0 || ageMs > maxAgeMs) continue;
+
+              if (
+                !Number.isFinite(completedAt) ||
+                ageMs < 0 ||
+                ageMs > maxAgeMs
+              ) continue;
 
               const result = await github.rest.actions.listWorkflowRunArtifacts({
                 owner: context.repo.owner,
@@ -57,23 +63,31 @@ jobs:
                 run_id: run.id,
                 per_page: 100
               });
+
               const artifact = result.data.artifacts.find(a =>
                 a.name === "bourse-pepites-market-data" &&
-                !a.expired && new Date(a.expires_at).getTime() > now
+                !a.expired &&
+                new Date(a.expires_at).getTime() > now
               );
+
               if (artifact) {
                 core.setOutput("run_id", String(run.id));
-                core.info(`Artefact mémoire récent trouvé : run ${run.id}, branche ${branch}, âge ${(ageMs / 3600000).toFixed(1)} h.`);
+                core.info(
+                  `Artefact trouvé : run ${run.id}, branche ${branch}, âge ${(ageMs / 3600000).toFixed(1)} h.`
+                );
                 return;
               }
             }
-            throw new Error(`Aucun artefact mémoire réussi, disponible et âgé de 8 h maximum sur la branche ${branch}. Lance d'abord Bourse Pepites Memoire.`);
 
-      - name: Telecharger exactement les donnees du run memoire
+            throw new Error(
+              `Aucun artefact mémoire réussi, disponible et âgé de 8 h maximum sur ${branch}. Lance d'abord Bourse Pepites Memoire.`
+            );
+
+      - name: Telecharger les donnees du run memoire
         uses: actions/download-artifact@v4
         with:
           name: bourse-pepites-market-data
-          run-id: ${{ github.event_name == 'workflow_run' && github.event.workflow_run.id || steps.memory_run.outputs.run_id }}
+          run-id: ${{ steps.memory_run.outputs.run_id }}
           github-token: ${{ secrets.GITHUB_TOKEN }}
           repository: ${{ github.repository }}
           path: pipeline_data
@@ -98,24 +112,50 @@ jobs:
           root = Path("pipeline_data")
           manifest_path = root / "manifest.json"
           metadata_path = root / "metadata.json"
+
           assert manifest_path.is_file(), "manifest.json absent"
           assert metadata_path.is_file(), "metadata.json absent"
-          manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
+
+          manifest = json.loads(
+              manifest_path.read_text(encoding="utf-8")
+          )
+
           created = dt.datetime.fromisoformat(manifest["created_at"])
+
           if created.tzinfo is None:
-              raise SystemExit("Horodatage du manifeste sans fuseau horaire : refus de l'artefact")
-          age = dt.datetime.now(dt.timezone.utc) - created.astimezone(dt.timezone.utc)
+              raise SystemExit(
+                  "Horodatage du manifeste sans fuseau horaire"
+              )
+
+          age = (
+              dt.datetime.now(dt.timezone.utc)
+              - created.astimezone(dt.timezone.utc)
+          )
+
           if age < dt.timedelta(minutes=-5) or age > dt.timedelta(hours=8):
-              raise SystemExit(f"Artefact trop ancien ou horodatage incohérent : {age}")
+              raise SystemExit(
+                  f"Artefact trop ancien ou horodatage incohérent : {age}"
+              )
+
           histories = list((root / "histories").glob("*.csv.gz"))
+
           if not histories:
-              raise SystemExit("Aucun historique fourni : le scanner ne sera pas lancé")
+              raise SystemExit(
+                  "Aucun historique fourni : scanner non lancé"
+              )
+
           if int(manifest.get("histories_available", 0)) != len(histories):
-              raise SystemExit("Le nombre d'historiques ne correspond pas au manifeste")
-          print({"manifest": manifest, "histories_files": len(histories)})
+              raise SystemExit(
+                  "Le nombre d'historiques ne correspond pas au manifeste"
+              )
+
+          print({
+              "manifest": manifest,
+              "histories_files": len(histories)
+          })
           PY
 
-      - name: Lancer le scanner strictement hors ligne (aucun appel Yahoo)
+      - name: Lancer le scanner strictement hors ligne
         run: python agents_bourse.py --run-now --offline-data-dir pipeline_data --max-runtime 55
         env:
           TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
@@ -125,18 +165,20 @@ jobs:
           BUDGET_PAR_TRADE: "250"
           TAUX_PRELEVEMENTS: "0.19"
           DUREE_MAX_MINUTES: "55"
-          VALEUR_JOUR_MIN: "10000"
+          VALEUR_JOUR_MIN: "5000"
           SCREENER_WORKERS: "2"
           TAILLE_LOT_TELECHARGEMENT: "50"
 
       - name: Sauvegarder les fichiers de suivi
         if: always()
         env:
-          TARGET_BRANCH: ${{ github.event_name == 'workflow_run' && github.event.workflow_run.head_branch || github.ref_name }}
+          TARGET_BRANCH: ${{ github.ref_name }}
         run: |
           git config user.name "github-actions[bot]"
           git config user.email "github-actions[bot]@users.noreply.github.com"
-          git add suivi.json memoire_alertes.json derniere_execution.json etat_scan_progression.json
+
+          git add suivi.json memoire_alertes.json memoire_rejets_24h.json derniere_execution.json etat_scan_progression.json
+
           if ! git diff --cached --quiet; then
             git commit -m "Mise a jour automatique suivi et progression"
             git pull --rebase origin "$TARGET_BRANCH"
