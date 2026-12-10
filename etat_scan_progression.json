@@ -1,7 +1,7 @@
 {
   "version": 3,
   "cree_le": "2026-12-10T21:06:30.222095+01:00",
-  "curseur": 600,
+  "curseur": 650,
   "candidats": [
     "013C.F",
     "04Q.DE",
@@ -2060,7 +2060,31 @@
     "DIGIA.HE",
     "DIM.PA",
     "DIMAND.AT",
-    "DIS.MI"
+    "DIS.MI",
+    "E7S.DE",
+    "EHI.MI",
+    "DLG.MI",
+    "DMP.DE",
+    "DNQ.F",
+    "DRW3.DE",
+    "DRW8.DE",
+    "DTG.DE",
+    "DTG.F",
+    "DWD.DE",
+    "DWS.DE",
+    "DWS.F",
+    "EBO.DE",
+    "EBROM.MC",
+    "EBS.VI",
+    "EC.PA",
+    "EDEN.PA",
+    "EDGA.F",
+    "EDP.LS",
+    "EDPR.LS",
+    "EDR.MC",
+    "EEE.AT",
+    "EG7.IR",
+    "EGL.LS"
   ],
   "a_verifier": [
     "0007H.PA",
@@ -195860,5 +195884,5 @@
     "unknown_spread": 660,
     "duplicate_isin": 0
   },
-  "mis_a_jour": "2026-12-10T22:18:22.232553+01:00"
+  "mis_a_jour": "2026-12-10T22:24:17.269637+01:00"
 }
