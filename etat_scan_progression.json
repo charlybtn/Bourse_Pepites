@@ -1,7 +1,7 @@
 {
   "version": 3,
   "cree_le": "2026-12-10T21:06:30.222095+01:00",
-  "curseur": 650,
+  "curseur": 700,
   "candidats": [
     "013C.F",
     "04Q.DE",
@@ -2084,7 +2084,28 @@
     "EDR.MC",
     "EEE.AT",
     "EG7.IR",
-    "EGL.LS"
+    "EGL.LS",
+    "EKI.PA",
+    "EKT.DE",
+    "EL.PA",
+    "ELAA.DE",
+    "ELE.MC",
+    "ELHA.AT",
+    "ELLAKTOR.AT",
+    "ELN.MI",
+    "ELPE.AT",
+    "ENENTO.HE",
+    "ENGI.PA",
+    "ENI.DE",
+    "ENI.F",
+    "ENI.MI",
+    "ENRGY.BR",
+    "ENX.PA",
+    "EOAN.DE",
+    "EOAN.F",
+    "EQUI.MI",
+    "ERAG.DE",
+    "ERF.PA"
   ],
   "a_verifier": [
     "0007H.PA",
@@ -195884,5 +195905,5 @@
     "unknown_spread": 660,
     "duplicate_isin": 0
   },
-  "mis_a_jour": "2026-12-10T22:24:17.269637+01:00"
+  "mis_a_jour": "2026-12-10T22:29:57.602499+01:00"
 }
