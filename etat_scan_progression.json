@@ -1,7 +1,7 @@
 {
   "version": 3,
   "cree_le": "2026-12-10T21:06:30.222095+01:00",
-  "curseur": 150,
+  "curseur": 200,
   "candidats": [
     "013C.F",
     "04Q.DE",
@@ -1841,7 +1841,30 @@
     "AALB.AS",
     "ABCA.PA",
     "ABI.BR",
-    "ABL.DE"
+    "ABL.DE",
+    "ABN.AS",
+    "AC.PA",
+    "ACS.MC",
+    "AD.AS",
+    "ADI1.DE",
+    "ADMCM.HE",
+    "ADMIE.AT",
+    "ADN1.DE",
+    "ADS.DE",
+    "ADS.F",
+    "ADV.MI",
+    "AE9.F",
+    "AEIN.DE",
+    "AEM.AT",
+    "AENA.MC",
+    "AF.PA",
+    "AFX.DE",
+    "AG1.DE",
+    "AGN.AS",
+    "AGR.VI",
+    "AGS.BR",
+    "AHLA.DE",
+    "AHOG.DE"
   ],
   "a_verifier": [
     "0007H.PA",
@@ -195641,5 +195664,5 @@
     "unknown_spread": 660,
     "duplicate_isin": 0
   },
-  "mis_a_jour": "2026-12-10T21:24:05.417165+01:00"
+  "mis_a_jour": "2026-12-10T21:30:15.426015+01:00"
 }
