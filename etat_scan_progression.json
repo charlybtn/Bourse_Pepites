@@ -1,7 +1,7 @@
 {
   "version": 3,
   "cree_le": "2026-12-10T21:06:30.222095+01:00",
-  "curseur": 850,
+  "curseur": 900,
   "candidats": [
     "013C.F",
     "04Q.DE",
@@ -2166,7 +2166,34 @@
     "GNFT.PA",
     "GOFORE.HE",
     "GS2C.DE",
-    "GS71.DE"
+    "GS71.DE",
+    "H7B.DE",
+    "GSP.MI",
+    "GTT.PA",
+    "GU81.DE",
+    "GUI.DE",
+    "GVR.IR",
+    "GVS.MI",
+    "GXI.DE",
+    "GZF.DE",
+    "GZF.F",
+    "H6D0.DE",
+    "HAL.AS",
+    "HAL.DE",
+    "HAVAS.AS",
+    "HBH.DE",
+    "HBM.HM",
+    "HEALTH.HE",
+    "HEI.DE",
+    "HEI.F",
+    "HEIA.AS",
+    "HEIO.AS",
+    "HEN.DE",
+    "HEN3.DE",
+    "HIK.MI",
+    "HKFOODS.HE",
+    "HLAG.DE",
+    "HLBN.DE"
   ],
   "a_verifier": [
     "0007H.PA",
@@ -195966,5 +195993,5 @@
     "unknown_spread": 660,
     "duplicate_isin": 0
   },
-  "mis_a_jour": "2026-12-10T22:45:12.973409+01:00"
+  "mis_a_jour": "2026-12-10T22:52:08.432655+01:00"
 }
