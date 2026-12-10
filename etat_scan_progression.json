@@ -1,7 +1,7 @@
 {
   "version": 3,
   "cree_le": "2026-12-10T21:06:30.222095+01:00",
-  "curseur": 1150,
+  "curseur": 1200,
   "candidats": [
     "013C.F",
     "04Q.DE",
@@ -2312,7 +2312,33 @@
     "MVC.MC",
     "NA9.DE",
     "NAE.PA",
-    "NDA-FI.HE"
+    "NDA-FI.HE",
+    "NDT.MI",
+    "NDX1.DE",
+    "NDX1.F",
+    "NESR.F",
+    "NEXI.MI",
+    "NEXTA.BR",
+    "NFC.DE",
+    "NK.PA",
+    "NKE.DE",
+    "NKE.F",
+    "NMM.DE",
+    "NMM.F",
+    "NN.AS",
+    "NNGF.DE",
+    "NNN1.F",
+    "NNO2.VI",
+    "NOA3.F",
+    "NOT.DE",
+    "NOT.F",
+    "NOV.DE",
+    "NOV.F",
+    "NOVA.F",
+    "NRO.PA",
+    "NSI.AS",
+    "NTH.MC",
+    "NTO.F"
   ],
   "a_verifier": [
     "0007H.PA",
@@ -196112,5 +196138,5 @@
     "unknown_spread": 660,
     "duplicate_isin": 0
   },
-  "mis_a_jour": "2026-12-10T23:21:14.873725+01:00"
+  "mis_a_jour": "2026-12-10T23:28:09.989607+01:00"
 }
