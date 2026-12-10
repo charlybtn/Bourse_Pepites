@@ -1,7 +1,7 @@
 {
   "version": 3,
   "cree_le": "2026-12-10T21:06:30.222095+01:00",
-  "curseur": 250,
+  "curseur": 300,
   "candidats": [
     "013C.F",
     "04Q.DE",
@@ -1887,7 +1887,30 @@
     "ALHEX.PA",
     "ALHG.PA",
     "ALHGR.PA",
-    "ALICA.PA"
+    "ALICA.PA",
+    "ALMS.MI",
+    "ALN4.PA",
+    "ALRIS.PA",
+    "ALLFG.AS",
+    "ALLIX.PA",
+    "ALMA.HE",
+    "ALNT.MC",
+    "ALPHA.AT",
+    "ALSOG.PA",
+    "ALTHX.PA",
+    "ALUNI.PA",
+    "ALVU.PA",
+    "ALWEC.PA",
+    "AMAG.VI",
+    "AMP.MC",
+    "AMS.MC",
+    "AMUN.PA",
+    "AMZ.DE",
+    "AMZ.F",
+    "AMZN.VI",
+    "ANA.MC",
+    "ANDR.VI",
+    "ANDRO.AT"
   ],
   "a_verifier": [
     "0007H.PA",
@@ -195687,5 +195710,5 @@
     "unknown_spread": 660,
     "duplicate_isin": 0
   },
-  "mis_a_jour": "2026-12-10T21:36:10.442118+01:00"
+  "mis_a_jour": "2026-12-10T21:41:35.485738+01:00"
 }
