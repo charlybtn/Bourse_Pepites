@@ -401,10 +401,10 @@ def main() -> int:
                 if bp.YAHOO_CIRCUIT_OPEN or YAHOO_CIRCUIT_OPEN:
                     failed.extend(sym for sym, _ in history_items[history_index:])
                     break
-            except Exception as exc:
+            except Exception:
                 errors["serialize_or_enrich"] = errors.get("serialize_or_enrich", 0) + 1
                 failed.append(symbol)
-                LOG.warning("Préparation des données impossible %s (%s)", symbol, type(exc).__name__)
+                LOG.exception("Préparation des données impossible pour %s", symbol)
 
         metadata_path.write_text(json.dumps(metadata, ensure_ascii=False, default=str), encoding="utf-8")
         new_processed_in_batch = sum(1 for symbol in batch if symbol not in retry_set)
