@@ -1,7 +1,7 @@
 {
   "version": 3,
   "cree_le": "2026-12-10T21:06:30.222095+01:00",
-  "curseur": 950,
+  "curseur": 1000,
   "candidats": [
     "013C.F",
     "04Q.DE",
@@ -2214,7 +2214,29 @@
     "INDB.MI",
     "INF1T.TL",
     "INGA.AS",
-    "INH.DE"
+    "INH.DE",
+    "IQMX.HE",
+    "INLIF.AT",
+    "INN1.DE",
+    "INN1.F",
+    "INW.MI",
+    "IOS.DE",
+    "IOT.MI",
+    "IPN.PA",
+    "IRES.IR",
+    "ITB.DE",
+    "ITD.MI",
+    "ITP.PA",
+    "ITX.MC",
+    "IVU.DE",
+    "IXD1.DE",
+    "JMT.LS",
+    "JNJ.DE",
+    "JNJ.F",
+    "JST.DE",
+    "KALMAR.HE",
+    "KBCA.BR",
+    "KCR.HE"
   ],
   "a_verifier": [
     "0007H.PA",
@@ -196014,5 +196036,5 @@
     "unknown_spread": 660,
     "duplicate_isin": 0
   },
-  "mis_a_jour": "2026-12-10T22:56:49.113173+01:00"
+  "mis_a_jour": "2026-12-10T23:02:29.702398+01:00"
 }
