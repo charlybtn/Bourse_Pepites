@@ -1,7 +1,7 @@
 {
   "version": 3,
   "cree_le": "2026-12-10T21:06:30.222095+01:00",
-  "curseur": 300,
+  "curseur": 350,
   "candidats": [
     "013C.F",
     "04Q.DE",
@@ -1910,7 +1910,24 @@
     "AMZN.VI",
     "ANA.MC",
     "ANDR.VI",
-    "ANDRO.AT"
+    "ANDRO.AT",
+    "ANT.VI",
+    "AP4N.DE",
+    "ANTIN.PA",
+    "APG1L.VS",
+    "ARN.MI",
+    "ARRD.DE",
+    "ASC.MI",
+    "ASCO.AT",
+    "ASRNL.AS",
+    "ASY.PA",
+    "ATE.PA",
+    "ATEME.PA",
+    "ATRAV.HE",
+    "AXA.DE",
+    "AXA.F",
+    "AZE.BR",
+    "AZM.MI"
   ],
   "a_verifier": [
     "0007H.PA",
@@ -195710,5 +195727,5 @@
     "unknown_spread": 660,
     "duplicate_isin": 0
   },
-  "mis_a_jour": "2026-12-10T21:41:35.485738+01:00"
+  "mis_a_jour": "2026-12-10T21:45:45.793696+01:00"
 }
