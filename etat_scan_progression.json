@@ -1,7 +1,7 @@
 {
   "version": 3,
   "cree_le": "2026-12-10T21:06:30.222095+01:00",
-  "curseur": 400,
+  "curseur": 450,
   "candidats": [
     "013C.F",
     "04Q.DE",
@@ -1959,7 +1959,33 @@
     "BIM.PA",
     "BIOBV.HE",
     "BIRG.IR",
-    "BITTI.HE"
+    "BITTI.HE",
+    "BW9.DE",
+    "BW9.F",
+    "BW9.SG",
+    "BKT.MC",
+    "BMAG.VI",
+    "BMED.MI",
+    "BMPS.MI",
+    "BMT.DE",
+    "BMT.F",
+    "BN.PA",
+    "BNP.DE",
+    "BNP.F",
+    "BNP.PA",
+    "BOCHGR.AT",
+    "BOSS.DE",
+    "BOY.DE",
+    "BPE5.DE",
+    "BRE.MI",
+    "BRM.DE",
+    "BSL.DE",
+    "BSN.DE",
+    "BSP.DE",
+    "BSX.DE",
+    "BVB.DE",
+    "BZU.MI",
+    "C5H.IR"
   ],
   "a_verifier": [
     "0007H.PA",
@@ -195759,5 +195785,5 @@
     "unknown_spread": 660,
     "duplicate_isin": 0
   },
-  "mis_a_jour": "2026-12-10T21:53:26.645014+01:00"
+  "mis_a_jour": "2026-12-10T21:59:37.037199+01:00"
 }
