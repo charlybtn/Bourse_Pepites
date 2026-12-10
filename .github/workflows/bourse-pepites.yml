@@ -2,8 +2,10 @@ name: Bourse Pepites
 
 on:
   workflow_dispatch:
-  schedule:
-    - cron: "0 7 * * 1-5"
+  workflow_run:
+    workflows: ["Bourse Pepites Memoire"]
+    types: [completed]
+    branches: [main]
 
 permissions:
   contents: write
@@ -27,9 +29,20 @@ jobs:
         uses: actions/github-script@v7
         with:
           script: |
-            const branch = context.ref.replace(/^refs\/heads\//, "");
+            const branch = context.eventName === "workflow_run"
+              ? context.payload.workflow_run.head_branch
+              : context.ref.replace(/^refs\\/heads\\//, "");
             const now = Date.now();
             const maxAgeMs = 48 * 60 * 60 * 1000;
+            const triggeredRunId = context.eventName === "workflow_run"
+              ? context.payload.workflow_run.id
+              : null;
+
+            if (triggeredRunId) {
+              core.setOutput("run_id", String(triggeredRunId));
+              core.info(`Déclenchement automatique : utilisation de l'artefact du run mémoire ${triggeredRunId}.`);
+              return;
+            }
 
             const waitDeadline = Date.now() + 240 * 60 * 1000;
             let latestRun;
