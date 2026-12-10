@@ -1,7 +1,7 @@
 {
   "version": 3,
   "cree_le": "2026-12-10T21:06:30.222095+01:00",
-  "curseur": 750,
+  "curseur": 800,
   "candidats": [
     "013C.F",
     "04Q.DE",
@@ -2128,7 +2128,27 @@
     "FAE.MI",
     "FAGR.BR",
     "FCT.MI",
-    "FDR.MC"
+    "FDR.MC",
+    "FLH0.DE",
+    "FER.MC",
+    "FERGR.AS",
+    "FFARM.AS",
+    "FIA1S.HE",
+    "FIE.DE",
+    "FLUX.BR",
+    "FNTN.DE",
+    "FNTN.F",
+    "FO8.F",
+    "FORTUM.HE",
+    "FP.VI",
+    "FP3.F",
+    "FPE.DE",
+    "FPE3.DE",
+    "FQT.DE",
+    "FRAMERY.HE",
+    "FRE.DE",
+    "FRE.F",
+    "FSKRS.HE"
   ],
   "a_verifier": [
     "0007H.PA",
@@ -195928,5 +195948,5 @@
     "unknown_spread": 660,
     "duplicate_isin": 0
   },
-  "mis_a_jour": "2026-12-10T22:35:37.607022+01:00"
+  "mis_a_jour": "2026-12-10T22:40:47.804986+01:00"
 }
