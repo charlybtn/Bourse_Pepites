@@ -1,7 +1,7 @@
 {
   "version": 3,
   "cree_le": "2026-12-10T21:06:30.222095+01:00",
-  "curseur": 550,
+  "curseur": 600,
   "candidats": [
     "013C.F",
     "04Q.DE",
@@ -2037,7 +2037,30 @@
     "CSA.F",
     "CSH.DE",
     "CTH1V.HE",
-    "CTP2.DE"
+    "CTP2.DE",
+    "DIGIS.MC",
+    "CTT.LS",
+    "CTY1S.HE",
+    "CVC.AS",
+    "CWC.DE",
+    "CY4.MI",
+    "CYB.MI",
+    "D2MN.F",
+    "DAP.DE",
+    "DAP.F",
+    "DBA.MI",
+    "DBK.DE",
+    "DBK.F",
+    "DEC.PA",
+    "DEZ.DE",
+    "DHL.DE",
+    "DHL.F",
+    "DIA.MC",
+    "DIA.MI",
+    "DIGIA.HE",
+    "DIM.PA",
+    "DIMAND.AT",
+    "DIS.MI"
   ],
   "a_verifier": [
     "0007H.PA",
@@ -195837,5 +195860,5 @@
     "unknown_spread": 660,
     "duplicate_isin": 0
   },
-  "mis_a_jour": "2026-12-10T22:12:27.277861+01:00"
+  "mis_a_jour": "2026-12-10T22:18:22.232553+01:00"
 }
