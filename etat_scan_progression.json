@@ -1,7 +1,7 @@
 {
   "version": 3,
   "cree_le": "2026-12-10T21:06:30.222095+01:00",
-  "curseur": 200,
+  "curseur": 250,
   "candidats": [
     "013C.F",
     "04Q.DE",
@@ -1864,7 +1864,30 @@
     "AGR.VI",
     "AGS.BR",
     "AHLA.DE",
-    "AHOG.DE"
+    "AHOG.DE",
+    "ALDAT.PA",
+    "AI.PA",
+    "AIA.AT",
+    "AIL.DE",
+    "AIL.F",
+    "AIR.DE",
+    "AIR.F",
+    "AIR.MC",
+    "AIR.PA",
+    "AIR.VI",
+    "AKZA.AS",
+    "ALBBV.HE",
+    "ALBFR.PA",
+    "ALD0.DE",
+    "ALD0.F",
+    "ALDEL.PA",
+    "ALDLT.PA",
+    "ALFPC.PA",
+    "ALGIL.PA",
+    "ALHEX.PA",
+    "ALHG.PA",
+    "ALHGR.PA",
+    "ALICA.PA"
   ],
   "a_verifier": [
     "0007H.PA",
@@ -195664,5 +195687,5 @@
     "unknown_spread": 660,
     "duplicate_isin": 0
   },
-  "mis_a_jour": "2026-12-10T21:30:15.426015+01:00"
+  "mis_a_jour": "2026-12-10T21:36:10.442118+01:00"
 }
