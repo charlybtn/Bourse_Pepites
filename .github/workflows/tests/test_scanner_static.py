@@ -111,10 +111,10 @@ def test_collector_advances_cursor_without_recounting_previous_batches():
     assert "sum(1 for symbol in processed_symbols" not in source
 
 
-def test_memory_workflow_is_manual_and_weekday_cron():
+def test_memory_workflow_is_manual_and_not_github_scheduled():
     source = (ROOT / ".github/workflows/bourse-pepites-memoire.yml").read_text(encoding="utf-8")
     assert "workflow_dispatch:" in source
-    assert 'cron: "0 */3 * * *"' in source
+    assert 'schedule:' not in source
     assert 'group: bourse-pepites-memoire-${{ github.repository }}' in source
     assert 'cancel-in-progress: false' in source
     assert 'CACHE_TTL_HEURES: "48"' in source
@@ -126,6 +126,8 @@ def test_memory_workflow_is_manual_and_weekday_cron():
 def test_scanner_is_manual_and_uses_a_recent_memory_artifact():
     source = (ROOT / ".github/workflows/bourse-pepites.yml").read_text(encoding="utf-8")
     assert "workflow_dispatch:" in source
+    assert "workflow_run:" in source
+    assert 'workflows: ["Bourse Pepites Memoire"]' in source
     assert "listWorkflowRuns" in source
     assert "maxAgeMs = 48 * 60 * 60 * 1000" in source
     assert "run_id: run.id" in source
@@ -195,9 +197,9 @@ def test_yahoo_circuit_breaker_is_persistent_and_three_hours():
 
 def test_history_download_is_sequential_and_small_batch():
     source = (ROOT / "agents_bourse.py").read_text(encoding="utf-8")
-    assert 'TAILLE_LOT_TELECHARGEMENT", 20, 10' in source
+    assert 'TAILLE_LOT_TELECHARGEMENT", 10, 10' in source
     assert 'SCREENER_WORKERS", 6, 1' not in source
-    assert 'time.sleep(2.0)' in source
+    assert 'YAHOO_MIN_INTERVAL_SECONDS' in source and 'wait_for_yahoo_request' in source
     assert 'threads=False' in source
 
 
@@ -279,3 +281,45 @@ def test_memory_workflow_exposes_one_time_universe_reset():
     assert "--reset-universe" in workflow
     assert 'parser.add_argument(\n        "--reset-universe", action="store_true"' in collector
     assert "load_scan_universe(force_reset=args.reset_universe)" in collector
+
+
+
+def test_yahoo_calls_share_a_five_second_minimum_interval():
+    source = (ROOT / "agents_bourse.py").read_text(encoding="utf-8")
+    collector = (ROOT / "collect_market_data.py").read_text(encoding="utf-8")
+    assert 'YAHOO_INTERVALLE_MIN_SECONDES", "5.0"' in source
+    assert "wait_for_yahoo_request(f\"screener" in source
+    assert "wait_for_yahoo_request(f\"historiques lot" in source
+    assert 'wait_for_yahoo_request(f"fondamentaux' in source
+    assert 'wait_for_yahoo_request(f"actualités' in collector
+
+
+def test_generic_news_errors_do_not_open_the_persistent_yahoo_circuit():
+    source = (ROOT / "collect_market_data.py").read_text(encoding="utf-8")
+    fn = source.split("def fetch_news", 1)[1].split("\ndef ", 1)[0]
+    assert "if bp.is_yahoo_rate_limit_error(exc):" in fn
+    assert "YAHOO_CIRCUIT_OPEN = True" in fn
+    assert "bp.YAHOO_CIRCUIT_OPEN = True" not in fn
+
+
+def test_generic_fundamental_errors_do_not_open_the_yahoo_circuit():
+    source = (ROOT / "collect_market_data.py").read_text(encoding="utf-8")
+    fn = source.split("fundamentals = bp.get_fundamental_info", 1)[1].split("news = fetch_news", 1)[0]
+    assert "if bp.is_yahoo_rate_limit_error(exc):" in fn
+    assert "bp.YAHOO_CIRCUIT_OPEN = True" not in fn
+
+
+def test_empty_history_response_does_not_create_persistent_three_hour_cooldown():
+    source = (ROOT / "agents_bourse.py").read_text(encoding="utf-8")
+    fn = source.split("def download_histories", 1)[1].split("def get_short_description", 1)[0]
+    assert 'raw is None or raw.empty' in fn
+    assert 'YAHOO_CIRCUIT_OPEN = True' in fn
+    assert 'open_yahoo_circuit("réponse historique vide' not in fn
+
+
+def test_memory_workflow_is_manual_and_not_github_scheduled():
+    source = (ROOT / ".github/workflows/bourse-pepites-memoire.yml").read_text(encoding="utf-8")
+    assert "workflow_dispatch:" in source
+    assert "schedule:" not in source
+    assert 'TAILLE_LOT_TELECHARGEMENT: "10"' in source
+    assert 'YAHOO_INTERVALLE_MIN_SECONDES: "5"' in source
