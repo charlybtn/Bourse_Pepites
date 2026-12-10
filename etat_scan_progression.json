@@ -1,7 +1,7 @@
 {
   "version": 3,
   "cree_le": "2026-12-10T21:06:30.222095+01:00",
-  "curseur": 1250,
+  "curseur": 1300,
   "candidats": [
     "013C.F",
     "04Q.DE",
@@ -2352,7 +2352,41 @@
     "OS.MI",
     "OVH.PA",
     "P911.DE",
-    "P911.F"
+    "P911.F",
+    "PFS0.DE",
+    "PAT.DE",
+    "PBB.DE",
+    "PCE1.DE",
+    "PCE1.F",
+    "PCZ.DE",
+    "PEP.DE",
+    "PEP.F",
+    "PER.DE",
+    "PFE.DE",
+    "PFE.F",
+    "PFE.VI",
+    "PFV.DE",
+    "PHI1.DE",
+    "PHIA.AS",
+    "PHIA.VI",
+    "PHM7.DE",
+    "PHM7.F",
+    "PIRC.MI",
+    "PJXB.F",
+    "PJXC.F",
+    "PLAT.AT",
+    "PLNW.PA",
+    "PLTR.VI",
+    "PLX.PA",
+    "PMT.MI",
+    "PNE3.DE",
+    "PON1V.HE",
+    "POS.VI",
+    "POST.VI",
+    "POSTI.HE",
+    "PPA.AT",
+    "PPC.AT",
+    "PPX.DE"
   ],
   "a_verifier": [
     "0007H.PA",
@@ -196152,5 +196186,5 @@
     "unknown_spread": 660,
     "duplicate_isin": 0
   },
-  "mis_a_jour": "2026-12-10T23:32:05.355639+01:00"
+  "mis_a_jour": "2026-12-10T23:38:00.314415+01:00"
 }
