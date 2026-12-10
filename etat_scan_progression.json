@@ -1,7 +1,7 @@
 {
   "version": 3,
   "cree_le": "2026-12-10T21:06:30.222095+01:00",
-  "curseur": 1100,
+  "curseur": 1150,
   "candidats": [
     "013C.F",
     "04Q.DE",
@@ -2283,7 +2283,36 @@
     "MEMS.PA",
     "MERUS.HE",
     "METSO.HE",
-    "MF.PA"
+    "MF.PA",
+    "MIGA.DE",
+    "MSTR.VI",
+    "NBIS.VI",
+    "MFEB.MI",
+    "MGS.MI",
+    "MICC.AS",
+    "MIKO.BR",
+    "MLP.DE",
+    "MMB.PA",
+    "MMM.DE",
+    "MMT.PA",
+    "MODU.HE",
+    "MOH.AT",
+    "MOL.MI",
+    "MONT.BR",
+    "MOTO.AT",
+    "MPCG.DE",
+    "MRK.DE",
+    "MRK.F",
+    "MRN.PA",
+    "MT.AS",
+    "MT.VI",
+    "MTU.PA",
+    "MULT.DE",
+    "MUX.DE",
+    "MVC.MC",
+    "NA9.DE",
+    "NAE.PA",
+    "NDA-FI.HE"
   ],
   "a_verifier": [
     "0007H.PA",
@@ -196083,5 +196112,5 @@
     "unknown_spread": 660,
     "duplicate_isin": 0
   },
-  "mis_a_jour": "2026-12-10T23:14:19.690975+01:00"
+  "mis_a_jour": "2026-12-10T23:21:14.873725+01:00"
 }
