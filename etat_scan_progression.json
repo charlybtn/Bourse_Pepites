@@ -1,7 +1,7 @@
 {
   "version": 3,
   "cree_le": "2026-12-10T21:06:30.222095+01:00",
-  "curseur": 450,
+  "curseur": 500,
   "candidats": [
     "013C.F",
     "04Q.DE",
@@ -1985,7 +1985,31 @@
     "BSX.DE",
     "BVB.DE",
     "BZU.MI",
-    "C5H.IR"
+    "C5H.IR",
+    "CATL.VI",
+    "CAF.MC",
+    "CAF.PA",
+    "CALT.MI",
+    "CAP.PA",
+    "CAPMAN.HE",
+    "CARM.PA",
+    "CBAV.MC",
+    "CBHD.DE",
+    "CCC3.DE",
+    "CCC3.F",
+    "CCC3.SG",
+    "CDG.MI",
+    "CDM1.DE",
+    "CE.MI",
+    "CEC.DE",
+    "CED.MI",
+    "CELL.MI",
+    "CEM.MI",
+    "CHV.DE",
+    "CHV.F",
+    "CIRC.MI",
+    "CIS.F",
+    "CITYVA.HE"
   ],
   "a_verifier": [
     "0007H.PA",
@@ -195785,5 +195809,5 @@
     "unknown_spread": 660,
     "duplicate_isin": 0
   },
-  "mis_a_jour": "2026-12-10T21:59:37.037199+01:00"
+  "mis_a_jour": "2026-12-10T22:05:47.220456+01:00"
 }
