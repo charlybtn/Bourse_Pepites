@@ -1,7 +1,7 @@
 {
   "version": 3,
   "cree_le": "2026-12-10T21:06:30.222095+01:00",
-  "curseur": 900,
+  "curseur": 950,
   "candidats": [
     "013C.F",
     "04Q.DE",
@@ -2193,7 +2193,28 @@
     "HIK.MI",
     "HKFOODS.HE",
     "HLAG.DE",
-    "HLBN.DE"
+    "HLBN.DE",
+    "HOOD.VI",
+    "HY9.F",
+    "I1V.DE",
+    "IC1H.DE",
+    "HRPK.DE",
+    "HTO.AT",
+    "HYQ.DE",
+    "IAG.MC",
+    "IBE.MC",
+    "IBE1.DE",
+    "IBE1.F",
+    "ICOS.MI",
+    "ICP1V.HE",
+    "IEG.MI",
+    "IES.F",
+    "ILM1.DE",
+    "IMCD.AS",
+    "INDB.MI",
+    "INF1T.TL",
+    "INGA.AS",
+    "INH.DE"
   ],
   "a_verifier": [
     "0007H.PA",
@@ -195993,5 +196014,5 @@
     "unknown_spread": 660,
     "duplicate_isin": 0
   },
-  "mis_a_jour": "2026-12-10T22:52:08.432655+01:00"
+  "mis_a_jour": "2026-12-10T22:56:49.113173+01:00"
 }
