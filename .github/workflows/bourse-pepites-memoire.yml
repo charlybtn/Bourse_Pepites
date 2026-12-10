@@ -68,7 +68,7 @@ jobs:
           CACHE_TTL_HEURES: "48"
           DUREE_MAX_MINUTES: "170"
           SCREENER_WORKERS: "1"
-          TAILLE_LOT_TELECHARGEMENT: "50"
+          TAILLE_LOT_TELECHARGEMENT: "10"
           YAHOO_INTERVALLE_MIN_SECONDES: "5"
           PRIX_MIN: "1"
           PRIX_MAX: "250"
