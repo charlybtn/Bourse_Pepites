@@ -66,15 +66,20 @@ def fetch_news(symbol: str) -> list[dict]:
     if YAHOO_CIRCUIT_OPEN or bp.YAHOO_CIRCUIT_OPEN:
         return []
     try:
+        bp.wait_for_yahoo_request(f"actualités {symbol}")
         raw = yf.Ticker(symbol).news or []
     except Exception as exc:
         NEWS_FETCH_FAILED.add(symbol)
-        LOG.warning("Actualités indisponibles pour %s (%s)", symbol, type(exc).__name__)
-        YAHOO_CIRCUIT_OPEN = True
-        bp.YAHOO_CIRCUIT_OPEN = True
+        LOG.exception("Actualités indisponibles pour %s", symbol)
         if bp.is_yahoo_rate_limit_error(exc):
+            YAHOO_CIRCUIT_OPEN = True
             bp.open_yahoo_circuit(f"actualités {symbol}: {type(exc).__name__}: {exc}")
-        LOG.error("Erreur Yahoo pendant les actualités : arrêt de l'enrichissement")
+        else:
+            LOG.warning(
+                "Échec non classé des actualités pour %s : le titre reste traitable "
+                "et les autres appels Yahoo ne sont pas bloqués",
+                symbol,
+            )
         return []
     result = []
     for item in raw:
@@ -384,13 +389,11 @@ def main() -> int:
                 try:
                     fundamentals = bp.get_fundamental_info(symbol)
                 except Exception as exc:
-                    LOG.warning("Fondamentaux indisponibles %s (%s)", symbol, type(exc).__name__)
+                    LOG.exception("Fondamentaux indisponibles pour %s", symbol)
                     fundamentals = {}
                     fundamentals_failed = True
                     if bp.is_yahoo_rate_limit_error(exc):
                         bp.open_yahoo_circuit(f"fondamentaux {symbol}: {type(exc).__name__}: {exc}")
-                    else:
-                        bp.YAHOO_CIRCUIT_OPEN = True
                 if bp.YAHOO_CIRCUIT_OPEN or YAHOO_CIRCUIT_OPEN:
                     failed.extend(sym for sym, _ in history_items[history_index:])
                     break
