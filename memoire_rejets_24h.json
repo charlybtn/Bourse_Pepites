@@ -1,7 +1,7 @@
 {
   "version": 1,
   "ttl_hours": 24,
-  "updated_at": "2026-12-10T00:01:29.690070+01:00",
+  "updated_at": "2026-12-10T12:01:20.807387+01:00",
   "tickers": {
     "0RDV.IL": {
       "rejected_at": "2026-12-09T12:01:20.931407+01:00",
@@ -3222,6 +3222,16 @@
       "rejected_at": "2026-12-10T00:01:29.363115+01:00",
       "expires_at": "2026-12-11T00:01:29.363115+01:00",
       "reason": "below_technical_score"
+    },
+    "3B5.F": {
+      "rejected_at": "2026-12-10T12:01:20.577420+01:00",
+      "expires_at": "2026-12-11T12:01:20.577420+01:00",
+      "reason": "below_probability_or_lower_bound"
+    },
+    "3IC.SG": {
+      "rejected_at": "2026-12-10T12:01:20.590810+01:00",
+      "expires_at": "2026-12-11T12:01:20.590810+01:00",
+      "reason": "below_probability_or_lower_bound"
     }
   }
 }
