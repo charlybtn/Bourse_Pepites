@@ -1,7 +1,7 @@
 {
   "version": 3,
   "cree_le": "2026-12-10T21:06:30.222095+01:00",
-  "curseur": 800,
+  "curseur": 850,
   "candidats": [
     "013C.F",
     "04Q.DE",
@@ -2148,7 +2148,25 @@
     "FRAMERY.HE",
     "FRE.DE",
     "FRE.F",
-    "FSKRS.HE"
+    "FSKRS.HE",
+    "FTG.VI",
+    "G7W.DE",
+    "G.MI",
+    "G1A.DE",
+    "G24.DE",
+    "GAM.PA",
+    "GBLB.BR",
+    "GE.MI",
+    "GEKTERNA.AT",
+    "GET.PA",
+    "GFT.DE",
+    "GIMB.BR",
+    "GIS.DE",
+    "GLE.VI",
+    "GNFT.PA",
+    "GOFORE.HE",
+    "GS2C.DE",
+    "GS71.DE"
   ],
   "a_verifier": [
     "0007H.PA",
@@ -195948,5 +195966,5 @@
     "unknown_spread": 660,
     "duplicate_isin": 0
   },
-  "mis_a_jour": "2026-12-10T22:40:47.804986+01:00"
+  "mis_a_jour": "2026-12-10T22:45:12.973409+01:00"
 }
