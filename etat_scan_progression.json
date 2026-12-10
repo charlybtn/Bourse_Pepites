@@ -1,7 +1,7 @@
 {
   "version": 3,
   "cree_le": "2026-12-10T21:06:30.222095+01:00",
-  "curseur": 100,
+  "curseur": 150,
   "candidats": [
     "013C.F",
     "04Q.DE",
@@ -1808,7 +1808,40 @@
     "2PP.DE",
     "2PP.F",
     "2U3.DE",
-    "45C.F"
+    "45C.F",
+    "49V.DE",
+    "64B.DE",
+    "68F.DE",
+    "6B0.DE",
+    "82W.DE",
+    "A00.DE",
+    "A59.DE",
+    "AB2.DE",
+    "4DS.DE",
+    "4I1.DE",
+    "4OQ1.F",
+    "4X0.DE",
+    "4X0.VI",
+    "5UR.DE",
+    "6MK.DE",
+    "6MK.F",
+    "6Z1.DE",
+    "7A2.F",
+    "7DZ.DE",
+    "7DZ.F",
+    "7DZ.SG",
+    "7HP.DE",
+    "8GC.F",
+    "93M1.DE",
+    "A1G.DE",
+    "A3M.MC",
+    "A5G.IR",
+    "AAD.DE",
+    "AAG.DE",
+    "AALB.AS",
+    "ABCA.PA",
+    "ABI.BR",
+    "ABL.DE"
   ],
   "a_verifier": [
     "0007H.PA",
@@ -195608,5 +195641,5 @@
     "unknown_spread": 660,
     "duplicate_isin": 0
   },
-  "mis_a_jour": "2026-12-10T21:17:25.396473+01:00"
+  "mis_a_jour": "2026-12-10T21:24:05.417165+01:00"
 }
