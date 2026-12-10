@@ -1,7 +1,7 @@
 {
   "version": 3,
   "cree_le": "2026-12-10T21:06:30.222095+01:00",
-  "curseur": 1200,
+  "curseur": 1250,
   "candidats": [
     "013C.F",
     "04Q.DE",
@@ -2338,7 +2338,21 @@
     "NRO.PA",
     "NSI.AS",
     "NTH.MC",
-    "NTO.F"
+    "NTO.F",
+    "NXI.PA",
+    "NXT.MI",
+    "OBEL.BR",
+    "OLTH.AT",
+    "OMV.DE",
+    "OMV.VI",
+    "ONWD.BR",
+    "OPTIMA.AT",
+    "ORNAV.HE",
+    "ORTHEX.HE",
+    "OS.MI",
+    "OVH.PA",
+    "P911.DE",
+    "P911.F"
   ],
   "a_verifier": [
     "0007H.PA",
@@ -196138,5 +196152,5 @@
     "unknown_spread": 660,
     "duplicate_isin": 0
   },
-  "mis_a_jour": "2026-12-10T23:28:09.989607+01:00"
+  "mis_a_jour": "2026-12-10T23:32:05.355639+01:00"
 }
