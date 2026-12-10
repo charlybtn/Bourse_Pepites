@@ -70,6 +70,12 @@ DRY_RUN = False
 YAHOO_CIRCUIT_OPEN = False
 YAHOO_COOLDOWN_FILE = ROOT / "yahoo_cooldown.json"
 YAHOO_COOLDOWN_HOURS = 3
+try:
+    YAHOO_MIN_INTERVAL_SECONDS = max(0.0, float(os.getenv("YAHOO_INTERVALLE_MIN_SECONDES", "5.0")))
+except ValueError:
+    YAHOO_MIN_INTERVAL_SECONDS = 5.0
+_YAHOO_LAST_REQUEST_MONOTONIC = 0.0
+_YAHOO_REQUEST_LOCK = threading.Lock()
 SCREENER_DIAGNOSTICS: dict[str, int] = {}
 SCREENER_REVIEW_SYMBOLS: list[str] = []
 SCREENER_SECONDARY_SYMBOLS: list[str] = []
@@ -120,6 +126,22 @@ def now() -> datetime:
 
 def count(key: str, amount: int = 1) -> None:
     STATS[key] = STATS.get(key, 0) + amount
+
+
+def wait_for_yahoo_request(label: str = "appel Yahoo") -> None:
+    """Impose un intervalle minimal entre les appels Yahoo initiés par le projet.
+
+    Cela espace les appels de haut niveau (screen, download, info, news).
+    yfinance peut effectuer plusieurs requêtes HTTP internes pendant un appel.
+    """
+    global _YAHOO_LAST_REQUEST_MONOTONIC
+    with _YAHOO_REQUEST_LOCK:
+        current = time.monotonic()
+        remaining = YAHOO_MIN_INTERVAL_SECONDS - (current - _YAHOO_LAST_REQUEST_MONOTONIC)
+        if remaining > 0:
+            LOG.debug("Temporisation Yahoo %.1f s avant %s", remaining, label)
+            time.sleep(remaining)
+        _YAHOO_LAST_REQUEST_MONOTONIC = time.monotonic()
 
 
 def is_yahoo_rate_limit_error(exc: BaseException) -> bool:
@@ -197,11 +219,13 @@ def save_cached_history(conn: sqlite3.Connection, ticker: str, frame: pd.DataFra
 
 def _download_fundamental_info(ticker: str) -> dict[str, Any]:
     """Télécharge les fondamentaux chez Yahoo (appelée seulement si le cache est vide ou expiré)."""
+    wait_for_yahoo_request(f"fondamentaux {ticker}")
     tk = yf.Ticker(ticker)
     raw = tk.info  # une erreur réseau remonte : elle est comptée dans run_scan
     info: dict[str, Any] = dict(raw) if isinstance(raw, dict) else {}
     if not info.get("isin"):
         try:
+            wait_for_yahoo_request(f"ISIN {ticker}")
             isin = str(tk.isin or "").strip().upper()
         except Exception as exc:
             LOG.debug("ISIN indisponible %s : %s", ticker, type(exc).__name__)
@@ -263,7 +287,7 @@ class Config:
     target_pct: float = env_float("CIBLE_MAX_PCT", 0.0, 0)
     target_min_pct: float = env_float("CIBLE_MIN_PCT", 5.0, 0)
     tickers_per_run: int = env_int("TICKERS_PAR_RUN", 100000, 1)  # compatibilité ancienne configuration
-    batch_size: int = min(500, env_int("TAILLE_LOT_TELECHARGEMENT", 20, 10))
+    batch_size: int = min(500, env_int("TAILLE_LOT_TELECHARGEMENT", 10, 10))
     runtime_minutes: int = env_int("DUREE_MAX_MINUTES", 55, 1)
     safety_seconds: int = env_int("MARGE_SECURITE_SECONDES", 90, 0)
     screener_workers: int = 1
@@ -842,6 +866,7 @@ def _list_band(low: float, high: float) -> list[dict[str, Any]]:
             LOG.warning("Screener %s-%s € : deadline atteinte", low, high)
             break
         try:
+            wait_for_yahoo_request(f"screener {low}-{high} €, offset {offset}")
             data = yf.screen(query, size=250, offset=offset, sortField="intradaymarketcap", sortAsc=False)
             quotes = data.get("quotes", []) or []
         except Exception as exc:
@@ -862,7 +887,6 @@ def _list_band(low: float, high: float) -> list[dict[str, Any]]:
         if len(quotes) < 250:
             break
         offset += 250
-        time.sleep(3.0)
     LOG.info("Screener %s-%s € : %d résultats reçus", low, high, len(quotes_acc))
     return quotes_acc
 
@@ -971,8 +995,6 @@ def screener() -> list[str]:
                 symbols[symbol] = {"isin": isin, "rank": rank}
             elif rank > existing["rank"]:
                 symbols[symbol] = {"isin": isin, "rank": rank}
-        if high != CFG.price_max and not yahoo_circuit_is_open():
-            time.sleep(3.0)
 
     if yahoo_circuit_is_open() or (DEADLINE and time.monotonic() >= DEADLINE):
         SCREENER_INCOMPLETE = True
@@ -1167,23 +1189,36 @@ def download_histories(
                 missing.extend(t for later in batches[batch_index + 1:] for t in later)
                 break
             try:
+                wait_for_yahoo_request(f"historiques lot {batch_index + 1}/{len(batches)}")
                 raw = yf.download(
                     batch, period="3y", interval="1d", auto_adjust=True,
                     group_by="ticker", threads=False, progress=False,
                 )
             except Exception as exc:
-                LOG.warning("Lot historique %d/%d (%d titres) : %s", batch_index + 1, len(batches), len(batch), type(exc).__name__)
+                LOG.exception(
+                    "Échec Yahoo sur le lot historique %d/%d (%d titres)",
+                    batch_index + 1, len(batches), len(batch),
+                )
                 if is_yahoo_rate_limit_error(exc):
                     open_yahoo_circuit(f"historiques: {type(exc).__name__}: {exc}")
                 else:
+                    # Arrêt local de ce run pour éviter de répéter une panne réseau,
+                    # sans imposer un cooldown persistant de 3 h pour une erreur inconnue.
                     YAHOO_CIRCUIT_OPEN = True
-                    LOG.error("Arrêt des appels Yahoo pour ce run après une erreur réseau")
+                    LOG.error("Arrêt des appels Yahoo pour ce run après une erreur non classée")
                 missing.extend(batch)
                 missing.extend(t for later in batches[batch_index + 1:] for t in later)
                 break
             attempted += len(batch)
             if raw is None or raw.empty:
-                open_yahoo_circuit("réponse historique vide ou refusée par Yahoo")
+                # Une réponse vide n'établit pas à elle seule un rate-limit :
+                # elle arrête ce run, mais ne bloque pas les trois heures suivantes.
+                LOG.error(
+                    "Yahoo a renvoyé un historique vide pour le lot %d/%d (%d titres) ; "
+                    "arrêt local sans cooldown persistant",
+                    batch_index + 1, len(batches), len(batch),
+                )
+                YAHOO_CIRCUIT_OPEN = True
                 missing.extend(batch)
                 missing.extend(t for later in batches[batch_index + 1:] for t in later)
                 break
@@ -1191,6 +1226,7 @@ def download_histories(
                 try:
                     if isinstance(raw.columns, pd.MultiIndex):
                         if ticker not in raw.columns.get_level_values(0):
+                            LOG.warning("%s : symbole absent des colonnes Yahoo pour le lot reçu", ticker)
                             missing.append(ticker)
                             continue
                         part = raw[ticker]
@@ -1201,13 +1237,17 @@ def download_histories(
                         result[ticker] = cleaned
                         save_cached_history(conn, ticker, cleaned)
                     else:
+                        LOG.warning(
+                            "%s : historique insuffisant (%d lignes valides, 210 requises)",
+                            ticker, len(cleaned),
+                        )
                         missing.append(ticker)
-                except (KeyError, TypeError, ValueError):
+                except Exception:
+                    LOG.exception("%s : erreur de lecture/nettoyage de l'historique Yahoo", ticker)
                     missing.append(ticker)
             conn.commit()
             LOG.info("Lot historique %d/%d : %d/%d historiques valides", batch_index + 1, len(batches), len(result), len(tickers))
-            if batch_index + 1 < len(batches):
-                time.sleep(2.0)
+            # L'intervalle minimal global est appliqué juste avant chaque appel Yahoo.
     finally:
         conn.close()
     if missing:
