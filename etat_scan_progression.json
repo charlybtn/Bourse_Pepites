@@ -1,7 +1,7 @@
 {
   "version": 3,
   "cree_le": "2026-12-10T21:06:30.222095+01:00",
-  "curseur": 1000,
+  "curseur": 1050,
   "candidats": [
     "013C.F",
     "04Q.DE",
@@ -2236,7 +2236,29 @@
     "JST.DE",
     "KALMAR.HE",
     "KBCA.BR",
-    "KCR.HE"
+    "KCR.HE",
+    "KPYOSK.HE",
+    "KESKOA.HE",
+    "KESKOB.HE",
+    "KHNZ.DE",
+    "KHNZ.F",
+    "KIN.BR",
+    "KO.VI",
+    "KPN.AS",
+    "KPN.VI",
+    "KREATE.HE",
+    "KRX.IR",
+    "KRZ.IR",
+    "KTA.DE",
+    "KTF.DE",
+    "KTN.DE",
+    "KYGA.L",
+    "LASTIK.HE",
+    "LBIRD.PA",
+    "LDA.MC",
+    "LHA.DE",
+    "LHA.F",
+    "LHA.VI"
   ],
   "a_verifier": [
     "0007H.PA",
@@ -196036,5 +196058,5 @@
     "unknown_spread": 660,
     "duplicate_isin": 0
   },
-  "mis_a_jour": "2026-12-10T23:02:29.702398+01:00"
+  "mis_a_jour": "2026-12-10T23:08:09.704143+01:00"
 }
