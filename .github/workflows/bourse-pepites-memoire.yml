@@ -5,7 +5,7 @@ on:
   workflow_dispatch:
     inputs:
       reset_universe:
-        description: "Reconstruire l'univers et les files prioritaires/secondaires (à faire une fois après cette mise à jour)"
+        description: "Reconstruire l'univers et appliquer les nouveaux préfiltres (à faire une fois après cette mise à jour)"
         required: false
         type: boolean
         default: false
@@ -45,6 +45,9 @@ jobs:
           cache: pip
           cache-dependency-path: requirements.txt
 
+      - name: Restaurer la base historique permanente
+        run: python persist_history.py restore
+
       - name: Installer les dependances
         run: pip install -r requirements.txt
 
@@ -75,8 +78,13 @@ jobs:
           CAPITALISATION_MIN_EUR: "20000000"
           SPREAD_MAX_PCT: "2.0"
           SEANCES_AVEC_VOLUME_MIN: "0.90"
-          PRE_FILTRE_VALEUR_JOUR_MIN: "25000"
-          VALEUR_JOUR_MIN: "25000"
+          PRE_FILTRE_VALEUR_JOUR_MIN: "5000"
+          VALEUR_JOUR_MIN: "5000"
+          HISTORY_REFRESH_HOURS: "3"
+
+      - name: Sauvegarder la base historique permanente
+        if: always()
+        run: python persist_history.py save
 
       - name: Sauvegarder le cache boursier meme en cas d'interruption
         if: always()
@@ -89,7 +97,7 @@ jobs:
             yahoo_cooldown.json
           key: bourse-cache-${{ runner.os }}-${{ github.ref_name }}-${{ github.run_id }}-${{ github.run_attempt }}
 
-      - name: Verifier la separation des historiques prioritaires et secondaires
+      - name: Verifier l'export cumulatif des historiques retenus
         if: always() && hashFiles('pipeline_data/manifest.json') != ''
         run: |
           python - <<'PY'
@@ -100,17 +108,17 @@ jobs:
           manifest = json.loads((root / "manifest.json").read_text(encoding="utf-8"))
           primary = list((root / "histories").glob("*.csv.gz"))
           secondary = list((root / "histories_secondary").glob("*.csv.gz"))
-          assert len(primary) == int(manifest.get("histories_available", -1)), "Comptage des historiques prioritaires incohérent"
-          assert len(secondary) == int(manifest.get("secondary_histories_available", -1)), "Comptage des historiques secondaires incohérent"
+          assert len(primary) == int(manifest.get("histories_available", -1)), "Comptage des historiques retenus incohérent"
+          assert not secondary, "Aucun historique de titre rejeté ne doit être transmis au scanner"
           print({
               "phase": manifest.get("collection_phase"),
-              "prioritaires": len(primary),
-              "secondaires_en_reserve": len(secondary),
+              "historiques_retenus": len(primary),
+              "historiques_secondaires": len(secondary),
               "collecte_prioritaire_terminee": manifest.get("primary_collection_complete"),
           })
           PY
 
-      - name: Publier les donnees prioritaires et la reserve, meme en cas d'echec partiel
+      - name: Publier les historiques retenus, meme en cas d'echec partiel
         if: always() && hashFiles('pipeline_data/manifest.json') != ''
         uses: actions/upload-artifact@v4
         with:
