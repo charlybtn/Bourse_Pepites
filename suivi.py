@@ -7,12 +7,14 @@ import base64
 import json
 import logging
 import os
+import pickle
+import sqlite3
 from datetime import datetime
 from pathlib import Path
 from zoneinfo import ZoneInfo
 
 import requests
-import yfinance as yf
+import pandas as pd
 
 PARIS = ZoneInfo("Europe/Paris")
 ROOT = Path(__file__).resolve().parent
@@ -127,67 +129,96 @@ def enregistrer_collecte(timestamp: str | None = None):
     data["collecte_maj"] = timestamp or _now().isoformat()
     _write(data, sha, "Suivi : horodatage de la collecte marché")
 
-def actualiser_suivi():
+def _history_for_ticker(ticker: str, offline_data_dir: Path | None, cache_db: Path | None):
+    if offline_data_dir is not None:
+        path = offline_data_dir / "histories" / f"{ticker}.csv.gz"
+        if not path.is_file():
+            return None
+        try:
+            return pd.read_csv(path, index_col=0, parse_dates=True, compression="gzip")
+        except Exception:
+            return None
+    if cache_db is not None and cache_db.exists():
+        try:
+            conn = sqlite3.connect(cache_db, timeout=20)
+            try:
+                row = conn.execute("SELECT payload FROM histories WHERE ticker=?", (ticker,)).fetchone()
+            finally:
+                conn.close()
+            return pickle.loads(row[0]) if row else None
+        except Exception:
+            return None
+    return None
+
+
+def actualiser_suivi(
+    offline_data_dir: Path | None = None,
+    cache_db: Path | None = None,
+    allow_yahoo: bool = False,
+):
+    """Actualise les positions depuis la mémoire locale; aucun Yahoo en mode offline."""
     data, sha = _read()
     alertes = data.get("alertes", [])
     if not alertes:
         return
-
-    tickers = [a["ticker"] for a in alertes if a.get("statut") in {"achat", "en_cours"}]
-    if not tickers:
-        return
-
-    try:
-        data_yf = yf.download(tickers, period="5d", interval="1d", progress=False, group_by="ticker")
-    except Exception:
-        return
-
+    tickers = list(dict.fromkeys(
+        str(a.get("ticker", "")) for a in alertes
+        if a.get("statut") in {"achat", "en_cours"} and a.get("ticker")
+    ))
     changed = False
+
     for alert in alertes:
         if alert.get("statut") not in {"achat", "en_cours"}:
             continue
-        ticker = alert["ticker"]
-        try:
-            df = data_yf if len(tickers) == 1 else data_yf[ticker]
-            if df.empty or "Close" not in df.columns:
-                continue
-            close_series = df["Close"].dropna()
-            if close_series.empty:
-                continue
-        except Exception:
+        ticker = str(alert.get("ticker", ""))
+        frame = _history_for_ticker(ticker, offline_data_dir, cache_db)
+        if frame is None and allow_yahoo:
+            # Réservé à une exécution locale explicitement online.
+            try:
+                import yfinance as yf
+                raw = yf.Ticker(ticker).history(period="5d", interval="1d", auto_adjust=True)
+                frame = raw if raw is not None and not raw.empty else None
+            except Exception:
+                frame = None
+        if frame is None or frame.empty or "Close" not in frame.columns:
+            continue
+        close_series = frame["Close"].dropna().tail(5)
+        if close_series.empty:
             continue
 
+        alert_day = str(alert.get("date_alerte", ""))[:10]
         session_rows = alert.setdefault("historique", [])
+        # Élimine les anciennes lignes antérieures à l'alerte (si présentes dans
+        # une version précédente) pour mesurer correctement les séances écoulées.
+        if alert_day:
+            session_rows[:] = [row for row in session_rows if str(row[0]) >= alert_day]
         known_dates = {row[0] for row in session_rows}
-
         for dt, val in close_series.items():
-            date_str = dt.date().isoformat()
+            date_value = pd.Timestamp(dt)
+            date_str = date_value.date().isoformat()
+            if alert_day and date_str < alert_day:
+                continue
             if date_str not in known_dates:
                 session_rows.append([date_str, round(float(val), 3)])
                 known_dates.add(date_str)
-
         if session_rows:
             session_rows.sort(key=lambda x: x[0])
             alert["prix_actuel"] = session_rows[-1][1]
             alert["seances"] = len(session_rows)
 
-        current_price = alert["prix_actuel"]
-        target = alert.get("prix_cible", current_price * 1.2)
+        current_price = float(alert["prix_actuel"])
+        target = float(alert.get("prix_cible", current_price * 1.2))
         close_date = session_rows[-1][0] if session_rows else _now().date().isoformat()
-
         stop = alert.get("prix_stop")
         if stop is not None and current_price <= float(stop):
             alert.update(statut="stop_atteint", prix_cloture=current_price, date_cloture=close_date)
-            changed = True
         elif current_price >= target:
             alert.update(statut="objectif_atteint", prix_cloture=current_price, date_cloture=close_date)
-            changed = True
         elif len(session_rows) >= int(alert.get("horizon", HORIZON)):
             alert.update(statut="delai_depasse", prix_cloture=current_price, date_cloture=close_date)
-            changed = True
-        else:
-            changed = True
+        changed = True
 
     if changed:
         data["maj"] = _now().isoformat()
-        _write(data, sha, "Suivi : mise à jour des cours")
+        _write(data, sha, "Suivi : mise à jour des cours depuis mémoire locale")
+
