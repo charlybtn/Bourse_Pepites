@@ -45,6 +45,7 @@ import pandas as pd
 import requests
 import yfinance as yf
 from yfinance import EquityQuery
+import market_data_sources as extra_sources
 
 ROOT = Path(__file__).resolve().parent
 PARIS = ZoneInfo("Europe/Paris")
@@ -200,22 +201,166 @@ def cache_connection() -> sqlite3.Connection:
     conn.execute("CREATE TABLE IF NOT EXISTS fundamentals (ticker TEXT PRIMARY KEY, fetched_at REAL NOT NULL, payload TEXT NOT NULL)")
     conn.execute("CREATE TABLE IF NOT EXISTS news (ticker TEXT PRIMARY KEY, fetched_at REAL NOT NULL, payload TEXT NOT NULL)")
     conn.execute("CREATE TABLE IF NOT EXISTS universe_membership (ticker TEXT PRIMARY KEY, tier TEXT NOT NULL, reason TEXT NOT NULL DEFAULT '', updated_at REAL NOT NULL)")
+    conn.execute("CREATE TABLE IF NOT EXISTS trash_memory (ticker TEXT PRIMARY KEY, rejected_at REAL NOT NULL, expires_at REAL NOT NULL, reason TEXT NOT NULL, isin TEXT NOT NULL DEFAULT '')")
+    conn.execute("CREATE TABLE IF NOT EXISTS isin_registry (ticker TEXT PRIMARY KEY, isin TEXT NOT NULL, source TEXT NOT NULL, verified_at REAL NOT NULL)")
+    conn.execute("CREATE TABLE IF NOT EXISTS isin_lookup_cache (ticker TEXT NOT NULL, exchange TEXT NOT NULL, isin TEXT NOT NULL DEFAULT '', status TEXT NOT NULL, expires_at REAL NOT NULL, PRIMARY KEY(ticker, exchange))")
     return conn
 
+HISTORY_REFRESH_HOURS = env_float("HISTORY_REFRESH_HOURS", 3.0, 0.25)
+
+
+def trim_history_window(frame: pd.DataFrame) -> pd.DataFrame:
+    """Conserve une fenêtre glissante d'environ deux ans."""
+    if frame is None or frame.empty:
+        return frame
+    cutoff = pd.Timestamp.now(tz=None) - pd.Timedelta(days=740)
+    if getattr(frame.index, "tz", None) is not None:
+        cutoff = cutoff.tz_localize(frame.index.tz)
+    return frame.loc[frame.index >= cutoff]
+
+
 def load_cached_history(conn: sqlite3.Connection, ticker: str) -> pd.DataFrame | None:
-    row = conn.execute("SELECT fetched_at, payload FROM histories WHERE ticker = ?", (ticker,)).fetchone()
-    if not row or time.time() - float(row[0]) > CACHE_TTL_HOURS * 3600:
+    """Retourne l'historique conservé, même ancien : l'ancienneté déclenche un delta."""
+    row = conn.execute("SELECT payload FROM histories WHERE ticker = ?", (ticker,)).fetchone()
+    if not row:
         return None
     try:
-        frame = pickle.loads(row[1])
-        cleaned = clean_history(frame)
+        frame = pickle.loads(row[0])
+        cleaned = trim_history_window(clean_history(frame))
         return cleaned if len(cleaned) >= 210 else None
     except Exception:
         return None
 
+
 def save_cached_history(conn: sqlite3.Connection, ticker: str, frame: pd.DataFrame) -> None:
-    payload = sqlite3.Binary(pickle.dumps(frame, protocol=pickle.HIGHEST_PROTOCOL))
-    conn.execute("INSERT INTO histories(ticker, fetched_at, payload) VALUES(?, ?, ?) ON CONFLICT(ticker) DO UPDATE SET fetched_at=excluded.fetched_at, payload=excluded.payload", (ticker, time.time(), payload))
+    """Fusionne sans perte le delta avec l'historique antérieur et conserve deux ans."""
+    try:
+        old = load_cached_history(conn, ticker)
+        if old is not None:
+            frame = pd.concat([old, frame]).sort_index()
+            frame = frame[~frame.index.duplicated(keep="last")]
+        frame = trim_history_window(frame)
+        payload = sqlite3.Binary(pickle.dumps(frame, protocol=pickle.HIGHEST_PROTOCOL))
+        conn.execute(
+            "INSERT INTO histories(ticker, fetched_at, payload) VALUES(?, ?, ?) "
+            "ON CONFLICT(ticker) DO UPDATE SET fetched_at=excluded.fetched_at, payload=excluded.payload",
+            (ticker, time.time(), payload),
+        )
+    except Exception:
+        LOG.exception("Fusion de l'historique en cache impossible pour %s", ticker)
+        raise
+
+
+def _record_trash_many(entries: dict[str, tuple[str, str]]) -> None:
+    if not entries:
+        return
+    conn = cache_connection()
+    now_ts = time.time()
+    try:
+        conn.executemany(
+            "INSERT INTO trash_memory(ticker,rejected_at,expires_at,reason,isin) VALUES(?,?,?,?,?) "
+            "ON CONFLICT(ticker) DO UPDATE SET rejected_at=excluded.rejected_at, "
+            "expires_at=excluded.expires_at, reason=excluded.reason, isin=excluded.isin",
+            [(ticker.upper(), now_ts, now_ts + 30 * 86400, reason[:160], isin)
+             for ticker, (reason, isin) in entries.items()],
+        )
+        conn.commit()
+    finally:
+        conn.close()
+
+
+def _record_trash(ticker: str, reason: str, isin: str = "") -> None:
+    _record_trash_many({ticker.upper(): (reason, isin)})
+
+
+def _active_trash_tickers() -> set[str]:
+    conn = cache_connection()
+    try:
+        now_ts = time.time()
+        conn.execute("DELETE FROM trash_memory WHERE expires_at <= ?", (now_ts,))
+        conn.commit()
+        return {str(row[0]).upper() for row in conn.execute(
+            "SELECT ticker FROM trash_memory WHERE expires_at > ?", (now_ts,)
+        )}
+    finally:
+        conn.close()
+
+
+def _load_isin_memory() -> tuple[dict[str, tuple[str, str]], dict[tuple[str, str], tuple[str, str]]]:
+    conn = cache_connection()
+    now_ts = time.time()
+    try:
+        registry = {
+            str(ticker).upper(): (str(isin), str(source))
+            for ticker, isin, source in conn.execute(
+                "SELECT ticker, isin, source FROM isin_registry WHERE verified_at >= ?",
+                (now_ts - 30 * 86400,),
+            ).fetchall()
+        }
+        lookup = {
+            (str(ticker).upper(), str(exchange).upper()): (str(isin or ""), str(status))
+            for ticker, exchange, isin, status in conn.execute(
+                "SELECT ticker, exchange, isin, status FROM isin_lookup_cache WHERE expires_at > ?",
+                (now_ts,),
+            ).fetchall()
+        }
+        conn.execute("DELETE FROM isin_lookup_cache WHERE expires_at <= ?", (now_ts,))
+        conn.commit()
+        return registry, lookup
+    finally:
+        conn.close()
+
+
+def _save_isin_many(entries: dict[str, tuple[str, str]]) -> None:
+    if not entries:
+        return
+    conn = cache_connection()
+    try:
+        conn.executemany(
+            "INSERT INTO isin_registry(ticker,isin,source,verified_at) VALUES(?,?,?,?) "
+            "ON CONFLICT(ticker) DO UPDATE SET isin=excluded.isin, source=excluded.source, verified_at=excluded.verified_at",
+            [(ticker.upper(), isin.upper(), source, time.time())
+             for ticker, (isin, source) in entries.items()],
+        )
+        conn.commit()
+    finally:
+        conn.close()
+
+
+def _save_isin_lookup_many(entries: dict[tuple[str, str], tuple[str, str, int]]) -> None:
+    if not entries:
+        return
+    conn = cache_connection()
+    now_ts = time.time()
+    try:
+        conn.executemany(
+            "INSERT INTO isin_lookup_cache(ticker,exchange,isin,status,expires_at) VALUES(?,?,?,?,?) "
+            "ON CONFLICT(ticker,exchange) DO UPDATE SET isin=excluded.isin, status=excluded.status, expires_at=excluded.expires_at",
+            [(ticker.upper(), exchange.upper(), isin, status, now_ts + ttl)
+             for (ticker, exchange), (isin, status, ttl) in entries.items()],
+        )
+        conn.commit()
+    finally:
+        conn.close()
+
+
+def get_cached_isin(ticker: str) -> str:
+    conn = cache_connection()
+    try:
+        row = conn.execute("SELECT isin FROM isin_registry WHERE ticker=?", (ticker.upper(),)).fetchone()
+        return str(row[0]) if row else ""
+    finally:
+        conn.close()
+
+
+def get_cached_isin_source(ticker: str) -> str:
+    conn = cache_connection()
+    try:
+        row = conn.execute("SELECT source FROM isin_registry WHERE ticker=?", (ticker.upper(),)).fetchone()
+        return str(row[0]) if row else ""
+    finally:
+        conn.close()
+
 
 def _download_fundamental_info(ticker: str) -> dict[str, Any]:
     """Télécharge les fondamentaux chez Yahoo (appelée seulement si le cache est vide ou expiré)."""
@@ -271,9 +416,9 @@ class Config:
     budget: float = env_float("BUDGET_PAR_TRADE", 250.0, 1)
     horizon: int = env_int("HORIZON_SEANCES", 30, 2)
     score_min: int = env_int("SCORE_MIN", 50, 0)
-    min_daily_value: float = env_float("VALEUR_JOUR_MIN", 25_000, 0)
+    min_daily_value: float = env_float("VALEUR_JOUR_MIN", 5_000, 0)
     # Préfiltre strict avant les historiques : valeur moyenne échangée en EUR.
-    prefilter_daily_value: float = env_float("PRE_FILTRE_VALEUR_JOUR_MIN", 25_000, 0)
+    prefilter_daily_value: float = env_float("PRE_FILTRE_VALEUR_JOUR_MIN", 5_000, 0)
     min_market_cap: float = env_float("CAPITALISATION_MIN_EUR", 20_000_000, 0)
     max_spread_pct: float = env_float("SPREAD_MAX_PCT", 2.0, 0)
     min_active_volume_ratio: float = env_float("SEANCES_AVEC_VOLUME_MIN", 0.90, 0)
@@ -927,46 +1072,90 @@ def _quote_spread_pct(quote: dict[str, Any]) -> float | None:
         return None
 
 
+def _isin_for_quote(
+    quote: dict[str, Any],
+    symbol: str,
+    isin_registry: dict[str, tuple[str, str]],
+    lookup_cache: dict[tuple[str, str], tuple[str, str]],
+) -> tuple[str | None, str]:
+    """Yahoo en premier, puis mémoire locale et API Aandelenpagina."""
+    isin = str(quote.get("isin") or "").strip().upper()
+    if extra_sources._valid_isin(isin):
+        return isin, "yahoo_screener"
+    cached = isin_registry.get(symbol.upper())
+    if cached and extra_sources._valid_isin(cached[0]):
+        return cached[0], cached[1]
+    exchange = str(quote.get("exchange") or quote.get("exchangeCode") or "")
+    cache_key = (symbol.upper(), exchange.upper())
+    cached_lookup = lookup_cache.get(cache_key)
+    if cached_lookup:
+        cached_isin, status = cached_lookup
+        return (cached_isin or None), f"referentiel_{status}"
+    name = str(quote.get("longName") or quote.get("shortName") or quote.get("name") or "")
+    candidate, status = extra_sources.resolve_isin(symbol, exchange, name)
+    return candidate, f"referentiel_{status}"
+
+
 def screener() -> list[str]:
-    """Préfiltre l'univers avant toute collecte d'historiques Yahoo."""
-    global SCREENER_DIAGNOSTICS, SCREENER_REVIEW_SYMBOLS, SCREENER_SECONDARY_SYMBOLS, SCREENER_SECONDARY_REASONS, SCREENER_INCOMPLETE
+    """Préfiltre strict. Les rejets sont mis en mémoire poubelle pendant 30 jours."""
+    global SCREENER_DIAGNOSTICS, SCREENER_REVIEW_SYMBOLS
+    global SCREENER_SECONDARY_SYMBOLS, SCREENER_SECONDARY_REASONS, SCREENER_INCOMPLETE
     SCREENER_INCOMPLETE = False
     symbols: dict[str, dict[str, Any]] = {}
     review_symbols: set[str] = set()
-    secondary_reasons: dict[str, set[str]] = {}
+    trash = _active_trash_tickers()
+    isin_registry, isin_lookup_cache = _load_isin_memory()
+    trash_updates: dict[str, tuple[str, str]] = {}
+    isin_updates: dict[str, tuple[str, str]] = {}
+    isin_lookup_updates: dict[tuple[str, str], tuple[str, str, int]] = {}
     diagnostics = {
-        "received": 0, "rejected_price": 0, "rejected_liquidity": 0,
-        "unknown_liquidity": 0, "rejected_market_cap": 0,
-        "unknown_market_cap": 0, "rejected_spread": 0,
-        "unknown_spread": 0, "duplicate_isin": 0,
+        "received": 0, "trash_skipped": 0, "rejected_price": 0,
+        "rejected_liquidity": 0, "unknown_liquidity": 0,
+        "rejected_market_cap": 0, "unknown_market_cap": 0,
+        "rejected_spread": 0, "unknown_spread": 0,
+        "missing_isin": 0, "confirmed_missing_isin": 0,
+        "unknown_isin": 0, "duplicate_isin": 0,
     }
-    bands = [(CFG.price_min, 5), (5, 15), (15, 30), (30, 60), (60, 120), (120, CFG.price_max)]
-    for low, high in [(a, b) for a, b in bands if a < b]:
+    for low, high in [(a, b) for a, b in [
+        (CFG.price_min, 5), (5, 15), (15, 30), (30, 60), (60, 120), (120, CFG.price_max)
+    ] if a < b]:
         if yahoo_circuit_is_open() or (DEADLINE and time.monotonic() >= DEADLINE):
             break
         for quote in _list_band(low, high):
+            if DEADLINE and time.monotonic() >= DEADLINE:
+                SCREENER_INCOMPLETE = True
+                break
             diagnostics["received"] += 1
             symbol = str(quote.get("symbol") or "").upper()
-            if not (symbol and quote.get("quoteType") == "EQUITY" and quote.get("currency") == "EUR"):
+            if not symbol:
+                continue
+            if symbol in trash:
+                diagnostics["trash_skipped"] += 1
+                continue
+            if not (quote.get("quoteType") == "EQUITY" and quote.get("currency") == "EUR"):
+                trash_updates[symbol] = ("instrument_non_action_ou_devise_non_eur", "")
                 continue
             try:
                 price = float(quote.get("regularMarketPrice") or quote.get("intradayprice"))
             except (TypeError, ValueError):
-                diagnostics["rejected_price"] += 1
+                review_symbols.add(symbol)
+                diagnostics["unknown_liquidity"] += 1
+                continue
+            if not math.isfinite(price):
                 review_symbols.add(symbol)
                 continue
-            if not math.isfinite(price) or not (CFG.price_min <= price <= CFG.price_max):
+            if not (CFG.price_min <= price <= CFG.price_max):
                 diagnostics["rejected_price"] += 1
+                trash_updates[symbol] = ("prix_hors_plage", "")
                 continue
             daily_value = _quote_daily_value_eur(quote)
             if daily_value is None:
                 diagnostics["unknown_liquidity"] += 1
                 review_symbols.add(symbol)
-                secondary_reasons.setdefault(symbol, set()).add("liquidite_inconnue")
                 continue
             if daily_value < CFG.prefilter_daily_value:
                 diagnostics["rejected_liquidity"] += 1
-                secondary_reasons.setdefault(symbol, set()).add("liquidite_sous_seuil")
+                trash_updates[symbol] = ("liquidite_sous_seuil", "")
                 continue
             try:
                 market_cap = float(quote.get("marketCap"))
@@ -975,27 +1164,40 @@ def screener() -> list[str]:
             if market_cap is None or not math.isfinite(market_cap):
                 diagnostics["unknown_market_cap"] += 1
                 review_symbols.add(symbol)
-                secondary_reasons.setdefault(symbol, set()).add("capitalisation_inconnue")
                 continue
             if market_cap < CFG.min_market_cap:
                 diagnostics["rejected_market_cap"] += 1
-                secondary_reasons.setdefault(symbol, set()).add("capitalisation_sous_seuil")
+                trash_updates[symbol] = ("capitalisation_sous_seuil", "")
                 continue
             spread = _quote_spread_pct(quote)
             if spread is None:
                 diagnostics["unknown_spread"] += 1
             elif spread > CFG.max_spread_pct:
                 diagnostics["rejected_spread"] += 1
-                secondary_reasons.setdefault(symbol, set()).add("spread_trop_eleve")
+                trash_updates[symbol] = ("spread_trop_eleve", "")
                 continue
-            isin = str(quote.get("isin") or "").strip().upper()
-            rank = (1 if quote.get("isPrimaryListing") is True else 0, daily_value, market_cap)
-            existing = symbols.get(symbol)
-            if existing is None:
-                symbols[symbol] = {"isin": isin, "rank": rank}
-            elif rank > existing["rank"]:
-                symbols[symbol] = {"isin": isin, "rank": rank}
 
+            isin, isin_source = _isin_for_quote(quote, symbol, isin_registry, isin_lookup_cache)
+            exchange_key = str(quote.get("exchange") or quote.get("exchangeCode") or "").upper()
+            if not isin:
+                diagnostics["missing_isin"] += 1
+                if isin_source == "referentiel_confirmed_missing":
+                    diagnostics["confirmed_missing_isin"] += 1
+                    trash_updates[symbol] = ("isin_absent_confirme", "")
+                    isin_lookup_updates[(symbol, exchange_key)] = ("", "confirmed_missing", 30 * 86400)
+                else:
+                    diagnostics["unknown_isin"] += 1
+                    review_symbols.add(symbol)
+                    status = isin_source.replace("referentiel_", "")
+                    isin_lookup_updates[(symbol, exchange_key)] = ("", status, 6 * 3600)
+                continue
+            isin_updates[symbol] = (isin, isin_source)
+            rank = (1 if quote.get("isPrimaryListing") is True else 0, daily_value, market_cap)
+            symbols[symbol] = {"isin": isin, "rank": rank, "isin_source": isin_source}
+
+    _record_trash_many(trash_updates)
+    _save_isin_many(isin_updates)
+    _save_isin_lookup_many(isin_lookup_updates)
     if yahoo_circuit_is_open() or (DEADLINE and time.monotonic() >= DEADLINE):
         SCREENER_INCOMPLETE = True
     if SCREENER_INCOMPLETE:
@@ -1006,15 +1208,10 @@ def screener() -> list[str]:
         SCREENER_SECONDARY_REASONS = {}
         return []
 
-    # Déduplication des ISIN disponibles dans les réponses Screener ; en l'absence
-    # d'ISIN, on conserve le symbole plutôt que de fusionner des sociétés différentes.
     by_isin: dict[str, tuple[str, tuple[float, float, float]]] = {}
     kept: list[str] = []
     for symbol, data in symbols.items():
         isin = data["isin"]
-        if not isin:
-            kept.append(symbol)
-            continue
         previous = by_isin.get(isin)
         if previous is None:
             by_isin[isin] = (symbol, data["rank"])
@@ -1025,14 +1222,18 @@ def screener() -> list[str]:
     kept.extend(symbol for symbol, _ in by_isin.values())
     SCREENER_DIAGNOSTICS = diagnostics
     SCREENER_REVIEW_SYMBOLS = sorted(review_symbols)
-    SCREENER_SECONDARY_REASONS = {k: sorted(v) for k, v in secondary_reasons.items()}
-    SCREENER_SECONDARY_SYMBOLS = sorted(SCREENER_SECONDARY_REASONS)
+    # Les titres rejetés ne sont plus une réserve d'historiques : ils sont
+    # conservés uniquement dans trash_memory et réévalués après 30 jours.
+    SCREENER_SECONDARY_SYMBOLS = []
+    SCREENER_SECONDARY_REASONS = {}
     LOG.info(
-        "Screener : %d titres prioritaires | %d titres secondaires (filtres échoués) | liquidité < %.0f €: %d | capi < %.0f €: %d | spread > %.1f%%: %d | données manquantes liquidité/capi: %d/%d | doublons ISIN: %d",
-        len(kept), len(SCREENER_SECONDARY_SYMBOLS), CFG.prefilter_daily_value, diagnostics["rejected_liquidity"],
-        CFG.min_market_cap, diagnostics["rejected_market_cap"], CFG.max_spread_pct,
-        diagnostics["rejected_spread"], diagnostics["unknown_liquidity"],
-        diagnostics["unknown_market_cap"], diagnostics["duplicate_isin"],
+        "Screener : %d titres retenus | poubelle active ignorée=%d | liquidité < %.0f €=%d | "
+        "capi < %.0f €=%d | spread > %.1f%%=%d | ISIN absent confirmé=%d | ISIN à vérifier=%d",
+        len(kept), diagnostics["trash_skipped"], CFG.prefilter_daily_value,
+        diagnostics["rejected_liquidity"], CFG.min_market_cap,
+        diagnostics["rejected_market_cap"], CFG.max_spread_pct,
+        diagnostics["rejected_spread"], diagnostics["confirmed_missing_isin"],
+        diagnostics["unknown_isin"],
     )
     return sorted(set(kept))
 
@@ -1160,100 +1361,126 @@ def save_scan_progress(
 def download_histories(
     tickers: list[str],
 ) -> tuple[dict[str, pd.DataFrame], list[str], int]:
-    """Télécharge séquentiellement par petits lots, avec cache et arrêt sur refus."""
+    """Historique initial 2 ans, puis delta incrémental avec recouvrement de 5 séances."""
     global YAHOO_CIRCUIT_OPEN
     result: dict[str, pd.DataFrame] = {}
     missing: list[str] = []
     attempted = 0
     conn = cache_connection()
     try:
-        stale_all: list[str] = []
+        initial: list[str] = []
+        incremental: list[str] = []
+        cached_frames: dict[str, pd.DataFrame] = {}
         for ticker in tickers:
-            cached = load_cached_history(conn, ticker)
-            if cached is not None:
-                result[ticker] = cached
-                count("history_cache_hits")
-            else:
-                stale_all.append(ticker)
-        attempted = len(tickers) - len(stale_all)
-        if not stale_all:
+            row = conn.execute(
+                "SELECT fetched_at, payload FROM histories WHERE ticker = ?", (ticker,)
+            ).fetchone()
+            if row:
+                try:
+                    frame = clean_history(pickle.loads(row[1]))
+                    if len(frame) >= 210:
+                        cached_frames[ticker] = frame
+                        if time.time() - float(row[0]) < HISTORY_REFRESH_HOURS * 3600:
+                            result[ticker] = frame
+                            count("history_cache_hits")
+                        else:
+                            incremental.append(ticker)
+                        continue
+                except Exception:
+                    LOG.warning("Cache historique corrompu pour %s; téléchargement initial", ticker)
+            initial.append(ticker)
+
+        attempted = len(result)
+        if not initial and not incremental:
             return result, missing, attempted
         if yahoo_circuit_is_open():
-            missing.extend(stale_all)
+            missing.extend(initial + incremental)
             return result, missing, attempted
 
-        batches = [stale_all[i:i + CFG.batch_size] for i in range(0, len(stale_all), CFG.batch_size)]
-        for batch_index, batch in enumerate(batches):
-            if (DEADLINE and time.monotonic() >= DEADLINE) or yahoo_circuit_is_open():
-                missing.extend(batch)
-                missing.extend(t for later in batches[batch_index + 1:] for t in later)
-                break
-            try:
-                wait_for_yahoo_request(f"historiques lot {batch_index + 1}/{len(batches)}")
-                raw = yf.download(
-                    batch, period="3y", interval="1d", auto_adjust=True,
-                    group_by="ticker", threads=False, progress=False,
-                )
-            except Exception as exc:
-                LOG.exception(
-                    "Échec Yahoo sur le lot historique %d/%d (%d titres)",
-                    batch_index + 1, len(batches), len(batch),
-                )
-                if is_yahoo_rate_limit_error(exc):
-                    open_yahoo_circuit(f"historiques: {type(exc).__name__}: {exc}")
-                else:
-                    # Arrêt local de ce run pour éviter de répéter une panne réseau,
-                    # sans imposer un cooldown persistant de 3 h pour une erreur inconnue.
-                    YAHOO_CIRCUIT_OPEN = True
-                    LOG.error("Arrêt des appels Yahoo pour ce run après une erreur non classée")
-                missing.extend(batch)
-                missing.extend(t for later in batches[batch_index + 1:] for t in later)
-                break
-            attempted += len(batch)
-            if raw is None or raw.empty:
-                # Une réponse vide n'établit pas à elle seule un rate-limit :
-                # elle arrête ce run, mais ne bloque pas les trois heures suivantes.
-                LOG.error(
-                    "Yahoo a renvoyé un historique vide pour le lot %d/%d (%d titres) ; "
-                    "arrêt local sans cooldown persistant",
-                    batch_index + 1, len(batches), len(batch),
-                )
-                YAHOO_CIRCUIT_OPEN = True
-                missing.extend(batch)
-                missing.extend(t for later in batches[batch_index + 1:] for t in later)
-                break
-            for ticker in batch:
+        groups = [(initial, "initial"), (incremental, "incremental")]
+        for group_tickers, mode in groups:
+            batches = [
+                group_tickers[i:i + CFG.batch_size]
+                for i in range(0, len(group_tickers), CFG.batch_size)
+            ]
+            for batch_index, batch in enumerate(batches):
+                if (DEADLINE and time.monotonic() >= DEADLINE) or yahoo_circuit_is_open():
+                    missing.extend(batch)
+                    missing.extend(t for later in batches[batch_index + 1:] for t in later)
+                    break
                 try:
-                    if isinstance(raw.columns, pd.MultiIndex):
-                        if ticker not in raw.columns.get_level_values(0):
-                            LOG.warning("%s : symbole absent des colonnes Yahoo pour le lot reçu", ticker)
-                            missing.append(ticker)
-                            continue
-                        part = raw[ticker]
-                    else:
-                        part = raw
-                    cleaned = clean_history(part)
-                    if len(cleaned) >= 210:
-                        result[ticker] = cleaned
-                        save_cached_history(conn, ticker, cleaned)
-                    else:
-                        LOG.warning(
-                            "%s : historique insuffisant (%d lignes valides, 210 requises)",
-                            ticker, len(cleaned),
+                    wait_for_yahoo_request(f"historiques {mode} lot {batch_index + 1}/{len(batches)}")
+                    if mode == "initial":
+                        raw = yf.download(
+                            batch, period="2y", interval="1d", auto_adjust=True,
+                            group_by="ticker", threads=False, progress=False,
                         )
+                    else:
+                        starts = [
+                            pd.Timestamp(cached_frames[t].index[-1]).tz_localize(None)
+                            for t in batch if t in cached_frames and len(cached_frames[t])
+                        ]
+                        start_date = (min(starts) - pd.Timedelta(days=8)).date().isoformat()
+                        raw = yf.download(
+                            batch, start=start_date, interval="1d", auto_adjust=True,
+                            group_by="ticker", threads=False, progress=False,
+                        )
+                except Exception as exc:
+                    LOG.exception("Échec Yahoo historique %s lot %d/%d", mode, batch_index + 1, len(batches))
+                    if is_yahoo_rate_limit_error(exc):
+                        open_yahoo_circuit(f"historiques: {type(exc).__name__}: {exc}")
+                    else:
+                        YAHOO_CIRCUIT_OPEN = True
+                    missing.extend(batch)
+                    missing.extend(t for later in batches[batch_index + 1:] for t in later)
+                    break
+                attempted += len(batch)
+                if raw is None or raw.empty:
+                    LOG.warning("Réponse historique vide Yahoo (%s); arrêt local", mode)
+                    YAHOO_CIRCUIT_OPEN = True
+                    missing.extend(batch)
+                    missing.extend(t for later in batches[batch_index + 1:] for t in later)
+                    break
+                for ticker in batch:
+                    try:
+                        if isinstance(raw.columns, pd.MultiIndex):
+                            if ticker not in raw.columns.get_level_values(0):
+                                part = pd.DataFrame()
+                            else:
+                                part = raw[ticker]
+                        else:
+                            part = raw
+                        delta = clean_history(part)
+                        if delta.empty and ticker in cached_frames:
+                            # Conserver l'ancien historique, mais ne pas rafraîchir
+                            # son horodatage : le ticker sera retenté au prochain run.
+                            result[ticker] = cached_frames[ticker]
+                            missing.append(ticker)
+                            count("history_incremental_empty")
+                            continue
+                        if ticker in cached_frames:
+                            merged = pd.concat([cached_frames[ticker], delta]).sort_index()
+                            merged = merged[~merged.index.duplicated(keep="last")]
+                        else:
+                            merged = delta
+                        merged = clean_history(merged)
+                        if len(merged) >= 210:
+                            result[ticker] = merged
+                            save_cached_history(conn, ticker, merged)
+                            cached_frames[ticker] = merged
+                            count("history_incremental_updates" if mode == "incremental" else "history_initial_downloads")
+                        else:
+                            LOG.warning("%s : historique insuffisant (%d séances)", ticker, len(merged))
+                            missing.append(ticker)
+                    except Exception:
+                        LOG.exception("%s : erreur de lecture/fusion historique", ticker)
                         missing.append(ticker)
-                except Exception:
-                    LOG.exception("%s : erreur de lecture/nettoyage de l'historique Yahoo", ticker)
-                    missing.append(ticker)
-            conn.commit()
-            LOG.info("Lot historique %d/%d : %d/%d historiques valides", batch_index + 1, len(batches), len(result), len(tickers))
-            # L'intervalle minimal global est appliqué juste avant chaque appel Yahoo.
+                conn.commit()
+                LOG.info("Lot %s %d/%d : %d historiques valides", mode, batch_index + 1, len(batches), len(result))
     finally:
         conn.close()
     if missing:
-        LOG.info("Historiques à retenter (%d) : %s", len(missing), ", ".join(missing[:20]))
         count("missing_histories", len(missing))
-    LOG.info("Téléchargement : %d/%d tickers parcourus ; %d historiques valides", attempted, len(tickers), len(result))
     return result, list(dict.fromkeys(missing)), attempted
 
 
@@ -1809,12 +2036,11 @@ def run_scan(args: argparse.Namespace) -> int:
         save_memory(memory)
         if OFFLINE_DATA_DIR is None:
             save_scan_progress(state, next_cursor, retry_all)
-        if OFFLINE_DATA_DIR is None:
-            try:
-                from suivi import actualiser_suivi
-                actualiser_suivi()
-            except Exception as exc:
-                LOG.exception("Actualisation suivi en échec : %s", type(exc).__name__)
+        try:
+            from suivi import actualiser_suivi
+            actualiser_suivi(offline_data_dir=OFFLINE_DATA_DIR, allow_yahoo=OFFLINE_DATA_DIR is None)
+        except Exception as exc:
+            LOG.exception("Actualisation suivi en échec : %s", type(exc).__name__)
 
     write_telemetry(attempted_total, histories_total, len(scored), len(top_alerts),
                     top_alerts, t0, errors)
