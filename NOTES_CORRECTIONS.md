@@ -1,14 +1,14 @@
-Notes de déploiement — mémoire en deux phases
-Remplacer agents_bourse.py et collect_market_data.py.
-Remplacer .github/workflows/bourse-pepites-memoire.yml et le fichier de tests associé.
-Conserver .github/workflows/bourse-pepites.yml : il continue de lire uniquement pipeline_data/histories/. Les historiques secondaires ne sont pas transmis au scanner.
-Ne pas supprimer cache_bourse.sqlite3 ni etat_scan_progression.json lors du premier déploiement si l'on souhaite préserver le cache. La nouvelle table universe_membership sera créée automatiquement.
-Au premier lancement manuel après installation, cocher l'entrée Reconstruire l'univers et les files prioritaires/secondaires (reset_universe=true). Cela relance le screener et crée les deux files. Les exécutions planifiées suivantes reprennent automatiquement les curseurs.
-Comportement attendu
-Priorité absolue aux titres qui passent les préfiltres.
-Aucun passage à la réserve tant qu'il reste des titres prioritaires à traiter ou à retenter.
-Si la phase prioritaire finit avant les 170 minutes, la réserve démarre dans le même run.
-Sinon, le run suivant reprend au bon curseur.
-La réserve ne peut pas polluer le scanner : elle est exportée dans histories_secondary/, tandis que le scanner utilise exclusivement histories/.
-Limites de validation
-Les tests locaux valident la compilation, la structure des workflows, les états de progression et l'export SQLite. Le comportement réseau réel dépend toujours des réponses et quotas Yahoo Finance. Un test d'intégration GitHub Actions reste nécessaire après remplacement des fichiers.
+Notes de déploiement — version consolidée
+Cette version remplace les anciennes files secondaires par une mémoire poubelle de 30 jours. Les titres rejetés par les premiers filtres ne sont plus téléchargés en historiques secondaires. Les données manquantes/ambiguës restent dans a_verifier, pas dans la poubelle.
+Paramètres :
+prix : 1 à 250 € ;
+valeur quotidienne minimale : 5 000 € ;
+capitalisation minimale : 20 M€ ;
+spread maximal : 2 % ;
+volume présent sur au moins 90 % des 60 dernières séances ;
+ISIN obligatoire, recherché dans Yahoo puis dans l'API publique Aandelenpagina en cas d'absence.
+L'historique initial couvre deux ans. Les mises à jour sont incrémentales, avec un recouvrement d'environ cinq séances et un rafraîchissement toutes les trois heures. Le TTL de 48 h ne supprime pas les historiques : il concerne les fondamentaux et les actualités.
+La base SQLite est restaurée et publiée par persist_history.py sur la branche history-store. Elle est compressée, segmentée en fragments de 90 Mio et la publication est refusée au-delà de 500 Mio compressés. Le workflow requiert les permissions contents: write et le paramètre GitHub Actions « Read and write permissions ».
+Yahoo reste la source principale. Aandelenpagina (API sans clé, 100 requêtes/minute/IP) complète l'ISIN et le profil d'entreprise lorsque nécessaire. GDELT complète les actualités manquantes et ses articles portent l'attribution GDELT. Aucun fournisseur de cours secondaire n'est appelé automatiquement : les options gratuites trouvées pour les historiques imposent désormais une clé, un CAPTCHA ou des conditions d'usage qui ne conviennent pas à une collecte automatisée sans configuration. Les appels complémentaires sont limités et mis en cache.
+Le run 2 est déclenché à la fin du run 1 et reste strictement offline. L'actualisation du suivi utilise l'artefact hors ligne ou la base SQLite locale; elle ne fait pas d'appel Yahoo dans le workflow scanner.
+Après remplacement des fichiers, lancer une première exécution manuelle du workflow mémoire avec reset_universe=true. Les exécutions suivantes sont déclenchées manuellement ou par Cronjob.org; aucun schedule GitHub Actions n'est ajouté.
