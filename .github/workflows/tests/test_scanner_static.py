@@ -37,19 +37,18 @@ def test_news_sentiment_changes_bootstrap_drift():
     assert 'news_score=news["score"]' in source
 
 
-def test_early_liquidity_prefilter_requires_minimum_liquidity_cap_and_spread():
+def test_early_liquidity_prefilter_requires_minimum_liquidity_cap_spread_and_isin():
     source = (ROOT / "agents_bourse.py").read_text(encoding="utf-8")
-    assert 'PRE_FILTRE_VALEUR_JOUR_MIN", 25_000' in source
-    assert 'VALEUR_JOUR_MIN", 25_000' in source
+    assert 'PRE_FILTRE_VALEUR_JOUR_MIN", 5_000' in source
+    assert 'VALEUR_JOUR_MIN", 5_000' in source
     assert 'CAPITALISATION_MIN_EUR", 20_000_000' in source
     assert 'SPREAD_MAX_PCT", 2.0' in source
     assert 'SEANCES_AVEC_VOLUME_MIN", 0.90' in source
     assert "_quote_daily_value_eur" in source
     assert "_quote_spread_pct" in source
-    assert 'quote.get("marketCap")' in source
-    assert 'quote.get("isin")' in source
+    assert "def _isin_for_quote" in source
+    assert "extra_sources.resolve_isin" in source
     assert 'PRIX_MIN", 1.0' in source and 'PRIX_MAX", 250.0' in source
-
 
 def test_dashboard_displays_collection_and_scan_dates():
     source = (ROOT / "index.html").read_text(encoding="utf-8")
@@ -61,9 +60,9 @@ def test_collection_timestamp_is_saved_even_without_alerts():
     assert 'data["collecte_maj"]' in source
 
 
-def test_collector_checkpoints_and_uses_bounded_batches():
+def test_collector_checkpoints_and_uses_small_bounded_batches():
     source = (ROOT / "collect_market_data.py").read_text(encoding="utf-8")
-    assert "batch_size = max(20, min(bp.CFG.batch_size * 5, 100))" in source
+    assert "batch_size = max(1, min(bp.CFG.batch_size, 50))" in source
     assert "export_cumulative_cache(output)" in source
     assert "history_volume_coverage" in source
     assert "bp.save_scan_progress(" in source
@@ -211,16 +210,17 @@ def test_atr_logic_is_not_filtered_by_new_universe_rules():
     assert 'ATR_MAX' not in source and 'ATR_MIN' not in source
 
 
-def test_screener_separates_secondary_prefilter_rejections():
+def test_screener_uses_30_day_trash_memory_and_does_not_download_rejected_histories():
     source = (ROOT / "agents_bourse.py").read_text(encoding="utf-8")
-    assert "SCREENER_SECONDARY_SYMBOLS" in source
-    assert 'secondary_reasons.setdefault(symbol, set()).add("liquidite_sous_seuil")' in source
-    assert 'secondary_reasons.setdefault(symbol, set()).add("capitalisation_sous_seuil")' in source
-    assert 'secondary_reasons.setdefault(symbol, set()).add("spread_trop_eleve")' in source
-    assert 'secondary_reasons.setdefault(symbol, set()).add("liquidite_inconnue")' in source
-    assert 'secondary_reasons.setdefault(symbol, set()).add("capitalisation_inconnue")' in source
-    assert '"candidats_secondaires": SCREENER_SECONDARY_SYMBOLS' in source
-
+    collector = (ROOT / "collect_market_data.py").read_text(encoding="utf-8")
+    assert "CREATE TABLE IF NOT EXISTS trash_memory" in source
+    assert "now_ts + 30 * 86400" in source
+    assert "_active_trash_tickers()" in source
+    assert 'trash_updates[symbol] = ("liquidite_sous_seuil", "")' in source
+    assert 'trash_updates[symbol] = ("isin_absent_confirme", "")' in source
+    assert "unknown_isin" in source
+    assert "secondary = []" in collector
+    assert "state[\"candidats_secondaires\"] = []" in collector
 
 def test_collection_cache_persists_universe_priority_between_runs():
     source = (ROOT / "agents_bourse.py").read_text(encoding="utf-8")
@@ -267,12 +267,15 @@ def test_collector_switches_to_secondary_in_same_run_when_primary_finishes_early
     assert 'secondary_queue = list(dict.fromkeys(secondary_retries + secondary[secondary_cursor:]))' in source
 
 
-def test_history_archive_keeps_multi_run_progress_for_seven_days():
-    source = (ROOT / "collect_market_data.py").read_text(encoding="utf-8")
-    assert "history_cutoff = time.time() - 7 * 24 * 3600" in source
-    assert '"history_archive_retention_days": 7' in source
-    assert '"primary_histories_older_than_48h": int(primary_histories_older_than_48h)' in source
-
+def test_history_archive_is_permanent_and_incremental():
+    source = (ROOT / "agents_bourse.py").read_text(encoding="utf-8")
+    collector = (ROOT / "collect_market_data.py").read_text(encoding="utf-8")
+    assert 'period="2y"' in source
+    assert 'HISTORY_REFRESH_HOURS = env_float("HISTORY_REFRESH_HOURS", 3.0' in source
+    assert 'start=start_date' in source
+    assert "history_storage" in collector
+    assert '"history_archive_retention_days": None' in collector
+    assert "SELECT ticker, payload FROM histories ORDER BY ticker" in collector
 
 def test_memory_workflow_exposes_one_time_universe_reset():
     workflow = (ROOT / ".github/workflows/bourse-pepites-memoire.yml").read_text(encoding="utf-8")
@@ -289,10 +292,9 @@ def test_yahoo_calls_share_a_five_second_minimum_interval():
     collector = (ROOT / "collect_market_data.py").read_text(encoding="utf-8")
     assert 'YAHOO_INTERVALLE_MIN_SECONDES", "5.0"' in source
     assert "wait_for_yahoo_request(f\"screener" in source
-    assert "wait_for_yahoo_request(f\"historiques lot" in source
+    assert "wait_for_yahoo_request(f\"historiques {mode}" in source
     assert 'wait_for_yahoo_request(f"fondamentaux' in source
     assert 'wait_for_yahoo_request(f"actualités' in collector
-
 
 def test_generic_news_errors_do_not_open_the_persistent_yahoo_circuit():
     source = (ROOT / "collect_market_data.py").read_text(encoding="utf-8")
@@ -323,3 +325,109 @@ def test_memory_workflow_is_manual_and_not_github_scheduled():
     assert "schedule:" not in source
     assert 'TAILLE_LOT_TELECHARGEMENT: "10"' in source
     assert 'YAHOO_INTERVALLE_MIN_SECONDES: "5"' in source
+
+
+def test_isin_is_validated_and_missing_data_is_not_trashed():
+    source = (ROOT / "agents_bourse.py").read_text(encoding="utf-8")
+    assert 'extra_sources._valid_isin(isin)' in source
+    assert 'review_symbols.add(symbol)' in source
+    assert 'diagnostics["unknown_isin"] += 1' in source
+    assert 'diagnostics["confirmed_missing_isin"] += 1' in source
+
+
+def test_free_external_sources_are_optional_and_rate_limited():
+    source = (ROOT / "market_data_sources.py").read_text(encoding="utf-8")
+    collector = (ROOT / "collect_market_data.py").read_text(encoding="utf-8")
+    assert "AANDELENPAGINA_SEARCH_URL" in source
+    assert "fetch_gdelt_news" in source
+    assert "GDELT_MIN_INTERVAL = 5.2" in source
+    assert "AANDELENPAGINA_MIN_INTERVAL = 0.62" in source
+    assert "extra_sources.fetch_gdelt_news" in collector
+    assert "fetch_aandelenpagina_profile" in source
+    assert "extra_sources.fetch_aandelenpagina_profile" in collector
+
+
+def test_history_database_has_permanent_branch_restore_and_save():
+    source = (ROOT / "persist_history.py").read_text(encoding="utf-8")
+    workflow = (ROOT / ".github/workflows/bourse-pepites-memoire.yml").read_text(encoding="utf-8")
+    assert 'BRANCH = "history-store"' in source
+    assert 'def restore()' in source and 'def save()' in source
+    assert '["git", "push"' in source
+    assert "python persist_history.py restore" in workflow
+    assert "python persist_history.py save" in workflow
+    assert "contents: write" in workflow
+
+
+def test_scanner_run_two_never_updates_followup_from_yahoo():
+    source = (ROOT / "agents_bourse.py").read_text(encoding="utf-8")
+    suivi = (ROOT / "suivi.py").read_text(encoding="utf-8")
+    assert "actualiser_suivi(offline_data_dir=OFFLINE_DATA_DIR" in source
+    assert "offline_data_dir: Path | None = None" in suivi
+    assert "allow_yahoo: bool = False" in suivi
+
+
+def test_dashboard_keeps_white_real_price_and_adds_dynamic_target_curve():
+    source = (ROOT / "index.html").read_text(encoding="utf-8")
+    assert 'stroke="var(--txt)" stroke-width="1.6"' in source
+    assert 'trajectoryColor = reachable ? "var(--ok)" : "var(--ko)"' in source
+    assert "requiredDaily" in source
+    assert "targetPoints" in source
+
+
+def test_scanner_workflow_branch_regex_is_valid_and_offline():
+    source = (ROOT / ".github/workflows/bourse-pepites.yml").read_text(encoding="utf-8")
+    assert 'context.ref.replace(/^refs\\\\/heads\\\\//, "")' not in source
+    assert 'context.ref.replace(/^refs\\/heads\\//, "")' in source
+    assert "--offline-data-dir pipeline_data" in source
+
+
+def test_memory_workflow_uses_5000_euro_prefilter_and_two_year_delta_cache():
+    source = (ROOT / ".github/workflows/bourse-pepites-memoire.yml").read_text(encoding="utf-8")
+    assert 'PRE_FILTRE_VALEUR_JOUR_MIN: "5000"' in source
+    assert 'VALEUR_JOUR_MIN: "5000"' in source
+    assert 'HISTORY_REFRESH_HOURS: "3"' in source
+    assert 'TAILLE_LOT_TELECHARGEMENT: "10"' in source
+    assert 'YAHOO_INTERVALLE_MIN_SECONDES: "5"' in source
+
+
+def test_aandelenpagina_isin_resolution_requires_unique_ticker_and_venue(monkeypatch):
+    import sys
+    sys.path.insert(0, str(ROOT))
+    import market_data_sources as sources
+
+    class Response:
+        status_code = 200
+        def raise_for_status(self):
+            return None
+        def json(self):
+            return {"results": [
+                {"key": "NL0000235190", "ticker": "AIR", "venue": "XPAR", "name": "Airbus SE"}
+            ]}
+
+    monkeypatch.setattr(sources.requests, "get", lambda *args, **kwargs: Response())
+    monkeypatch.setattr(sources.time, "sleep", lambda *_: None)
+    monkeypatch.setattr(sources.time, "monotonic", lambda: 1000.0)
+    sources._last_reference_call = 0.0
+    assert sources.resolve_isin("AIR.PA", "PAR", "Airbus SE") == ("NL0000235190", "aandelenpagina")
+
+
+def test_aandelenpagina_ambiguous_result_is_not_confirmed_missing(monkeypatch):
+    import sys
+    sys.path.insert(0, str(ROOT))
+    import market_data_sources as sources
+
+    class Response:
+        status_code = 200
+        def raise_for_status(self):
+            return None
+        def json(self):
+            return {"results": [
+                {"key": "NL0000235190", "ticker": "AIR", "venue": "XPAR", "name": "Airbus SE"},
+                {"key": "FR0000120321", "ticker": "AIR", "venue": "XPAR", "name": "Airbus SE"},
+            ]}
+
+    monkeypatch.setattr(sources.requests, "get", lambda *args, **kwargs: Response())
+    monkeypatch.setattr(sources.time, "sleep", lambda *_: None)
+    monkeypatch.setattr(sources.time, "monotonic", lambda: 1000.0)
+    sources._last_reference_call = 0.0
+    assert sources.resolve_isin("AIR.PA", "PAR", "Airbus SE") == (None, "ambiguous")
