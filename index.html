@@ -113,18 +113,63 @@ function graphique(a, c) {
   const h = a.historique || [];
   if (h.length < 2) return '<div class="tick">Graphique disponible après la prochaine mise à jour.</div>';
   const W = 320, H = 150, P = 6, n = h.length;
-  const vals = h.map(x => x[1]).concat([c.entree, a.prix_cible]);
-  const mn = Math.min(...vals), mx = Math.max(...vals);
-  const X = i => P + i * (W - 2 * P) / (n - 1), Y = v => (H - P - (v - mn) / (mx - mn || 1) * (H - 2 * P)).toFixed(1);
   const jour = String(a.date_alerte).slice(0, 10);
-  let ia = h.findIndex(x => x[0] >= jour); if (ia < 0) ia = n - 1;
+  let ia = h.findIndex(x => x[0] >= jour); if (ia < 0) ia = 0;
+  const horizon = Math.max(1, Number(a.horizon || HORIZON));
+  const projectionEnd = ia + horizon;
+  const total = Math.max(n, projectionEnd + 1);
+  const X = i => P + i * (W - 2 * P) / Math.max(1, total - 1);
+
+  // La trajectoire théorique relie le prix d'entrée à l'objectif sur l'horizon.
+  const trajectory = [];
+  for (let i = ia; i <= projectionEnd; i++) {
+    const ratio = (i - ia) / horizon;
+    trajectory.push([i, c.entree + (a.prix_cible - c.entree) * ratio]);
+  }
+
+  // Faisabilité recalculée à chaque actualisation : rendement quotidien requis
+  // comparé au 95e percentile des rendements positifs observés. À défaut de
+  // suffisamment de séances, comparaison à la trajectoire théorique.
+  const elapsed = Math.max(0, n - 1 - ia);
+  const remaining = horizon - elapsed;
+  const current = Number(c.px);
+  const target = Number(a.prix_cible);
+  let reachable = current >= target;
+  if (!reachable && remaining > 0 && current > 0) {
+    const returns = [];
+    for (let i = 1; i < h.length; i++) {
+      const previous = Number(h[i - 1][1]), next = Number(h[i][1]);
+      if (previous > 0 && Number.isFinite(next)) {
+        const r = next / previous - 1;
+        if (r > 0 && Number.isFinite(r)) returns.push(r);
+      }
+    }
+    const requiredDaily = Math.pow(target / current, 1 / remaining) - 1;
+    if (returns.length >= 5) {
+      returns.sort((x, y) => x - y);
+      const q95 = returns[Math.min(returns.length - 1, Math.floor((returns.length - 1) * 0.95))];
+      reachable = requiredDaily <= q95;
+    } else {
+      const expectedNow = c.entree + (target - c.entree) * Math.min(1, elapsed / horizon);
+      reachable = current >= expectedNow;
+    }
+  }
+  if (c.statut === "stop_atteint" || c.statut === "delai_depasse") reachable = false;
+  if (c.statut === "objectif_atteint" || c.statut === "cible_atteinte") reachable = true;
+  const trajectoryColor = reachable ? "var(--ok)" : "var(--ko)";
+
+  const vals = h.map(x => Number(x[1])).concat([c.entree, target], trajectory.map(x => x[1]));
+  const mn = Math.min(...vals), mx = Math.max(...vals);
+  const Y = v => (H - P - (v - mn) / (mx - mn || 1) * (H - 2 * P)).toFixed(1);
+  let points = h.map((x, i) => X(i).toFixed(1) + "," + Y(Number(x[1]))).join(" ");
+  const targetPoints = trajectory.map(([i, value]) => X(i).toFixed(1) + "," + Y(value)).join(" ");
   const hl = (v, col) => `<line x1="${P}" x2="${W - P}" y1="${Y(v)}" y2="${Y(v)}" stroke="${col}" stroke-dasharray="4 3"/>`;
-  return `<svg class="gr" viewBox="0 0 ${W} ${H}" role="img" aria-label="Cours sur un an">
-    ${hl(a.prix_cible, "var(--ok)")}${hl(c.entree, "var(--mut)")}
-    <line x1="${X(ia).toFixed(1)}" x2="${X(ia).toFixed(1)}" y1="${P}" y2="${H - P}" stroke="var(--acc)" stroke-dasharray="2 3"/>
-    <polyline points="${h.map((x, i) => X(i).toFixed(1) + "," + Y(x[1])).join(" ")}" fill="none" stroke="var(--txt)" stroke-width="1.6"/>
+  return `<svg class="gr" viewBox="0 0 ${W} ${H}" role="img" aria-label="Cours réel et trajectoire calculée vers l'objectif">
+    ${hl(target, "var(--mut)")}${hl(c.entree, "var(--mut)")}
+    <polyline points="${targetPoints}" fill="none" stroke="${trajectoryColor}" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/>
+    <polyline points="${points}" fill="none" stroke="var(--txt)" stroke-width="1.6"/>
   </svg>
-  <div class="ligne"><span>${fd(h[0][0])}</span><span>cible · entrée</span><span>${fd(h[n - 1][0])}</span></div>`;
+  <div class="ligne"><span>${fd(h[0][0])}</span><span>cours réel · <span style="color:${trajectoryColor};font-weight:600">trajectoire ${reachable ? "atteignable" : "non atteignable"}</span></span><span>${fd(h[n - 1][0])}</span></div>`;
 }
 
 function detail(a, c) {
