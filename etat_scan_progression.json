@@ -1,7 +1,7 @@
 {
   "version": 3,
   "cree_le": "2026-12-11T23:57:15.383685+01:00",
-  "curseur": 420,
+  "curseur": 430,
   "candidats": [
     "74SW.PA",
     "A3M.MC",
@@ -498,7 +498,8 @@
     "BGO.PA",
     "IQMX.HE",
     "REAKTOR.HE",
-    "SENSO.HE"
+    "SENSO.HE",
+    "SWICH.AS"
   ],
   "a_verifier": [
     "0007H.PA",
@@ -19952,5 +19953,5 @@
     "unknown_isin": 2056,
     "duplicate_isin": 0
   },
-  "mis_a_jour": "2026-12-12T00:46:48.185142+01:00"
+  "mis_a_jour": "2026-12-12T00:48:22.091050+01:00"
 }
