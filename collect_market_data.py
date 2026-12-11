@@ -14,6 +14,7 @@ import pandas as pd
 import yfinance as yf
 
 import agents_bourse as bp
+import market_data_sources as extra_sources
 
 LOG = logging.getLogger("collect_market_data")
 YAHOO_CIRCUIT_OPEN = False
@@ -56,7 +57,7 @@ def _save_news_cache(symbol: str, articles: list[dict]) -> None:
         conn.close()
 
 
-def fetch_news(symbol: str) -> list[dict]:
+def fetch_news(symbol: str, company_name: str = "") -> list[dict]:
     """Actualités Yahoo avec cache durable et arrêt immédiat en cas de rate-limit."""
     global YAHOO_CIRCUIT_OPEN
     cached = _cached_news(symbol)
@@ -64,22 +65,26 @@ def fetch_news(symbol: str) -> list[dict]:
         bp.count("news_cache_hits")
         return cached
     if YAHOO_CIRCUIT_OPEN or bp.YAHOO_CIRCUIT_OPEN:
-        return []
+        fallback = extra_sources.fetch_gdelt_news(symbol, company_name)
+        if fallback:
+            _save_news_cache(symbol, fallback)
+            bp.count("gdelt_news_fallbacks")
+        return fallback
     try:
         bp.wait_for_yahoo_request(f"actualités {symbol}")
         raw = yf.Ticker(symbol).news or []
     except Exception as exc:
-        NEWS_FETCH_FAILED.add(symbol)
-        LOG.exception("Actualités indisponibles pour %s", symbol)
+        LOG.warning("Actualités Yahoo indisponibles pour %s (%s); tentative GDELT", symbol, type(exc).__name__)
         if bp.is_yahoo_rate_limit_error(exc):
             YAHOO_CIRCUIT_OPEN = True
             bp.open_yahoo_circuit(f"actualités {symbol}: {type(exc).__name__}: {exc}")
-        else:
-            LOG.warning(
-                "Échec non classé des actualités pour %s : le titre reste traitable "
-                "et les autres appels Yahoo ne sont pas bloqués",
-                symbol,
-            )
+        fallback = extra_sources.fetch_gdelt_news(symbol, company_name)
+        if fallback:
+            _save_news_cache(symbol, fallback)
+            bp.count("gdelt_news_fallbacks")
+            return fallback
+        # Les actualités sont facultatives : leur absence ne doit jamais faire
+        # retenter inutilement l'historique déjà valide.
         return []
     result = []
     for item in raw:
@@ -104,6 +109,10 @@ def fetch_news(symbol: str) -> list[dict]:
             "publisher": str(provider.get("displayName") or item.get("publisher") or ""),
             "url": str(canonical.get("url") or item.get("link") or ""),
         })
+    if not result:
+        result = extra_sources.fetch_gdelt_news(symbol, company_name)
+        if result:
+            bp.count("gdelt_news_fallbacks")
     _save_news_cache(symbol, result)
     return result
 
@@ -151,7 +160,8 @@ def export_cumulative_cache(output: Path) -> tuple[int, int, int, int]:
     metadata: dict[str, dict] = {}
     try:
         cutoff = time.time() - bp.CACHE_TTL_HOURS * 3600
-        history_cutoff = time.time() - 7 * 24 * 3600
+        # Les historiques sont conservés dans SQLite et exportés cumulativement,
+        # indépendamment de la date de leur dernier delta.
         membership = {
             str(symbol): (str(tier), str(reason or ""))
             for symbol, tier, reason in conn.execute(
@@ -171,6 +181,9 @@ def export_cumulative_cache(output: Path) -> tuple[int, int, int, int]:
             except (TypeError, ValueError, json.JSONDecodeError):
                 pass
 
+        # L'ISIN validé au préfiltre est conservé séparément des fondamentaux.
+        for symbol, isin in conn.execute("SELECT ticker, isin FROM isin_registry").fetchall():
+            fundamentals_by_symbol.setdefault(symbol, {})["isin"] = isin
         # Un ISIN ne peut apparaître que dans un seul dossier : la cotation
         # prioritaire gagne toujours sur une cotation secondaire.
         best_by_isin: dict[str, tuple[str, tuple[int, float, float, float]]] = {}
@@ -198,8 +211,7 @@ def export_cumulative_cache(output: Path) -> tuple[int, int, int, int]:
                     best_by_isin[isin] = (symbol, rank)
 
         rows = conn.execute(
-            "SELECT ticker, payload FROM histories WHERE fetched_at >= ? ORDER BY ticker",
-            (history_cutoff,),
+            "SELECT ticker, payload FROM histories ORDER BY ticker",
         )
         for symbol, payload in rows:
             tier, _reason = membership.get(symbol, ("unclassified", ""))
@@ -273,14 +285,20 @@ def main() -> int:
         LOG.error("Le screener n'a fourni aucun ticker ; aucun second run ne sera déclenché")
         return 1
 
-    primary = list(dict.fromkeys(str(x).upper() for x in state.get("candidats", [])))
-    secondary = list(dict.fromkeys(
-        str(x).upper() for x in state.get("candidats_secondaires", [])
-        if str(x).strip() and str(x).upper() not in set(primary)
-    ))
-    secondary_reasons = state.get("raisons_secondaires", {})
-    if not isinstance(secondary_reasons, dict):
-        secondary_reasons = {}
+    original_primary = list(dict.fromkeys(str(x).upper() for x in state.get("candidats", [])))
+    active_trash = bp._active_trash_tickers()
+    # Une entrée en poubelle (y compris le filtre de régularité historique)
+    # est retirée de la file active sans fausser le curseur de reprise.
+    primary = [symbol for symbol in original_primary if symbol not in active_trash]
+    cursor = sum(1 for symbol in original_primary[:max(0, int(cursor))] if symbol not in active_trash)
+    state["candidats"] = primary
+    # Les titres hors préfiltre sont désormais stockés dans trash_memory (30 j),
+    # sans téléchargement d'historique secondaire. On ignore les anciennes files
+    # secondaires héritées des versions précédentes.
+    secondary = []
+    secondary_reasons: dict[str, list[str]] = {}
+    state["candidats_secondaires"] = []
+    state["raisons_secondaires"] = {}
     _set_universe_membership(primary, secondary, secondary_reasons)
 
     cursor = max(0, min(int(cursor), len(primary)))
@@ -325,7 +343,7 @@ def main() -> int:
         phase, len(tickers), len(phase_retries), len(remaining), len(primary), len(secondary),
     )
 
-    batch_size = max(20, min(bp.CFG.batch_size * 5, 100))
+    batch_size = max(1, min(bp.CFG.batch_size, 50))
     attempted_total = valid_total = 0
     volume_quality_rejected = 0
     failed: list[str] = []
@@ -357,6 +375,7 @@ def main() -> int:
         failed.extend(missing)
 
         history_items = list(histories.items())
+        volume_trash_updates: dict[str, tuple[str, str]] = {}
         for history_index, (symbol, history) in enumerate(history_items):
             if time.monotonic() >= bp.DEADLINE or bp.YAHOO_CIRCUIT_OPEN or YAHOO_CIRCUIT_OPEN:
                 failed.extend(sym for sym, _ in history_items[history_index:])
@@ -372,6 +391,7 @@ def main() -> int:
                 coverage = bp.history_volume_coverage(history, lookback=60)
                 if coverage < bp.CFG.min_active_volume_ratio:
                     volume_quality_rejected += 1
+                    volume_trash_updates[symbol] = ("regularite_volume_sous_seuil", "")
                     LOG.info(
                         "Historique prioritaire non transmis au scanner %s : volume présent sur %.1f%% des 60 dernières séances",
                         symbol, coverage * 100,
@@ -388,6 +408,30 @@ def main() -> int:
                 fundamentals_failed = False
                 try:
                     fundamentals = bp.get_fundamental_info(symbol)
+                    cached_isin = bp.get_cached_isin(symbol)
+                    if cached_isin:
+                        fundamentals["isin"] = cached_isin
+                        fundamentals["isin_source"] = bp.get_cached_isin_source(symbol)
+                        # Profil public complémentaire uniquement si Yahoo n'a
+                        # pas fourni les informations descriptives essentielles.
+                        if not fundamentals.get("longBusinessSummary") or not fundamentals.get("sector"):
+                            profile = extra_sources.fetch_aandelenpagina_profile(cached_isin)
+                            if profile:
+                                summary = profile.get("business_description") or profile.get("description")
+                                sector = profile.get("sector")
+                                industry = profile.get("industry")
+                                if summary and not fundamentals.get("longBusinessSummary"):
+                                    fundamentals["longBusinessSummary"] = str(summary)
+                                if sector and not fundamentals.get("sector"):
+                                    fundamentals["sector"] = str(sector)
+                                if industry and not fundamentals.get("industry"):
+                                    fundamentals["industry"] = str(industry)
+                                fundamentals["external_profile_source"] = "aandelenpagina.nl"
+                                fundamentals["external_profile_attribution"] = "Aandelenpagina.nl"
+                                if profile.get("sources"):
+                                    fundamentals["external_profile_sources"] = profile["sources"]
+                                if profile.get("source_url"):
+                                    fundamentals["external_profile_url"] = profile["source_url"]
                 except Exception as exc:
                     LOG.exception("Fondamentaux indisponibles pour %s", symbol)
                     fundamentals = {}
@@ -397,18 +441,23 @@ def main() -> int:
                 if bp.YAHOO_CIRCUIT_OPEN or YAHOO_CIRCUIT_OPEN:
                     failed.extend(sym for sym, _ in history_items[history_index:])
                     break
-                news = fetch_news(symbol)
+                company_name = str(fundamentals.get("longName") or fundamentals.get("shortName") or "")
+                news = fetch_news(symbol, company_name)
                 metadata[symbol] = {"fundamentals": fundamentals, "news": news}
-                if fundamentals_failed or symbol in NEWS_FETCH_FAILED:
+                # L'absence d'actualités n'invalide pas une fiche ni son historique.
+                if fundamentals_failed:
                     failed.append(symbol)
                 if bp.YAHOO_CIRCUIT_OPEN or YAHOO_CIRCUIT_OPEN:
-                    failed.extend(sym for sym, _ in history_items[history_index:])
+                    # Le titre courant est déjà exploitable; seul le reste du lot
+                    # attend le prochain cycle après le coupe-circuit Yahoo.
+                    failed.extend(sym for sym, _ in history_items[history_index + 1:])
                     break
             except Exception:
                 errors["serialize_or_enrich"] = errors.get("serialize_or_enrich", 0) + 1
                 failed.append(symbol)
                 LOG.exception("Préparation des données impossible pour %s", symbol)
 
+        bp._record_trash_many(volume_trash_updates)
         metadata_path.write_text(json.dumps(metadata, ensure_ascii=False, default=str), encoding="utf-8")
         new_processed_in_batch = sum(1 for symbol in batch if symbol not in retry_set)
         new_processed_total += new_processed_in_batch
@@ -500,13 +549,12 @@ def main() -> int:
     try:
         primary_cached = conn.execute(
             "SELECT COUNT(*) FROM histories h JOIN universe_membership u ON u.ticker=h.ticker "
-            "WHERE u.tier='primary' AND h.fetched_at >= ?",
-            (time.time() - 7 * 24 * 3600,),
+            "WHERE u.tier='primary'"
         ).fetchone()[0]
-        primary_histories_older_than_48h = conn.execute(
+        primary_histories_needing_refresh = conn.execute(
             "SELECT COUNT(*) FROM histories h JOIN universe_membership u ON u.ticker=h.ticker "
-            "WHERE u.tier='primary' AND h.fetched_at < ? AND h.fetched_at >= ?",
-            (time.time() - bp.CACHE_TTL_HOURS * 3600, time.time() - 7 * 24 * 3600),
+            "WHERE u.tier='primary' AND h.fetched_at < ?",
+            (time.time() - bp.HISTORY_REFRESH_HOURS * 3600,),
         ).fetchone()[0]
     finally:
         conn.close()
@@ -522,8 +570,11 @@ def main() -> int:
         "universe_total": len(primary),
         "histories_available": primary_histories,
         "primary_histories_cached": int(primary_cached),
-        "primary_histories_older_than_48h": int(primary_histories_older_than_48h),
-        "history_archive_retention_days": 7,
+        "primary_histories_needing_refresh": int(primary_histories_needing_refresh),
+        "history_archive_retention_days": None,
+        "history_storage": "sqlite_permanent_incremental",
+        "history_initial_period": "2y",
+        "history_refresh_hours": bp.HISTORY_REFRESH_HOURS,
         "collection_complete": bool(primary_complete),
         "primary_collection_complete": bool(primary_complete),
         "secondary_tickers_requested": len(secondary),
@@ -577,7 +628,7 @@ def main() -> int:
 
     try:
         from suivi import actualiser_suivi
-        actualiser_suivi()
+        actualiser_suivi(cache_db=bp.CACHE_FILE)
     except Exception as exc:
         LOG.warning("Actualisation des positions suivies indisponible (%s)", type(exc).__name__)
     try:
