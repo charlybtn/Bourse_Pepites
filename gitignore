@@ -1,0 +1,9 @@
+# Données générées et bases locales
+cache_bourse.sqlite3
+cache_bourse.sqlite3-wal
+cache_bourse.sqlite3-shm
+yahoo_cooldown.json
+pipeline_data/
+__pycache__/
+.pytest_cache/
+*.pyc
