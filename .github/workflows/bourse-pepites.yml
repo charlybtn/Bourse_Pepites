@@ -31,7 +31,7 @@ jobs:
           script: |
             const branch = context.eventName === "workflow_run"
               ? context.payload.workflow_run.head_branch
-              : context.ref.replace(/^refs\\/heads\\//, "");
+              : context.ref.replace(/^refs\/heads\//, "");
             const now = Date.now();
             const maxAgeMs = 48 * 60 * 60 * 1000;
             const triggeredRunId = context.eventName === "workflow_run"
