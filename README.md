@@ -1,2 +1,70 @@
-Bourse Pépites Scanner indicatif d'actions européennes et tableau de bord PWA. Le programme ne passe aucun ordre et ne garantit aucun rendement. Architecture d'exécution en deux workflows .github/workflows/bourse-pepites-memoire.yml : lancement manuel ou planification du lundi au vendredi à 06:00 UTC. C'est le seul workflow qui interroge Yahoo Finance. Il collecte les historiques, puis les fondamentaux et actualités des titres ayant franchi le premier filtre technique. Il publie l'artefact bourse-pepites-market-data. .github/workflows/bourse-pepites.yml : lancement manuel ou planification du lundi au vendredi à 07:00 UTC. Il récupère le dernier artefact mémoire réussi, non expiré et âgé de 8 heures maximum, puis lance agents_bourse.py --offline-data-dir pipeline_data. Le second workflow ne fait aucun appel Yahoo Finance. Il vérifie la présence et la fraîcheur de l'artefact avant l'analyse. En lancement manuel, il échoue volontairement si aucun artefact suffisamment récent n'est disponible : il faut alors lancer d'abord Bourse Pepites Memoire. GitHub Actions utilise l'UTC et peut retarder les tâches planifiées en période de charge. Collecte complète, cumulative et reprenable Le collecteur traite toute la file des titres à retenter : aucune limite fixe de 200 reprises n'est appliquée. Il avance par lots et sauvegarde le curseur ainsi que les échecs après chaque lot. La durée du workflow est portée à 340 minutes ; si la fenêtre ou Yahoo ne permet pas de terminer, les titres non traités restent dans la file pour le prochain lancement. La mémoire des rejets du scanner ne filtre jamais la collecte des historiques. Un titre écarté par les critères d'investissement doit tout de même être historisé. Le cache SQLite des historiques est restauré entre les exécutions. À chaque run, l'artefact est reconstruit à partir de tous les historiques valides présents dans ce cache, et non uniquement à partir des titres téléchargés pendant ce run. Le manifeste inclut le nombre total de candidats, le nombre d'historiques disponibles, les titres encore en attente et le booléen collection_complete. ticker_status.json donne le statut de chaque titre. Le scanner refuse explicitement tout artefact dont collection_complete n'est pas true ou dont le nombre d'historiques ne couvre pas l'intégralité de l'univers. Il ne peut donc pas consommer un lot partiel. Lance Bourse Pepites Memoire autant de fois que nécessaire pour poursuivre les reprises ; ne lance Bourse Pepites que lorsque le manifeste indique une collecte complète. Une collecte ne peut être déclarée complète que si chaque symbole de l'univers possède un historique exploitable d'au moins 210 séances. Certains symboles peuvent être invalides, radiés ou ne pas disposer de données Yahoo suffisantes : ils restent alors explicitement en attente et empêchent le run 2, plutôt que d'être silencieusement ignorés. Le cache conserve aussi les fondamentaux et actualités disponibles. Ces enrichissements restent secondaires : un échec d'enrichissement ne remet pas en cause la présence d'un historique.
-Fichiers principaux agents_bourse.py : moteur d'analyse, filtres, simulations Monte-Carlo, alertes et télémétrie. collect_market_data.py : collecte Yahoo du premier workflow et préparation de l'artefact hors ligne. suivi.py : enregistrement des alertes, actualisation des cours, suivi de l'objectif, du stop et de l'horizon. suivi.json : positions suivies et dates de mise à jour. memoire_alertes.json : mémoire anti-répétition des alertes. memoire_rejets_24h.json : rejets déterministes expirant après 24 heures. etat_scan_progression.json : univers et curseur de reprise. derniere_execution.json : télémétrie de la dernière exécution. index.html, manifest.json, icon-192.png, icon-512.png : tableau de bord PWA. requirements.txt : dépendances Python. L'artefact pipeline_data/ est temporaire. Il contient histories/*.csv.gz, metadata.json (fondamentaux et actualités) et manifest.json. Sa rétention GitHub est de 7 jours. Seuils et calculs financiers Les barrières de sélection restent strictes : score technique minimal configuré, probabilité minimale de réussite d'au moins 60 %, borne basse statistique minimale de 40 % et gain net minimal de 40 €. Le préfiltre de valeur échangée est de 5 000 € par jour ; lorsque Yahoo ne fournit pas les données nécessaires au calcul, le titre est conservé plutôt que rejeté sur une donnée inconnue. Le taux TAUX_PRELEVEMENTS est de 19 %. Les frais de courtage modélisés restent distincts : FRAIS_POURCENT vaut 0,35 % par transaction (achat et vente). Le taux de 19 % est une hypothèse appliquée au gain positif après frais, pas une garantie de couverture de la fiscalité individuelle. Secrets GitHub requis Dans Settings → Secrets and variables → Actions : TELEGRAM_BOT_TOKEN TELEGRAM_CHAT_ID GITHUB_TOKEN est fourni automatiquement par GitHub Actions. Les workflows demandent contents: write pour les fichiers JSON et actions: read pour retrouver les artefacts des runs précédents. Exécution locale pip install -r requirements.txt python agents_bourse.py --run-now Pour lancer le scanner sans réseau Yahoo, il faut d'abord créer un artefact local : python collect_market_data.py --output-dir pipeline_data --max-runtime 55 python agents_bourse.py --run-now --offline-data-dir pipeline_data Le deuxième appel ne fait aucun appel Yahoo. Le mode offline échoue explicitement si metadata.json est absent. Limites et précautions Les actualités récupérées sont celles que Yahoo met à disposition au moment de la collecte ; leur couverture varie selon les titres. L'analyse de sentiment repose sur un lexique et peut mal interpréter une négation, une ironie ou le contexte d'un article. Les probabilités issues du bootstrap ne sont pas des probabilités garanties de rendement futur. Un backtest chronologique indépendant reste nécessaire avant tout usage en argent réel. Vérifier les cours, frais réels, liquidité, fiscalité et éligibilité PEA auprès du courtier avant toute décision.
+Bourse Pépites — Chasseur de Pépites
+Screener indicatif d'actions européennes. Aucun ordre n'est passé automatiquement et aucun rendement n'est garanti.
+Architecture des exécutions
+.github/workflows/bourse-pepites-memoire.yml : run 1, déclenché manuellement ou par Cronjob.org via workflow_dispatch. Aucun schedule GitHub Actions. Il collecte les données et publie bourse-pepites-market-data.
+.github/workflows/bourse-pepites.yml : run 2, déclenché automatiquement à la fin du run 1 ou manuellement. Il analyse exclusivement l'artefact du run mémoire en mode offline.
+Le run 2 ne doit effectuer aucun appel Yahoo ni autre appel de données de marché. Les mises à jour du suivi utilisent l'artefact offline.
+Le run 1 est limité à 170 minutes (timeout du job : 180 minutes). Le collecteur reprend les titres non traités au prochain cycle. Le run 2 utilise les historiques disponibles, même si la collecte est partielle, à condition qu'au moins un historique prioritaire exploitable soit présent.
+Univers et préfiltrage
+Actions ordinaires en EUR sur les places prises en charge.
+Prix : 1 € à 250 €.
+Valeur quotidienne moyenne échangée : au moins 5 000 €.
+Capitalisation minimale : 20 M€.
+Spread maximal : 2 % lorsqu'il est disponible.
+Régularité du volume : 90 % des 60 dernières séances.
+ISIN obligatoire et validé par contrôle de format et de clé.
+Déduplication des cotations par ISIN.
+Aucun nouveau filtre ATR. Les règles ATR existantes sont conservées.
+Yahoo Finance reste prioritaire. Si l'ISIN manque dans le screener Yahoo, le programme interroge l'API publique Aandelenpagina, sans clé, limitée à 100 requêtes/minute/IP. Seule une correspondance non ambiguë ticker/place est acceptée. Une source indisponible, une absence de correspondance ou un résultat ambigu place le titre dans la file de vérification : ce n'est pas une preuve d'absence d'ISIN. Le titre n'est mis en mémoire poubelle que si la source renvoie explicitement une ligne exacte avec ISIN et clé vides.
+Les titres rejetés par un premier filtre déterministe (prix, liquidité, capitalisation, spread, régularité du volume historique, type/devise ou ISIN absent confirmé) sont enregistrés dans la table SQLite trash_memory pendant 30 jours. Ils sont ignorés jusqu'à expiration, puis réévalués. Les données manquantes ou ambiguës ne sont jamais mises dans cette mémoire.
+Historique et sources de données
+Premier historique : 2 ans.
+Mise à jour incrémentale : delta récent avec recouvrement d'environ cinq séances pour détecter les corrections de données.
+Rafraîchissement cible : toutes les 3 heures.
+Les historiques sont conservés dans SQLite sur une fenêtre glissante d'environ 740 jours (deux ans) et exportés cumulativement; ils ne sont pas supprimés au bout de 48 heures.
+Le TTL de 48 heures concerne les fondamentaux et les actualités, pas la conservation de l'historique.
+Yahoo Finance est toujours interrogé en premier.
+Si les actualités Yahoo sont absentes, GDELT DOC 2.0 est essayé avec cache et temporisation. GDELT couvre une fenêtre glissante de trois mois.
+Les données complémentaires gardent leur provenance. Si l'identité, la place ou la devise ne peuvent pas être vérifiées, la donnée n'est pas utilisée.
+Les sources complémentaires ne sont pas des remplacements systématiques de Yahoo et leur couverture n'est pas universelle. Aandelenpagina est crédité comme source; sa documentation précise que l'API est gratuite sans clé et limitée à 100 requêtes/minute/IP. Elle fournit également un profil d'entreprise lorsque les champs descriptifs Yahoo manquent. Les historiques OHLCV restent fournis par Yahoo tant qu'une alternative réellement automatisable, sans clé ni CAPTCHA et avec des conditions d'utilisation compatibles, n'est pas validée. GDELT impose une cadence prudente (au plus une requête toutes les cinq secondes) et ses résultats sont attribués au GDELT Project avec un lien vers https://www.gdeltproject.org/.
+Stockage permanent
+persist_history.py restaure et sauvegarde cache_bourse.sqlite3 sur la branche GitHub dédiée history-store. La branche est remplacée par un snapshot racine à chaque run afin de ne pas ajouter un commit de base à chaque exécution. La base est compressée puis segmentée en fragments de 90 Mio maximum (chaque fichier reste sous la limite GitHub de 100 Mo). Le script vérifie PRAGMA integrity_check et refuse un snapshot compressé supérieur à 500 Mio.
+La sauvegarde permanente nécessite :
+contents: write dans le workflow (déjà déclaré) ;
+dans GitHub, Settings → Actions → General → Workflow permissions : Read and write permissions ;
+aucune règle de branche ne doit bloquer la création/mise à jour de history-store.
+La base est restaurée après le cache Actions, de sorte que la branche permanente est prioritaire. Le cache Actions reste un secours, mais ne constitue pas le stockage permanent. Si le snapshot compressé dépasse 500 Mio, il faudra migrer vers un stockage objet externe. Les anciens objets de snapshots remplacés peuvent rester temporairement dans le stockage GitHub jusqu'à son nettoyage interne.
+Tableau de bord
+index.html conserve la courbe blanche du cours réel. Une seconde courbe montre la trajectoire calculée entre le prix d'entrée et le prix cible sur l'horizon prévu. Sa couleur est recalculée à chaque actualisation :
+verte si le rendement quotidien requis reste inférieur ou égal au 95e percentile des rendements positifs observés ;
+rouge si ce niveau devient hors d'atteinte ou si l'horizon est dépassé sans objectif atteint.
+Avec moins de cinq rendements positifs observés, le calcul utilise la comparaison avec la trajectoire théorique. La couleur peut donc repasser du rouge au vert lors d'un run ultérieur si les conditions s'améliorent.
+Paramètres de risque conservés
+Le funnel final de sélection n'est pas assoupli. Les barrières existantes restent en place, notamment probabilité minimale de réussite de 60 %, borne basse statistique minimale de 40 % et gain net minimal de 40 €. Le taux de prélèvements est de 19 % et les frais modélisés de courtage de 0,35 % par transaction. L'analyse est indicative uniquement.
+Première mise en service après remplacement des fichiers
+Vérifier les permissions Actions indiquées dans « Stockage permanent ».
+Lancer manuellement Bourse Pepites Memoire une première fois avec reset_universe=true, afin de reconstruire l'univers selon le nouveau seuil de 5 000 € et l'ISIN obligatoire.
+Attendre la fin du run 1 : le run 2 se déclenchera automatiquement si l'artefact contient des historiques prioritaires.
+Configurer Cronjob.org pour appeler le workflow mémoire toutes les 3 heures en semaine. Ne pas ajouter de schedule GitHub Actions.
+Fichiers principaux
+agents_bourse.py : filtres, cache SQLite, indicateurs, Monte-Carlo, alertes et scanner offline.
+collect_market_data.py : collecte run 1, enrichissements, export cumulatif.
+market_data_sources.py : ISIN/profil Aandelenpagina et actualités GDELT.
+persist_history.py : restauration et sauvegarde permanente de SQLite.
+suivi.py et suivi.json : positions suivies.
+index.html : tableau de bord PWA.
+memoire_poubelle/README.md : description de la quarantaine SQLite.
+etat_scan_progression.json : univers et curseur de reprise.
+derniere_execution.json : télémétrie.
+memoire_alertes.json : anti-répétition des alertes.
+memoire_rejets_24h.json : mémoire de rejets du scanner final, distincte de la mémoire poubelle des préfiltres.
+requirements.txt : dépendances Python.
+L'artefact pipeline_data/ est temporaire (rétention de 7 jours). Il contient histories/, metadata.json et manifest.json. La base historique durable est la branche history-store, pas l'artefact temporaire.
+Installation locale
+pip install -r requirements.txt
+python agents_bourse.py --run-now
+Pour un scan offline, fournir un artefact complet créé par le collecteur :
+python collect_market_data.py --output-dir pipeline_data --max-runtime 170
+python agents_bourse.py --run-now --offline-data-dir pipeline_data
+Limites
+Les sources publiques peuvent être indisponibles, incomplètes ou retardées. Les identifiants ISIN doivent être vérifiés et les sources secondaires ne couvrent pas toutes les places. Le sentiment automatique peut mal interpréter les négations ou le contexte. Les probabilités Monte-Carlo ne sont pas des probabilités garanties de rendement. Un backtest chronologique indépendant est nécessaire avant tout usage en argent réel.
