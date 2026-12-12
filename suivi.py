@@ -108,7 +108,13 @@ def enregistrer_alerte(alerte: dict):
         "prix_actuel": prix_actuel,
         "seances": 0,
         "statut": "achat",
-        "historique": []
+        "historique": [],
+        "mc_p_win": alerte.get("mc_p_win"),
+        "mc_p_low": alerte.get("mc_p_low"),
+        "mc_p_min": alerte.get("mc_p_min"),
+        "mc_trials": alerte.get("mc_trials"),
+        "mc_lower_bound_min": alerte.get("mc_lower_bound_min"),
+        "mc_reachable": alerte.get("mc_reachable"),
     }
 
     cle = (ticker, nouvelle["date_alerte"])
@@ -149,6 +155,47 @@ def _history_for_ticker(ticker: str, offline_data_dir: Path | None, cache_db: Pa
         except Exception:
             return None
     return None
+
+
+def _update_monte_carlo_feasibility(alert: dict, frame: pd.DataFrame, current_price: float, target: float, stop) -> None:
+    """Recalcule la faisabilité via les 5 000 simulations Monte-Carlo hors ligne."""
+    statut = alert.get("statut")
+    if statut in {"stop_atteint", "delai_depasse"}:
+        alert["mc_reachable"] = False
+        alert["mc_updated_at"] = _now().isoformat()
+        return
+    if statut == "objectif_atteint" or current_price >= target:
+        alert["mc_p_win"] = 1.0
+        alert["mc_p_low"] = 1.0
+        alert["mc_reachable"] = True
+        alert["mc_updated_at"] = _now().isoformat()
+        return
+    if frame is None or frame.empty or current_price <= 0 or target <= current_price:
+        return
+    try:
+        import agents_bourse as bp
+        horizon = int(alert.get("horizon", HORIZON))
+        elapsed = len(alert.get("historique") or [])
+        remaining_sessions = max(1, horizon - elapsed)
+        target_pct = (target / current_price - 1.0) * 100.0
+        if stop is not None and float(stop) > 0 and float(stop) < current_price:
+            stop_pct = (1.0 - float(stop) / current_price) * 100.0
+        else:
+            ind = bp.indicators(frame)
+            stop_pct = max(0.8, ind["atr_pct"] * bp.CFG.stop_atr) if ind else 5.0
+        boot = bp.bootstrap_probability(frame, target_pct, stop_pct, horizon=remaining_sessions)
+        if not boot:
+            return
+        p_min = bp.derive_probability_min(target_pct, stop_pct)
+        alert["mc_p_win"] = round(float(boot["p_win"]), 4)
+        alert["mc_p_low"] = round(float(boot["p_low"]), 4)
+        alert["mc_p_min"] = round(float(p_min), 4)
+        alert["mc_trials"] = int(boot["trials"])
+        alert["mc_lower_bound_min"] = float(bp.CFG.lower_bound_min)
+        alert["mc_reachable"] = bool(boot["p_win"] >= p_min and boot["p_low"] >= bp.CFG.lower_bound_min)
+        alert["mc_updated_at"] = _now().isoformat()
+    except Exception as exc:
+        LOG.debug("Recalcul Monte-Carlo ignoré pour %s (%s)", alert.get("ticker"), type(exc).__name__)
 
 
 def actualiser_suivi(
@@ -216,9 +263,9 @@ def actualiser_suivi(
             alert.update(statut="objectif_atteint", prix_cloture=current_price, date_cloture=close_date)
         elif len(session_rows) >= int(alert.get("horizon", HORIZON)):
             alert.update(statut="delai_depasse", prix_cloture=current_price, date_cloture=close_date)
+        _update_monte_carlo_feasibility(alert, frame, current_price, target, stop)
         changed = True
 
     if changed:
         data["maj"] = _now().isoformat()
         _write(data, sha, "Suivi : mise à jour des cours depuis mémoire locale")
-
