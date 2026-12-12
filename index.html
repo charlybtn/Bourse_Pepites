@@ -127,36 +127,28 @@ function graphique(a, c) {
     trajectory.push([i, c.entree + (a.prix_cible - c.entree) * ratio]);
   }
 
-  // Faisabilité recalculée à chaque actualisation : rendement quotidien requis
-  // comparé au 95e percentile des rendements positifs observés. À défaut de
-  // suffisamment de séances, comparaison à la trajectoire théorique.
+  // Faisabilité évaluée directement avec les résultats des 5 000 simulations
+  // Monte-Carlo recalculées sur la trajectoire restante (fallback linéaire si absent).
   const elapsed = Math.max(0, n - 1 - ia);
-  const remaining = horizon - elapsed;
   const current = Number(c.px);
   const target = Number(a.prix_cible);
+  const hasMc = a.mc_p_win != null || typeof a.mc_reachable === "boolean";
   let reachable = current >= target;
-  if (!reachable && remaining > 0 && current > 0) {
-    const returns = [];
-    for (let i = 1; i < h.length; i++) {
-      const previous = Number(h[i - 1][1]), next = Number(h[i][1]);
-      if (previous > 0 && Number.isFinite(next)) {
-        const r = next / previous - 1;
-        if (r > 0 && Number.isFinite(r)) returns.push(r);
-      }
-    }
-    const requiredDaily = Math.pow(target / current, 1 / remaining) - 1;
-    if (returns.length >= 5) {
-      returns.sort((x, y) => x - y);
-      const q95 = returns[Math.min(returns.length - 1, Math.floor((returns.length - 1) * 0.95))];
-      reachable = requiredDaily <= q95;
+  if (!reachable && hasMc) {
+    if (typeof a.mc_reachable === "boolean") {
+      reachable = a.mc_reachable;
     } else {
-      const expectedNow = c.entree + (target - c.entree) * Math.min(1, elapsed / horizon);
-      reachable = current >= expectedNow;
+      const pMin = Number(a.mc_p_min ?? 0.6);
+      const lowMin = Number(a.mc_lower_bound_min ?? 0.4);
+      reachable = Number(a.mc_p_win) >= pMin && Number(a.mc_p_low ?? 1) >= lowMin;
     }
+  } else if (!reachable) {
+    const expectedNow = c.entree + (target - c.entree) * Math.min(1, elapsed / horizon);
+    reachable = current >= expectedNow;
   }
   if (c.statut === "stop_atteint" || c.statut === "delai_depasse") reachable = false;
   if (c.statut === "objectif_atteint" || c.statut === "cible_atteinte") reachable = true;
-  const trajectoryColor = reachable ? "var(--ok)" : "var(--ko)";
+  const trajectoryColor = reachable ? "#3ccf7a" : "#ff6b5b";
 
   const vals = h.map(x => Number(x[1])).concat([c.entree, target], trajectory.map(x => x[1]));
   const mn = Math.min(...vals), mx = Math.max(...vals);
@@ -164,12 +156,13 @@ function graphique(a, c) {
   let points = h.map((x, i) => X(i).toFixed(1) + "," + Y(Number(x[1]))).join(" ");
   const targetPoints = trajectory.map(([i, value]) => X(i).toFixed(1) + "," + Y(value)).join(" ");
   const hl = (v, col) => `<line x1="${P}" x2="${W - P}" y1="${Y(v)}" y2="${Y(v)}" stroke="${col}" stroke-dasharray="4 3"/>`;
-  return `<svg class="gr" viewBox="0 0 ${W} ${H}" role="img" aria-label="Cours réel et trajectoire calculée vers l'objectif">
-    ${hl(target, "var(--mut)")}${hl(c.entree, "var(--mut)")}
+  const mcText = a.mc_p_win != null ? ` · MC ${(Number(a.mc_p_win) * 100).toFixed(1)} % (${a.mc_trials || 5000} sim.)` : "";
+  return `<svg class="gr" style="background:#14181f;border-radius:8px" viewBox="0 0 ${W} ${H}" role="img" aria-label="Cours réel et trajectoire calculée vers l'objectif">
+    ${hl(target, "#9aa4b2")}${hl(c.entree, "#9aa4b2")}
     <polyline points="${targetPoints}" fill="none" stroke="${trajectoryColor}" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/>
-    <polyline points="${points}" fill="none" stroke="var(--txt)" stroke-width="1.6"/>
+    <polyline points="${points}" fill="none" stroke="#ffffff" stroke-width="1.6"/>
   </svg>
-  <div class="ligne"><span>${fd(h[0][0])}</span><span>cours réel · <span style="color:${trajectoryColor};font-weight:600">trajectoire ${reachable ? "atteignable" : "non atteignable"}</span></span><span>${fd(h[n - 1][0])}</span></div>`;
+  <div class="ligne"><span>${fd(h[0][0])}</span><span>cours réel · <span style="color:${reachable ? "var(--ok)" : "var(--ko)"};font-weight:600">trajectoire ${reachable ? "atteignable" : "non atteignable"}</span>${mcText}</span><span>${fd(h[n - 1][0])}</span></div>`;
 }
 
 function detail(a, c) {
