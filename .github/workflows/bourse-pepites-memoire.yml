@@ -4,7 +4,7 @@ on:
   workflow_dispatch:
     inputs:
       reset_universe:
-        description: "Reconstruire l'univers et appliquer les nouveaux préfiltres (à faire une fois après cette mise à jour)"
+        description: "Reconstruire l'univers et appliquer les nouveaux préfiltres"
         required: false
         type: boolean
         default: false
@@ -19,8 +19,11 @@ concurrency:
 jobs:
   collect:
     runs-on: ubuntu-latest
-    timeout-minutes: 180
-
+    timeout-minutes: 90
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [0, 1, 2, 3]
     steps:
       - name: Recuperer le depot
         uses: actions/checkout@v4
@@ -32,9 +35,11 @@ jobs:
             cache_bourse.sqlite3
             yahoo_cooldown.json
             .yfinance_tz_cache/
-          key: bourse-cache-${{ runner.os }}-${{ github.ref_name }}-${{ github.run_id }}-${{ github.run_attempt }}
+            .yfinance_parquet_cache/
+          key: bourse-cache-shard${{ matrix.shard }}-${{ runner.os }}-${{ github.ref_name }}-${{ github.run_id }}
           restore-keys: |
-            bourse-cache-${{ runner.os }}-${{ github.ref_name }}-
+            bourse-cache-shard${{ matrix.shard }}-${{ runner.os }}-${{ github.ref_name }}-
+            bourse-cache-shard${{ matrix.shard }}-${{ runner.os }}-
 
       - name: Installer Python
         uses: actions/setup-python@v5
@@ -57,22 +62,24 @@ jobs:
         continue-on-error: true
         run: pytest -q .github/workflows/tests
 
-      - name: Collecter Yahoo, historiques, fondamentaux et actualites
+      - name: Collecter (shard ${{ matrix.shard }}/4)
         run: |
           args=()
           if [ "$RESET_UNIVERSE" = "true" ]; then
             args+=(--reset-universe)
           fi
-          python collect_market_data.py --output-dir pipeline_data --max-runtime 170 "${args[@]}"
+          python collect_market_data.py --output-dir pipeline_data --max-runtime 60 --shard ${{ matrix.shard }} --total-shards 4 "${args[@]}"
         env:
           RESET_UNIVERSE: ${{ inputs.reset_universe || 'false' }}
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           GITHUB_REPOSITORY: ${{ github.repository }}
           CACHE_TTL_HEURES: "48"
-          DUREE_MAX_MINUTES: "170"
+          DUREE_MAX_MINUTES: "60"
           SCREENER_WORKERS: "1"
-          TAILLE_LOT_TELECHARGEMENT: "10"
-          YAHOO_INTERVALLE_MIN_SECONDES: "5"
+          TAILLE_LOT_TELECHARGEMENT: "25"
+          YAHOO_INTERVALLE_MIN_SECONDES: "2"
+          YAHOO_MAX_WORKERS: "10"
+          PARQUET_CACHE_TTL_HOURS: "3"
           PRIX_MIN: "1"
           PRIX_MAX: "250"
           CAPITALISATION_MIN_EUR: "20000000"
@@ -81,7 +88,7 @@ jobs:
           PRE_FILTRE_VALEUR_JOUR_MIN: "5000"
           VALEUR_JOUR_MIN: "5000"
           HISTORY_REFRESH_HOURS: "3"
-          VERIFICATION_MAX_PAR_RUN: "500"
+          VERIFICATION_MAX_PAR_RUN: "125"
 
       - name: Checkpoint WAL avant sauvegarde permanente
         if: always()
@@ -116,12 +123,12 @@ jobs:
                   conn = sqlite3.connect(db)
                   conn.execute("PRAGMA wal_checkpoint(TRUNCATE)")
                   conn.close()
-                  print("Checkpoint WAL effectue pour le cache Actions")
+                  print("Checkpoint WAL cache Actions")
               except Exception as exc:
                   print(f"Checkpoint WAL (cache) ignore : {exc}")
           PY
 
-      - name: Sauvegarder le cache boursier meme en cas d'interruption
+      - name: Sauvegarder le cache boursier shard ${{ matrix.shard }}
         if: always()
         uses: actions/cache/save@v4
         with:
@@ -129,31 +136,142 @@ jobs:
             cache_bourse.sqlite3
             yahoo_cooldown.json
             .yfinance_tz_cache/
-          key: bourse-cache-${{ runner.os }}-${{ github.ref_name }}-${{ github.run_id }}-${{ github.run_attempt }}
+            .yfinance_parquet_cache/
+          key: bourse-cache-shard${{ matrix.shard }}-${{ runner.os }}-${{ github.ref_name }}-${{ github.run_id }}
 
-      - name: Verifier l'export cumulatif des historiques retenus
+      - name: Verifier l'export shard ${{ matrix.shard }}
         if: always() && hashFiles('pipeline_data/manifest.json') != ''
         run: |
           python - <<'PY'
           import json
           from pathlib import Path
-
           root = Path("pipeline_data")
           manifest = json.loads((root / "manifest.json").read_text(encoding="utf-8"))
           primary = list((root / "histories").glob("*.csv.gz"))
           secondary = list((root / "histories_secondary").glob("*.csv.gz"))
-          assert len(primary) == int(manifest.get("histories_available", -1)), "Comptage des historiques retenus incoherent"
-          assert not secondary, "Aucun historique de titre rejete ne doit etre transmis au scanner"
-          print({
-              "phase": manifest.get("collection_phase"),
-              "historiques_retenus": len(primary),
-              "historiques_secondaires": len(secondary),
-              "collecte_prioritaire_terminee": manifest.get("primary_collection_complete"),
-          })
+          assert len(primary) == int(manifest.get("histories_available", -1)), "Comptage incoherent"
+          assert not secondary, "Aucun historique secondaire ne doit etre transmis"
+          print(f"Shard OK : {len(primary)} historiques")
           PY
 
-      - name: Publier les historiques retenus, meme en cas d'echec partiel
+      - name: Publier shard ${{ matrix.shard }}
         if: always() && hashFiles('pipeline_data/manifest.json') != ''
+        uses: actions/upload-artifact@v4
+        with:
+          name: bourse-pepites-shard-${{ matrix.shard }}
+          path: pipeline_data/
+          if-no-files-found: error
+          retention-days: 7
+
+  merge:
+    needs: collect
+    if: always()
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - name: Recuperer le depot
+        uses: actions/checkout@v4
+
+      - name: Installer Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Telecharger les 4 shards
+        uses: actions/download-artifact@v4
+        with:
+          pattern: bourse-pepites-shard-*
+          path: shards
+          merge-multiple: false
+
+      - name: Fusionner les shards
+        run: |
+          python - <<'PY'
+          import json
+          import shutil
+          from datetime import datetime
+          from pathlib import Path
+          from zoneinfo import ZoneInfo
+
+          SHARDS_ROOT = Path("shards")
+          OUT = Path("pipeline_data")
+          OUT.mkdir(parents=True, exist_ok=True)
+          (OUT / "histories").mkdir(parents=True, exist_ok=True)
+          (OUT / "histories_secondary").mkdir(parents=True, exist_ok=True)
+
+          merged_metadata = {}
+          all_manifests = []
+          total_primary = 0
+          total_secondary = 0
+
+          for shard_dir in sorted(SHARDS_ROOT.glob("bourse-pepites-shard-*")):
+              manifest_path = shard_dir / "manifest.json"
+              metadata_path = shard_dir / "metadata.json"
+              if manifest_path.exists():
+                  all_manifests.append(json.loads(manifest_path.read_text(encoding="utf-8")))
+              if metadata_path.exists():
+                  try:
+                      merged_metadata.update(json.loads(metadata_path.read_text(encoding="utf-8")))
+                  except json.JSONDecodeError:
+                      pass
+              for csv_file in (shard_dir / "histories").glob("*.csv.gz"):
+                  shutil.copy2(csv_file, OUT / "histories" / csv_file.name)
+                  total_primary += 1
+              for csv_file in (shard_dir / "histories_secondary").glob("*.csv.gz"):
+                  shutil.copy2(csv_file, OUT / "histories_secondary" / csv_file.name)
+                  total_secondary += 1
+
+          (OUT / "metadata.json").write_text(
+              json.dumps(merged_metadata, ensure_ascii=False, default=str),
+              encoding="utf-8",
+          )
+
+          now = datetime.now(ZoneInfo("Europe/Paris"))
+          total_processed = sum(int(m.get("tickers_processed", 0)) for m in all_manifests)
+          total_requested = sum(int(m.get("tickers_requested", 0)) for m in all_manifests)
+          all_complete = all(m.get("primary_collection_complete") is True for m in all_manifests) if all_manifests else False
+          total_failed = sum(int(m.get("failed_or_pending", 0)) for m in all_manifests)
+
+          merged_manifest = {
+              "created_at": now.isoformat(),
+              "source_workflow": "Bourse Pepites Memoire",
+              "collection_phase": "merged",
+              "shards_merged": len(all_manifests),
+              "tickers_requested": total_requested,
+              "tickers_processed": total_processed,
+              "histories_available": total_primary,
+              "secondary_histories_available": total_secondary,
+              "metadata_available": len(merged_metadata),
+              "collection_complete": all_complete,
+              "primary_collection_complete": all_complete,
+              "failed_or_pending": total_failed,
+              "history_archive_retention_days": None,
+              "history_storage": "sqlite_permanent_incremental",
+              "history_initial_period": "2y",
+              "history_refresh_hours": 3.0,
+              "cumulative_cache_export": True,
+              "scanner_uses_secondary": False,
+          }
+          (OUT / "manifest.json").write_text(
+              json.dumps(merged_manifest, ensure_ascii=False, indent=2),
+              encoding="utf-8",
+          )
+          print(f"Fusion : {len(all_manifests)} shards, {total_primary} historiques, {len(merged_metadata)} fiches")
+          PY
+
+      - name: Verifier l'artefact fusionne
+        run: |
+          python - <<'PY'
+          import json
+          from pathlib import Path
+          root = Path("pipeline_data")
+          manifest = json.loads((root / "manifest.json").read_text(encoding="utf-8"))
+          primary = list((root / "histories").glob("*.csv.gz"))
+          assert len(primary) == int(manifest.get("histories_available", -1)), "Comptage incoherent"
+          print(f"Artefact fusionne : {len(primary)} historiques, {manifest.get('metadata_available')} fiches")
+          PY
+
+      - name: Publier l'artefact fusionne
         uses: actions/upload-artifact@v4
         with:
           name: bourse-pepites-market-data
