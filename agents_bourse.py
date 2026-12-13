@@ -32,7 +32,7 @@ import subprocess
 import sys
 import threading
 import time
-import re  # Ajouté pour la découpe des phrases
+import re
 from dataclasses import dataclass
 from datetime import datetime, timedelta
 from pathlib import Path
@@ -377,7 +377,7 @@ def _download_fundamental_info(ticker: str) -> dict[str, Any]:
     """Télécharge les fondamentaux chez Yahoo (appelée seulement si le cache est vide ou expiré)."""
     wait_for_yahoo_request(f"fondamentaux {ticker}")
     tk = yf.Ticker(ticker)
-    raw = tk.info  # une erreur réseau remonte : elle est comptée dans run_scan
+    raw = tk.info
     info: dict[str, Any] = dict(raw) if isinstance(raw, dict) else {}
     if not info.get("isin"):
         try:
@@ -406,8 +406,6 @@ def get_fundamental_info(ticker: str) -> dict[str, Any]:
             except (TypeError, json.JSONDecodeError):
                 pass
         info = _download_fundamental_info(ticker)
-        # Mettre aussi les réponses vides en cache : Yahoo peut renvoyer {} pour
-        # certains titres et il ne faut pas répéter cette requête à chaque run.
         try:
             payload = json.dumps(info, ensure_ascii=False, default=str)
             conn.execute("INSERT INTO fundamentals(ticker, fetched_at, payload) VALUES(?, ?, ?) ON CONFLICT(ticker) DO UPDATE SET fetched_at=excluded.fetched_at, payload=excluded.payload", (ticker, time.time(), payload))
@@ -428,7 +426,6 @@ class Config:
     horizon: int = env_int("HORIZON_SEANCES", 30, 2)
     score_min: int = env_int("SCORE_MIN", 50, 0)
     min_daily_value: float = env_float("VALEUR_JOUR_MIN", 5_000, 0)
-    # Préfiltre strict avant les historiques : valeur moyenne échangée en EUR.
     prefilter_daily_value: float = env_float("PRE_FILTRE_VALEUR_JOUR_MIN", 5_000, 0)
     min_market_cap: float = env_float("CAPITALISATION_MIN_EUR", 20_000_000, 0)
     max_spread_pct: float = env_float("SPREAD_MAX_PCT", 2.0, 0)
@@ -442,7 +439,7 @@ class Config:
     stop_atr: float = env_float("STOP_ATR_MULTIPLIER", 2.0, 0.1)
     target_pct: float = env_float("CIBLE_MAX_PCT", 0.0, 0)
     target_min_pct: float = env_float("CIBLE_MIN_PCT", 5.0, 0)
-    tickers_per_run: int = env_int("TICKERS_PAR_RUN", 100000, 1)  # compatibilité ancienne configuration
+    tickers_per_run: int = env_int("TICKERS_PAR_RUN", 100000, 1)
     batch_size: int = min(500, env_int("TAILLE_LOT_TELECHARGEMENT", 10, 10))
     runtime_minutes: int = env_int("DUREE_MAX_MINUTES", 55, 1)
     safety_seconds: int = env_int("MARGE_SECURITE_SECONDES", 90, 0)
@@ -459,24 +456,10 @@ CFG = Config()
 if CFG.price_min >= CFG.price_max:
     raise ValueError("PRIX_MIN doit être inférieur à PRIX_MAX")
 
-# Valeurs autorisées par yfinance 0.2.66 dans EQUITY_SCREENER_EQ_MAP.
-# Union des places européennes prises en charge (codes Yahoo Screener, pas MIC).
 EXCHANGES = [
-    "BER", "DUS", "FRA", "HAM", "GER", "MUN", "STU",  # Allemagne
-    "VIE",  # Autriche
-    "BRU",  # Belgique
-    "TAL",  # Estonie
-    "MCE",  # Espagne
-    "HEL",  # Finlande
-    "PAR",  # France
-    "AQS", "IOB", "LSE",  # Royaume-Uni
-    "ATH",  # Grèce
-    "ISE",  # Irlande
-    "MIL",  # Italie
-    "LIT",  # Lituanie
-    "RIS",  # Lettonie
-    "AMS",  # Pays-Bas
-    "LIS",  # Portugal
+    "BER", "DUS", "FRA", "HAM", "GER", "MUN", "STU",
+    "VIE", "BRU", "TAL", "MCE", "HEL", "PAR",
+    "AQS", "IOB", "LSE", "ATH", "ISE", "MIL", "LIT", "RIS", "AMS", "LIS",
 ]
 
 PEA_COUNTRIES = {
@@ -831,7 +814,7 @@ def resolve_targets(ind: dict[str, Any]) -> tuple[float, float]:
     if CFG.target_pct > 0:
         target = CFG.target_pct
     else:
-        target = max(CFG.target_min_pct, ind["atr_pct"] * 3)  # aucun plafond
+        target = max(CFG.target_min_pct, ind["atr_pct"] * 3)
     stop = max(0.8, ind["atr_pct"] * CFG.stop_atr)
     return target, stop
 
@@ -982,14 +965,10 @@ def bootstrap_probability(
     starts = rng.integers(0, max(1, n - bs + 1), size=(CFG.simulations, n_blocks))
     sampled = returns[starts[:, :, None] + np.arange(bs)[None, None, :]]
     paths = sampled.reshape(CFG.simulations, -1)[:, :CFG.horizon]
-    # Le sentiment agit sur la dérive quotidienne, pas sur la volatilité.
-    # Effet plafonné à +/- 8 points de base par séance pour éviter qu'un titre
-    # ou un flux de titres d'actualité ne domine artificiellement l'historique.
     news_daily_drift = max(-0.0008, min(0.0008, float(news_score) * 0.0008))
     if news_daily_drift:
         paths = paths + news_daily_drift
     cumulative = np.cumsum(paths, axis=1)
-    # Les rendements simulés sont logarithmiques : les seuils le sont aussi.
     target_level = math.log1p(target_pct / 100)
     stop_level = math.log1p(-min(stop_pct, 99.9) / 100)
     hit_target = cumulative >= target_level
@@ -1035,8 +1014,6 @@ def _list_band(low: float, high: float, _depth: int = 0) -> list[dict[str, Any]]
             break
         fingerprint = tuple(sorted(str(q.get("symbol") or "") for q in quotes if q.get("symbol")))
         if fingerprint and fingerprint in seen_pages:
-            # Une tranche plafonnée par Yahoo doit être subdivisée, sinon une
-            # partie de l'univers disparaît silencieusement.
             if _depth < 12 and high - low > 0.02:
                 middle = (low + high) / 2
                 LOG.warning(
@@ -1066,8 +1043,6 @@ def _list_band(low: float, high: float, _depth: int = 0) -> list[dict[str, Any]]
 def _quote_daily_value_eur(quote: dict[str, Any]) -> float | None:
     """Estime la valeur quotidienne échangée à partir du prix et du volume moyen."""
     price = None
-    # Les résultats du Screener et les fondamentaux Yahoo n'emploient pas
-    # toujours le même nom de champ : .info renvoie souvent currentPrice.
     for key in ("regularMarketPrice", "currentPrice", "intradayprice", "regularMarketPreviousClose"):
         try:
             candidate = float(quote.get(key))
@@ -1253,8 +1228,6 @@ def screener() -> list[str]:
     kept.extend(symbol for symbol, _ in by_isin.values())
     SCREENER_DIAGNOSTICS = diagnostics
     SCREENER_REVIEW_SYMBOLS = sorted(review_symbols)
-    # Les titres rejetés ne sont plus une réserve d'historiques : ils sont
-    # conservés uniquement dans trash_memory et réévalués après 30 jours.
     SCREENER_SECONDARY_SYMBOLS = []
     SCREENER_SECONDARY_REASONS = {}
     LOG.info(
@@ -1307,9 +1280,6 @@ def load_scan_universe(force_reset: bool = False) -> tuple[list[str], int, dict[
                     str(x).upper() for x in state.get("a_reessayer", [])
                     if str(x).strip()
                 ]
-                # La vérification des données manquantes est une file autonome.
-                # Ne jamais la fusionner avec les reprises d'historiques : ces
-                # dernières sont volontairement limitées aux candidats primaires.
                 review_queue = list(dict.fromkeys(
                     str(x).upper() for x in state.get("a_verifier", [])
                     if str(x).strip()
@@ -1320,9 +1290,6 @@ def load_scan_universe(force_reset: bool = False) -> tuple[list[str], int, dict[
                     str(x).upper() for x in state.get("a_reessayer_secondaire", [])
                     if str(x).strip()
                 ]
-                # La phase prioritaire reste terminée pendant que la réserve
-                # est collectée. On ne relance le cycle prioritaire qu'une fois
-                # les deux files terminées.
                 if cursor >= len(candidates) and not retries and not review_queue:
                     if secondary and (secondary_cursor < len(secondary) or secondary_retries):
                         LOG.info("Univers prioritaire terminé : collecte de la réserve en attente")
@@ -1332,7 +1299,6 @@ def load_scan_universe(force_reset: bool = False) -> tuple[list[str], int, dict[
                         state["curseur"] = 0
                         state["curseur_secondaire"] = 0
                         state["a_reessayer_secondaire"] = []
-                # Les reprises passent avant la suite de la file prioritaire.
                 remaining = candidates[cursor:]
                 tickers = list(dict.fromkeys(retries + remaining))
                 if not tickers and secondary:
@@ -1494,8 +1460,6 @@ def download_histories(
                             part = raw
                         delta = clean_history(part)
                         if delta.empty and ticker in cached_frames:
-                            # Conserver l'ancien historique, mais ne pas rafraîchir
-                            # son horodatage : le ticker sera retenté au prochain run.
                             result[ticker] = cached_frames[ticker]
                             missing.append(ticker)
                             count("history_incremental_empty")
@@ -1530,7 +1494,6 @@ def get_short_description(summary: str) -> str:
     """Extrait les 3 premières phrases de la description."""
     if not summary or not isinstance(summary, str):
         return "Description non disponible."
-    # Découpe en gardant les points d'exclamation et d'interrogation
     sentences = re.split(r'(?<=[.!?])\s+', summary.strip())
     return " ".join(sentences[:3])
 
@@ -1539,29 +1502,19 @@ def format_alerts(alerts: list[dict[str, Any]]) -> str:
     """Génère le message strictement demandé pour Telegram."""
     lines: list[str] = []
     for a in alerts:
-        # Ligne 1 : Pépite (nom + ISIN si existant)
         name_isin = f"Pépite : {a['name']}"
         if a['isin']:
             name_isin += f" ({a['isin']})"
         lines.append(name_isin)
-        
-        # Ligne 2 : Prix d'entrée, Prix max, Sortie
         lines.append(f"Prix d'entrée : {a['price']:.2f} € | Prix max d'entrée : {a['max_entry']:.2f} € | Sortie à : {a['exit_price']:.2f} €")
-        
-        # Ligne 3 : Gain net
         lines.append(f"Gain après taxe/impôt : {a['net_gain']:.2f} € ({a['net_pct']:.1f}%)")
-        
-        # Ligne 4 : Score et chance d'atteindre la cible
         lines.append(f"Score : {a['score']}/100 | Chance d'atteindre la cible : {a['p_win']*100:.1f}%")
         news_score = float(a.get("news_score", 0.0))
         news_label = "favorable" if news_score > 0.10 else ("défavorable" if news_score < -0.10 else "neutre")
         lines.append(f"Actualités : {news_label} ({a.get('news_articles', 0)} article(s), score {news_score:+.2f})")
-
-        # Ligne 6 : Description factuelle (max 3 phrases)
         desc = get_short_description(a['summary'])
         lines.append(f"Description : {desc}")
-        lines.append("")  # Ligne vide pour séparer les pépites
-        
+        lines.append("")
     return "\n".join(lines).strip()
 
 
@@ -1771,7 +1724,7 @@ def _safe_symbol(symbol: str) -> str:
 def run_scan(args: argparse.Namespace) -> int:
     global DEADLINE, DRY_RUN, SIM_SEED, STATS, OFFLINE_DATA_DIR, OFFLINE_METADATA
 
-    STATS = {}  # reset à chaque run (utile si GUI relance en subprocess)
+    STATS = {}
     DRY_RUN = bool(args.dry_run)
     SIM_SEED = int(args.seed)
     OFFLINE_DATA_DIR = args.offline_data_dir.resolve() if args.offline_data_dir else None
@@ -1794,8 +1747,6 @@ def run_scan(args: argparse.Namespace) -> int:
     rejection_memory = load_rejection_memory() if not DRY_RUN else {}
     rejected_this_run: dict[str, dict[str, str]] = {}
 
-    # On réserve une partie du passage aux titres en échec, sans les laisser
-    # monopoliser indéfiniment le scan des nouveaux candidats.
     if args.tickers_file:
         try:
             forced = [
@@ -1840,7 +1791,6 @@ def run_scan(args: argparse.Namespace) -> int:
             unprocessed_retries = []
             new_candidate_count = 0
         else:
-            # On repart de zéro sur l'univers complet si le curseur a atteint la fin ou s'il y avait des reprises bloquées
             candidates = [str(x).upper() for x in state.get("candidats", [])]
             if cursor >= len(candidates):
                 cursor = 0
@@ -1849,8 +1799,6 @@ def run_scan(args: argparse.Namespace) -> int:
             run_limit = args.limit if args.limit is not None else total_available
             run_limit = max(1, run_limit)
 
-            # Les reprises passent AVANT les nouveaux pour ne pas les perdre
-            # quand la limite de temps est atteinte.
             candidate_set = set(candidates)
             retry_batch = [
                 str(x).upper() for x in state.get("a_reessayer", [])
@@ -1882,13 +1830,9 @@ def run_scan(args: argparse.Namespace) -> int:
     retry_all: list[str] = list(unprocessed_retries)
     attempted_total = 0
     histories_total = 0
-    # Trois sous-lots Yahoo peuvent travailler en parallèle ; on analyse ensuite
-    # immédiatement les résultats avant de demander le groupe suivant.
     batch_size = max(50, min(CFG.batch_size * CFG.screener_workers, 600))
     total_batches = (len(tickers) + batch_size - 1) // batch_size
 
-    # Téléchargement puis analyse immédiate : on ne stocke jamais l'univers
-    # complet en mémoire avant de commencer les calculs.
     for batch_no, offset in enumerate(range(0, len(tickers), batch_size), start=1):
         if DEADLINE and time.monotonic() >= DEADLINE:
             LOG.warning("Deadline atteinte avant le lot %d/%d ; reprise des titres restants",
@@ -1960,7 +1904,6 @@ def run_scan(args: argparse.Namespace) -> int:
             fund_reasons: list[str] = []
             info: dict[str, Any] = {}
 
-            # On récupère les infos fondamentales dans tous les cas pour avoir le nom, ISIN et description
             if CFG.fundamental_local:
                 try:
                     info = get_fundamental_info(ticker)
@@ -1973,7 +1916,6 @@ def run_scan(args: argparse.Namespace) -> int:
                     LOG.debug("Info KO %s : %s", ticker, type(exc).__name__)
                     errors["info_error"] = errors.get("info_error", 0) + 1
             else:
-                # Si FONDAMENTAL_LOCAL est désactivé, on tente quand même de récupérer le nom pour le message
                 try:
                     info = get_fundamental_info(ticker)
                 except Exception:
@@ -1981,14 +1923,12 @@ def run_scan(args: argparse.Namespace) -> int:
 
             combined = combine_score(tech_score, fund_score)
 
-            # Calculs pour le message final
             price = ind["price"]
-            max_entry = price * 1.01  # Marge de 1% pour le prix max d'entrée
+            max_entry = price * 1.01
             exit_price = price * (1 + target_pct / 100)
             qty = quantity_for(price)
             net, net_pct = net_gain(price, exit_price, qty)
 
-            # BARRIÈRE EN DUR : aucun titre ne passe s'il rapporte moins de 40 € nets.
             if not math.isfinite(net) or net < MIN_NET_GAIN_EUR:
                 count("below_min_net_gain")
                 remember_rejection(rejected_this_run, ticker, "below_min_net_gain")
@@ -2023,8 +1963,6 @@ def run_scan(args: argparse.Namespace) -> int:
                 "reasons": tech_reasons + fund_reasons,
             })
 
-    # Si le temps est écoulé, les lots non encore démarrés sont conservés.
-    # Les doublons sont éliminés avant l'écriture de l'état.
     retry_all = list(dict.fromkeys(retry_all))
     if not histories_total and not analysed_tickers:
         LOG.warning("Aucun historique valide analysé sur ce passage.")
@@ -2033,7 +1971,6 @@ def run_scan(args: argparse.Namespace) -> int:
     memory = load_memory() if not DRY_RUN else {}
     alerts: list[dict[str, Any]] = []
     for c in scored[: CFG.max_alerts]:
-        # Double garde : jamais d'alerte sous la barrière.
         if c["net_gain"] < MIN_NET_GAIN_EUR:
             continue
         last = memory.get(c["ticker"])
@@ -2050,14 +1987,11 @@ def run_scan(args: argparse.Namespace) -> int:
     if top_alerts:
         text = format_alerts(top_alerts)
         if not DRY_RUN:
-            # subject=None pour respecter "Je ne veux rien d'autre dans le message"
             sent_ok = send_telegram(text, subject=None)
             if sent_ok:
-                # Seuls les titres réellement envoyés sont mémorisés (anti-spam).
                 sent_at = now().isoformat()
                 for c in top_alerts:
                     memory[c["ticker"]] = sent_at
-                # Le tableau de bord reçoit exactement les alertes envoyées.
                 try:
                     from suivi import enregistrer_alerte
                     for c in top_alerts:
@@ -2085,8 +2019,6 @@ def run_scan(args: argparse.Namespace) -> int:
     else:
         LOG.info("Aucune alerte retenue sur ce run.")
 
-    # Les rejets déterministes sont mémorisés 24 h ; les erreurs Yahoo/deadline
-    # ne sont jamais ajoutées à cette mémoire.
     if not DRY_RUN:
         rejection_memory.update(rejected_this_run)
         save_rejection_memory(rejection_memory)
@@ -2113,7 +2045,6 @@ def run_scan(args: argparse.Namespace) -> int:
 
 def main() -> int:
     args = parse_args()
-    # Aucun argument → GUI (double-clic friendly)
     if args.gui or (len(sys.argv) == 1 and not os.getenv("GITHUB_ACTIONS")):
         return launch_gui()
     return run_scan(args)
