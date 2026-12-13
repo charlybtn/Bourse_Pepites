@@ -24,7 +24,7 @@ jobs:
       - name: Recuperer le depot
         uses: actions/checkout@v4
 
-      - name: Trouver le dernier artefact memoire recent
+      - name: Trouver un artefact mémoire disponible pour ce cycle
         id: memory_run
         uses: actions/github-script@v7
         with:
@@ -38,91 +38,66 @@ jobs:
               ? context.payload.workflow_run.id
               : null;
 
-            if (triggeredRunId) {
-              core.setOutput("run_id", String(triggeredRunId));
-              core.info(`Déclenchement automatique : utilisation de l'artefact du run mémoire ${triggeredRunId}.`);
+            // En déclenchement automatique, ne jamais récupérer un ancien
+            // artefact si le run mémoire qui vient de finir n'en a pas publié.
+            let selectedRunId = triggeredRunId;
+            if (!selectedRunId) {
+              const waitDeadline = Date.now() + 240 * 60 * 1000;
+              let latestRun;
+              while (true) {
+                const latest = await github.rest.actions.listWorkflowRuns({
+                  owner: context.repo.owner,
+                  repo: context.repo.repo,
+                  workflow_id: "bourse-pepites-memoire.yml",
+                  branch,
+                  per_page: 1
+                });
+                latestRun = latest.data.workflow_runs[0];
+                if (!latestRun || latestRun.status === "completed") break;
+                if (Date.now() >= waitDeadline) {
+                  throw new Error("Délai d'attente dépassé : le cycle mémoire n'est pas terminé.");
+                }
+                core.info(`Le cycle mémoire ${latestRun.run_number} est ${latestRun.status}; nouvelle vérification dans 30 secondes.`);
+                await new Promise(resolve => setTimeout(resolve, 30000));
+              }
+              if (latestRun) {
+                const completedAt = new Date(latestRun.updated_at || latestRun.created_at).getTime();
+                if (Number.isFinite(completedAt) && now - completedAt >= 0 && now - completedAt <= maxAgeMs) {
+                  selectedRunId = latestRun.id;
+                }
+              }
+            }
+
+            if (!selectedRunId) {
+              core.setOutput("artifact_found", "false");
+              core.warning("Aucun run mémoire récent disponible : scanner ignoré.");
               return;
             }
 
-            const waitDeadline = Date.now() + 240 * 60 * 1000;
-            let latestRun;
-
-            while (true) {
-              const latestResult = await github.rest.actions.listWorkflowRuns({
-                owner: context.repo.owner,
-                repo: context.repo.repo,
-                workflow_id: "bourse-pepites-memoire.yml",
-                branch,
-                per_page: 1
-              });
-              latestRun = latestResult.data.workflow_runs[0];
-
-              if (!latestRun || latestRun.status === "completed") break;
-
-              if (Date.now() >= waitDeadline) {
-                throw new Error(
-                  "Délai d'attente dépassé : le cycle mémoire n'est pas terminé."
-                );
-              }
-
-              core.info(
-                `Le cycle mémoire ${latestRun.run_number} est ${latestRun.status}. Nouvelle vérification dans 30 secondes.`
-              );
-              await new Promise(resolve => setTimeout(resolve, 30000));
-            }
-
-            const runs = await github.paginate(
-              github.rest.actions.listWorkflowRuns,
-              {
-                owner: context.repo.owner,
-                repo: context.repo.repo,
-                workflow_id: "bourse-pepites-memoire.yml",
-                branch,
-                status: "completed",
-                per_page: 100
-              }
+            const result = await github.rest.actions.listWorkflowRunArtifacts({
+              owner: context.repo.owner,
+              repo: context.repo.repo,
+              run_id: selectedRunId,
+              per_page: 100
+            });
+            const artifact = result.data.artifacts.find(a =>
+              a.name === "bourse-pepites-market-data" &&
+              !a.expired &&
+              new Date(a.expires_at).getTime() > now
             );
 
-            for (const run of runs) {
-              const completedAt = new Date(
-                run.updated_at || run.created_at
-              ).getTime();
-
-              const ageMs = now - completedAt;
-
-              if (
-                !Number.isFinite(completedAt) ||
-                ageMs < 0 ||
-                ageMs > maxAgeMs
-              ) continue;
-
-              const result = await github.rest.actions.listWorkflowRunArtifacts({
-                owner: context.repo.owner,
-                repo: context.repo.repo,
-                run_id: run.id,
-                per_page: 100
-              });
-
-              const artifact = result.data.artifacts.find(a =>
-                a.name === "bourse-pepites-market-data" &&
-                !a.expired &&
-                new Date(a.expires_at).getTime() > now
-              );
-
-              if (artifact) {
-                core.setOutput("run_id", String(run.id));
-                core.info(
-                  `Artefact trouvé : run ${run.id}, branche ${branch}, âge ${(ageMs / 3600000).toFixed(1)} h.`
-                );
-                return;
-              }
+            if (!artifact) {
+              core.setOutput("artifact_found", "false");
+              core.warning(`Le run mémoire ${selectedRunId} n'a publié aucun artefact exploitable. Le run 2 est ignoré; aucun ancien artefact ne sera substitué.`);
+              return;
             }
 
-            throw new Error(
-              `Aucun artefact mémoire terminé, disponible et âgé de 48 h maximum sur ${branch}. Lance d'abord Bourse Pepites Memoire et attends la fin de son cycle.`
-            );
+            core.setOutput("artifact_found", "true");
+            core.setOutput("run_id", String(selectedRunId));
+            core.info(`Artefact mémoire disponible : run ${selectedRunId}, ${artifact.size_in_bytes} octets.`);
 
       - name: Telecharger les donnees du run memoire
+        if: steps.memory_run.outputs.artifact_found == 'true'
         uses: actions/download-artifact@v4
         with:
           name: bourse-pepites-market-data
@@ -132,6 +107,7 @@ jobs:
           path: pipeline_data
 
       - name: Installer Python
+        if: steps.memory_run.outputs.artifact_found == 'true'
         uses: actions/setup-python@v5
         with:
           python-version: "3.12"
@@ -139,9 +115,11 @@ jobs:
           cache-dependency-path: requirements.txt
 
       - name: Installer les dependances
+        if: steps.memory_run.outputs.artifact_found == 'true'
         run: pip install -r requirements.txt
 
       - name: Verifier la fraicheur et l'integrite de l'artefact
+        if: steps.memory_run.outputs.artifact_found == 'true'
         run: |
           python - <<'PY'
           import datetime as dt
@@ -214,6 +192,7 @@ jobs:
           PY
 
       - name: Lancer le scanner strictement hors ligne
+        if: steps.memory_run.outputs.artifact_found == 'true'
         run: python agents_bourse.py --run-now --offline-data-dir pipeline_data --max-runtime 300
         env:
           TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
@@ -228,7 +207,7 @@ jobs:
           TAILLE_LOT_TELECHARGEMENT: "10"
 
       - name: Sauvegarder les fichiers de suivi
-        if: always()
+        if: always() && steps.memory_run.outputs.artifact_found == 'true'
         env:
           TARGET_BRANCH: ${{ github.ref_name }}
         run: |
