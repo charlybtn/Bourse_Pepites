@@ -1,40 +1,3 @@
-<!DOCTYPE html>
-<html lang="fr">
-<head>
-<meta charset="UTF-8"/>
-<meta name="viewport" content="width=device-width, initial-scale=1.0"/>
-<title>Télécharger agents_bourse.py corrigé</title>
-<style>
-*{box-sizing:border-box;font-family:system-ui,-apple-system,sans-serif}
-body{margin:0;min-height:100vh;display:grid;place-items:center;background:#0f172a;color:#f8fafc;padding:20px}
-.card{width:100%;max-width:520px;background:#1e293b;border:1px solid #334155;border-radius:16px;padding:24px;box-shadow:0 20px 40px rgba(0,0,0,.35)}
-h1{margin:0 0 8px;font-size:1.25rem}
-p{margin:0 0 18px;color:#cbd5e1;line-height:1.5;font-size:.9rem}
-button{width:100%;padding:14px 18px;border:none;border-radius:10px;font-size:1rem;font-weight:600;cursor:pointer;color:#fff;margin-bottom:10px;transition:opacity .15s}
-button:hover{opacity:.9}
-.btn-dl{background:#059669}
-.btn-copy{background:#2563eb}
-.status{margin-top:12px;font-size:.85rem;color:#86efac;min-height:20px;text-align:center}
-.info{margin-top:16px;padding:12px;background:#0f172a;border:1px solid #334155;border-radius:8px;font-size:.8rem;color:#94a3b8;line-height:1.5}
-</style>
-</head>
-<body>
-<div class="card">
-<h1>agents_bourse.py corrigé</h1>
-<p>Fichier complet avec les 2 patches <code>_safe_symbol</code> déjà appliqués. Téléchargez-le puis uploadez-le sur GitHub.</p>
-<button class="btn-dl" onclick="dl()">⬇ Télécharger agents_bourse.py</button>
-<button class="btn-copy" onclick="cp()">📋 Copier tout le code</button>
-<div class="status" id="status"></div>
-<div class="info">
-<b>Upload sur GitHub mobile :</b><br>
-1. Ouvrez <code>github.com/charlybtn/Bourse_Pepites</code><br>
-2. Appuyez sur <code>agents_bourse.py</code><br>
-3. Icône crayon ✏️ → tout sélectionner → coller<br>
-4. Commit changes
-</div>
-</div>
-
-<script id="content" type="text/plain">
 #!/usr/bin/env python3
 # -*- coding: utf-8 -*-
 """
@@ -581,7 +544,7 @@ def save_memory(memory: dict[str, str]) -> None:
 
 
 REJECTION_FILE = ROOT / "memoire_rejets_24h.json"
-REJECTION_TTL_HOURS = 24
+REJECTION_TTL_HOURS = 30 * 24
 
 
 def load_rejection_memory() -> dict[str, dict[str, str]]:
@@ -614,6 +577,55 @@ def load_rejection_memory() -> dict[str, dict[str, str]]:
     return valid
 
 
+def _purge_expired_rejections() -> int:
+    """Supprime physiquement du fichier les entrées dont expires_at est dépassé.
+
+    Contrairement au simple filtrage à la lecture, cette fonction réécrit
+    le fichier pour réduire sa taille. Elle est appelée au début de chaque
+    scan pour garantir un entretien régulier même si aucun nouveau rejet
+    n'est ajouté.
+    """
+    if DRY_RUN:
+        return 0
+    raw, _ = github_read(REJECTION_FILE.name)
+    if not isinstance(raw, dict):
+        return 0
+    entries = raw.get("tickers", {})
+    if not isinstance(entries, dict):
+        return 0
+    current = now()
+    cleaned: dict[str, dict[str, str]] = {}
+    removed = 0
+    for ticker, item in entries.items():
+        if not isinstance(item, dict):
+            removed += 1
+            continue
+        try:
+            expiry = datetime.fromisoformat(item["expires_at"])
+            if expiry.tzinfo is None:
+                expiry = expiry.replace(tzinfo=PARIS)
+            if expiry > current:
+                cleaned[str(ticker).upper()] = item
+            else:
+                removed += 1
+        except (KeyError, TypeError, ValueError):
+            removed += 1
+    if removed == 0:
+        return 0
+    payload = {
+        "version": 1,
+        "ttl_hours": REJECTION_TTL_HOURS,
+        "updated_at": current.isoformat(),
+        "tickers": cleaned,
+    }
+    try:
+        github_write(REJECTION_FILE.name, payload, f"Bourse : purge {removed} rejets expirés")
+        LOG.info("Purge memoire_rejets : %d entrées expirées supprimées", removed)
+    except Exception as exc:
+        LOG.warning("Purge des rejets non publiée (%s)", type(exc).__name__)
+    return removed
+
+
 def save_rejection_memory(entries: dict[str, dict[str, str]]) -> None:
     current = now()
     cleaned = {}
@@ -633,7 +645,7 @@ def save_rejection_memory(entries: dict[str, dict[str, str]]) -> None:
         "tickers": cleaned,
     }
     try:
-        github_write(REJECTION_FILE.name, payload, "Bourse : mémoire des rejets 24 h")
+        github_write(REJECTION_FILE.name, payload, "Bourse : mémoire des rejets")
     except Exception as exc:
         LOG.warning("Mémoire des rejets non publiée (%s)", type(exc).__name__)
         atomic_json(REJECTION_FILE, payload)
@@ -1386,6 +1398,7 @@ def download_histories(
             return result, missing, attempted
 
         groups = [(initial, "initial"), (incremental, "incremental")]
+        max_retries = 3
         for group_tickers, mode in groups:
             batches = [
                 group_tickers[i:i + CFG.batch_size]
@@ -1396,39 +1409,71 @@ def download_histories(
                     missing.extend(batch)
                     missing.extend(t for later in batches[batch_index + 1:] for t in later)
                     break
-                try:
-                    wait_for_yahoo_request(f"historiques {mode} lot {batch_index + 1}/{len(batches)}")
-                    if mode == "initial":
-                        raw = yf.download(
-                            batch, period="2y", interval="1d", auto_adjust=True,
-                            group_by="ticker", threads=False, progress=False,
+
+                raw = None
+                rate_limited = False
+                last_error_type = "inconnu"
+                for attempt in range(max_retries):
+                    if attempt > 0:
+                        wait_time = 5 * (2 ** (attempt - 1))
+                        LOG.info(
+                            "Retry historique %s lot %d/%d dans %ds (tentative %d/%d)",
+                            mode, batch_index + 1, len(batches), wait_time,
+                            attempt + 1, max_retries,
                         )
-                    else:
-                        starts = [
-                            pd.Timestamp(cached_frames[t].index[-1]).tz_localize(None)
-                            for t in batch if t in cached_frames and len(cached_frames[t])
-                        ]
-                        start_date = (min(starts) - pd.Timedelta(days=8)).date().isoformat()
-                        raw = yf.download(
-                            batch, start=start_date, interval="1d", auto_adjust=True,
-                            group_by="ticker", threads=False, progress=False,
+                        time.sleep(wait_time)
+                    try:
+                        wait_for_yahoo_request(f"historiques {mode} lot {batch_index + 1}/{len(batches)}")
+                        if mode == "initial":
+                            raw = yf.download(
+                                batch, period="2y", interval="1d", auto_adjust=True,
+                                group_by="ticker", threads=False, progress=False,
+                            )
+                        else:
+                            starts = [
+                                pd.Timestamp(cached_frames[t].index[-1]).tz_localize(None)
+                                for t in batch if t in cached_frames and len(cached_frames[t])
+                            ]
+                            start_date = (min(starts) - pd.Timedelta(days=8)).date().isoformat()
+                            raw = yf.download(
+                                batch, start=start_date, interval="1d", auto_adjust=True,
+                                group_by="ticker", threads=False, progress=False,
+                            )
+                        if raw is not None and not raw.empty:
+                            break
+                        last_error_type = "réponse vide"
+                        LOG.warning(
+                            "Réponse historique vide %s lot %d/%d (tentative %d/%d)",
+                            mode, batch_index + 1, len(batches),
+                            attempt + 1, max_retries,
                         )
-                except Exception as exc:
-                    LOG.exception("Échec Yahoo historique %s lot %d/%d", mode, batch_index + 1, len(batches))
-                    if is_yahoo_rate_limit_error(exc):
-                        open_yahoo_circuit(f"historiques: {type(exc).__name__}: {exc}")
-                    else:
+                    except Exception as exc:
+                        last_error_type = type(exc).__name__
+                        if is_yahoo_rate_limit_error(exc):
+                            rate_limited = True
+                            LOG.exception(
+                                "Échec Yahoo historique %s lot %d/%d (rate limit)",
+                                mode, batch_index + 1, len(batches),
+                            )
+                            open_yahoo_circuit(f"historiques: {last_error_type}: {exc}")
+                            break
+                        LOG.warning(
+                            "Échec Yahoo historique %s lot %d/%d (tentative %d/%d) : %s",
+                            mode, batch_index + 1, len(batches),
+                            attempt + 1, max_retries, last_error_type,
+                        )
+
+                if raw is None or raw.empty:
+                    if not rate_limited:
                         YAHOO_CIRCUIT_OPEN = True
+                    LOG.warning(
+                        "Historiques %s lot %d/%d définitivement échoués après %d tentatives (%s)",
+                        mode, batch_index + 1, len(batches), max_retries, last_error_type,
+                    )
                     missing.extend(batch)
                     missing.extend(t for later in batches[batch_index + 1:] for t in later)
                     break
                 attempted += len(batch)
-                if raw is None or raw.empty:
-                    LOG.warning("Réponse historique vide Yahoo (%s); arrêt local", mode)
-                    YAHOO_CIRCUIT_OPEN = True
-                    missing.extend(batch)
-                    missing.extend(t for later in batches[batch_index + 1:] for t in later)
-                    break
                 for ticker in batch:
                     try:
                         if isinstance(raw.columns, pd.MultiIndex):
@@ -1716,6 +1761,8 @@ def run_scan(args: argparse.Namespace) -> int:
 
     if DRY_RUN:
         LOG.info("DRY-RUN actif : aucun envoi Telegram ni écriture GitHub")
+    else:
+        _purge_expired_rejections()
     LOG.info("=== Scanner Pépites — démarrage %s | cache max %dh ===", now().isoformat(), CACHE_TTL_HOURS)
 
     errors: dict[str, int] = {}
@@ -2031,33 +2078,3 @@ if __name__ == "__main__":
     except KeyboardInterrupt:
         LOG.warning("Interrompu par l'utilisateur")
         sys.exit(130)
-</script>
-
-<script>
-function getContent() {
-  return document.getElementById('content').textContent.replace(/^\n/, '');
-}
-function dl() {
-  const text = getContent();
-  const blob = new Blob([text], { type: 'text/plain;charset=utf-8' });
-  const url = URL.createObjectURL(blob);
-  const a = document.createElement('a');
-  a.href = url;
-  a.download = 'agents_bourse.py';
-  document.body.appendChild(a);
-  a.click();
-  document.body.removeChild(a);
-  setTimeout(() => URL.revokeObjectURL(url), 1000);
-  document.getElementById('status').textContent = '✓ Téléchargé : agents_bourse.py';
-}
-async function cp() {
-  try {
-    await navigator.clipboard.writeText(getContent());
-    document.getElementById('status').textContent = '✓ Code copié dans le presse-papiers';
-  } catch (e) {
-    document.getElementById('status').textContent = '✗ Copie impossible : ' + e.message;
-  }
-}
-</script>
-</body>
-</html>
