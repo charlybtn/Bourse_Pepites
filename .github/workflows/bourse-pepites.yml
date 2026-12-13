@@ -19,6 +19,10 @@ jobs:
   scan:
     runs-on: ubuntu-latest
     timeout-minutes: 330
+    if: |
+      github.event_name == 'workflow_dispatch' ||
+      (github.event_name == 'workflow_run' &&
+       github.event.workflow_run.conclusion != 'cancelled')
 
     steps:
       - name: Recuperer le depot
@@ -38,8 +42,6 @@ jobs:
               ? context.payload.workflow_run.id
               : null;
 
-            // En déclenchement automatique, ne jamais récupérer un ancien
-            // artefact si le run mémoire qui vient de finir n'en a pas publié.
             let selectedRunId = triggeredRunId;
             if (!selectedRunId) {
               const waitDeadline = Date.now() + 240 * 60 * 1000;
@@ -133,26 +135,13 @@ jobs:
           assert manifest_path.is_file(), "manifest.json absent"
           assert metadata_path.is_file(), "metadata.json absent"
 
-          manifest = json.loads(
-              manifest_path.read_text(encoding="utf-8")
-          )
-
+          manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
           created = dt.datetime.fromisoformat(manifest["created_at"])
-
           if created.tzinfo is None:
-              raise SystemExit(
-                  "Horodatage du manifeste sans fuseau horaire"
-              )
-
-          age = (
-              dt.datetime.now(dt.timezone.utc)
-              - created.astimezone(dt.timezone.utc)
-          )
-
+              raise SystemExit("Horodatage du manifeste sans fuseau horaire")
+          age = dt.datetime.now(dt.timezone.utc) - created.astimezone(dt.timezone.utc)
           if age < dt.timedelta(minutes=-5) or age > dt.timedelta(hours=48):
-              raise SystemExit(
-                  f"Artefact trop ancien ou horodatage incohérent : {age}"
-              )
+              raise SystemExit(f"Artefact trop ancien ou horodatage incohérent : {age}")
 
           tickers_requested = int(manifest.get("tickers_requested", 0))
           tickers_processed = int(manifest.get("tickers_processed", 0))
@@ -163,19 +152,11 @@ jobs:
           histories_declared = int(manifest.get("histories_available", 0))
 
           if tickers_requested <= 0 or tickers_processed <= 0:
-              raise SystemExit(
-                  "Aucun titre traité dans la mémoire : scanner non lancé"
-              )
-
+              raise SystemExit("Aucun titre traité dans la mémoire : scanner non lancé")
           if not histories or histories_declared <= 0:
-              raise SystemExit(
-                  "Aucun historique exploitable : scanner non lancé"
-              )
-
+              raise SystemExit("Aucun historique exploitable : scanner non lancé")
           if histories_declared != len(histories):
-              raise SystemExit(
-                  "Le nombre d'historiques ne correspond pas au manifeste"
-              )
+              raise SystemExit("Le nombre d'historiques ne correspond pas au manifeste")
 
           if manifest.get("collection_complete") is not True:
               print(
@@ -184,11 +165,7 @@ jobs:
                   f"historiques : {len(histories)}, "
                   f"échecs/en attente : {manifest.get('failed_or_pending', 'inconnu')}."
               )
-
-          print({
-              "manifest": manifest,
-              "histories_files": len(histories)
-          })
+          print({"manifest": manifest, "histories_files": len(histories)})
           PY
 
       - name: Lancer le scanner strictement hors ligne
@@ -213,9 +190,7 @@ jobs:
         run: |
           git config user.name "github-actions[bot]"
           git config user.email "github-actions[bot]@users.noreply.github.com"
-
           git add suivi.json memoire_alertes.json memoire_rejets_24h.json derniere_execution.json etat_scan_progression.json
-
           if ! git diff --cached --quiet; then
             git commit -m "Mise a jour automatique suivi et progression"
             git pull --rebase origin "$TARGET_BRANCH"
