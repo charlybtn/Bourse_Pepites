@@ -18,7 +18,7 @@ concurrency:
 jobs:
   scan:
     runs-on: ubuntu-latest
-    timeout-minutes: 300
+    timeout-minutes: 330
 
     steps:
       - name: Recuperer le depot
@@ -214,7 +214,7 @@ jobs:
           PY
 
       - name: Lancer le scanner strictement hors ligne
-        run: python agents_bourse.py --run-now --offline-data-dir pipeline_data --max-runtime 55
+        run: python agents_bourse.py --run-now --offline-data-dir pipeline_data --max-runtime 300
         env:
           TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
           TELEGRAM_CHAT_ID: ${{ secrets.TELEGRAM_CHAT_ID }}
@@ -222,10 +222,10 @@ jobs:
           GITHUB_REPOSITORY: ${{ github.repository }}
           BUDGET_PAR_TRADE: "250"
           TAUX_PRELEVEMENTS: "0.19"
-          DUREE_MAX_MINUTES: "55"
+          DUREE_MAX_MINUTES: "300"
           VALEUR_JOUR_MIN: "5000"
-          SCREENER_WORKERS: "2"
-          TAILLE_LOT_TELECHARGEMENT: "50"
+          SCREENER_WORKERS: "1"
+          TAILLE_LOT_TELECHARGEMENT: "10"
 
       - name: Sauvegarder les fichiers de suivi
         if: always()
