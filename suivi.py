@@ -8,6 +8,7 @@ import json
 import logging
 import os
 import pickle
+import re
 import sqlite3
 from datetime import datetime
 from pathlib import Path
@@ -122,16 +123,21 @@ def enregistrer_alerte(alerte: dict):
     _write(data, sha, f"Suivi : ajout alerte {ticker}")
 
 
-
 def enregistrer_collecte(timestamp: str | None = None):
     """Enregistre la dernière collecte du marché, même sans alerte suivie."""
     data, sha = _read()
     data["collecte_maj"] = timestamp or _now().isoformat()
     _write(data, sha, "Suivi : horodatage de la collecte marché")
 
+
+def _safe_symbol(symbol: str) -> str:
+    """Doit rester identique à collect_market_data.safe_symbol et agents_bourse._safe_symbol."""
+    return re.sub(r"[^A-Za-z0-9._=^+-]", "_", symbol)
+
+
 def _history_for_ticker(ticker: str, offline_data_dir: Path | None, cache_db: Path | None):
     if offline_data_dir is not None:
-        path = offline_data_dir / "histories" / f"{ticker}.csv.gz"
+        path = offline_data_dir / "histories" / f"{_safe_symbol(ticker)}.csv.gz"
         if not path.is_file():
             return None
         try:
