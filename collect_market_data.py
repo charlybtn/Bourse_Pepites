@@ -67,8 +67,10 @@ def fetch_news(symbol: str, company_name: str = "") -> list[dict]:
     if YAHOO_CIRCUIT_OPEN or bp.YAHOO_CIRCUIT_OPEN:
         fallback = extra_sources.fetch_gdelt_news(symbol, company_name)
         if fallback:
-            _save_news_cache(symbol, fallback)
             bp.count("gdelt_news_fallbacks")
+        # Mettre aussi les résultats vides en cache : une indisponibilité
+        # GDELT ne doit pas provoquer une nouvelle requête à chaque run.
+        _save_news_cache(symbol, fallback)
         return fallback
     try:
         bp.wait_for_yahoo_request(f"actualités {symbol}")
@@ -80,12 +82,11 @@ def fetch_news(symbol: str, company_name: str = "") -> list[dict]:
             bp.open_yahoo_circuit(f"actualités {symbol}: {type(exc).__name__}: {exc}")
         fallback = extra_sources.fetch_gdelt_news(symbol, company_name)
         if fallback:
-            _save_news_cache(symbol, fallback)
             bp.count("gdelt_news_fallbacks")
-            return fallback
-        # Les actualités sont facultatives : leur absence ne doit jamais faire
-        # retenter inutilement l'historique déjà valide.
-        return []
+        # Cache négatif inclus : les actualités sont facultatives et leur
+        # absence ne doit pas relancer Yahoo/GDELT à chaque exécution.
+        _save_news_cache(symbol, fallback)
+        return fallback
     result = []
     for item in raw:
         content = item.get("content", item) if isinstance(item, dict) else {}
