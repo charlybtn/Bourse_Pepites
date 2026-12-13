@@ -28,7 +28,7 @@ jobs:
       - name: Recuperer le depot
         uses: actions/checkout@v4
 
-      - name: Trouver un artefact mémoire disponible pour ce cycle
+      - name: Trouver un artefact memoire disponible pour ce cycle
         id: memory_run
         uses: actions/github-script@v7
         with:
@@ -57,9 +57,9 @@ jobs:
                 latestRun = latest.data.workflow_runs[0];
                 if (!latestRun || latestRun.status === "completed") break;
                 if (Date.now() >= waitDeadline) {
-                  throw new Error("Délai d'attente dépassé : le cycle mémoire n'est pas terminé.");
+                  throw new Error("Delai d'attente depasse : le cycle memoire n'est pas termine.");
                 }
-                core.info(`Le cycle mémoire ${latestRun.run_number} est ${latestRun.status}; nouvelle vérification dans 30 secondes.`);
+                core.info(`Le cycle memoire ${latestRun.run_number} est ${latestRun.status}; nouvelle verification dans 30 secondes.`);
                 await new Promise(resolve => setTimeout(resolve, 30000));
               }
               if (latestRun) {
@@ -72,7 +72,7 @@ jobs:
 
             if (!selectedRunId) {
               core.setOutput("artifact_found", "false");
-              core.warning("Aucun run mémoire récent disponible : scanner ignoré.");
+              core.warning("Aucun run memoire recent disponible : scanner ignore.");
               return;
             }
 
@@ -90,13 +90,13 @@ jobs:
 
             if (!artifact) {
               core.setOutput("artifact_found", "false");
-              core.warning(`Le run mémoire ${selectedRunId} n'a publié aucun artefact exploitable. Le run 2 est ignoré; aucun ancien artefact ne sera substitué.`);
+              core.warning(`Le run memoire ${selectedRunId} n'a publie aucun artefact exploitable. Le run 2 est ignore; aucun ancien artefact ne sera substitue.`);
               return;
             }
 
             core.setOutput("artifact_found", "true");
             core.setOutput("run_id", String(selectedRunId));
-            core.info(`Artefact mémoire disponible : run ${selectedRunId}, ${artifact.size_in_bytes} octets.`);
+            core.info(`Artefact memoire disponible : run ${selectedRunId}, ${artifact.size_in_bytes} octets.`);
 
       - name: Telecharger les donnees du run memoire
         if: steps.memory_run.outputs.artifact_found == 'true'
@@ -141,7 +141,7 @@ jobs:
               raise SystemExit("Horodatage du manifeste sans fuseau horaire")
           age = dt.datetime.now(dt.timezone.utc) - created.astimezone(dt.timezone.utc)
           if age < dt.timedelta(minutes=-5) or age > dt.timedelta(hours=48):
-              raise SystemExit(f"Artefact trop ancien ou horodatage incohérent : {age}")
+              raise SystemExit(f"Artefact trop ancien ou horodatage incoherent : {age}")
 
           tickers_requested = int(manifest.get("tickers_requested", 0))
           tickers_processed = int(manifest.get("tickers_processed", 0))
@@ -152,18 +152,18 @@ jobs:
           histories_declared = int(manifest.get("histories_available", 0))
 
           if tickers_requested <= 0 or tickers_processed <= 0:
-              raise SystemExit("Aucun titre traité dans la mémoire : scanner non lancé")
+              raise SystemExit("Aucun titre traite dans la memoire : scanner non lance")
           if not histories or histories_declared <= 0:
-              raise SystemExit("Aucun historique exploitable : scanner non lancé")
+              raise SystemExit("Aucun historique exploitable : scanner non lance")
           if histories_declared != len(histories):
               raise SystemExit("Le nombre d'historiques ne correspond pas au manifeste")
 
           if manifest.get("collection_complete") is not True:
               print(
                   "Collecte partielle : le scanner utilise les historiques disponibles. "
-                  f"Titres traités : {tickers_processed}/{tickers_requested}, "
+                  f"Titres traites : {tickers_processed}/{tickers_requested}, "
                   f"historiques : {len(histories)}, "
-                  f"échecs/en attente : {manifest.get('failed_or_pending', 'inconnu')}."
+                  f"echecs/en attente : {manifest.get('failed_or_pending', 'inconnu')}."
               )
           print({"manifest": manifest, "histories_files": len(histories)})
           PY
