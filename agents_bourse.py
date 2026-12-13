@@ -35,7 +35,7 @@ logging.basicConfig(level=os.getenv("LOG_LEVEL", "INFO").upper(), format="%(asct
 
 MEMORY_FILE = ROOT / "memoire_alertes.json"
 STATE_FILE = ROOT / "etat_scan_progression.json"
-STATUS_FILE = ROOT / "derniere_execution.json"
+STATE_FILE = ROOT / f"etat_scan_progression_shard{os.getenv('SHARD', '0')}.json"
 CACHE_FILE = ROOT / "cache_bourse.sqlite3"
 try:
     CACHE_TTL_HOURS = max(1, min(48, int(os.getenv("CACHE_TTL_HEURES", "48"))))
