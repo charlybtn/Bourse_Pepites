@@ -1,19 +1,27 @@
-Rapport des modifications — mémoire durable, sources complémentaires et tableau de bord
-Préfiltrage
-Seuil quotidien ramené à 5 000 € dans le préfiltre et dans le scanner.
-ISIN obligatoire : Yahoo en premier, API publique Aandelenpagina en complément.
-ISIN trouvé : le titre peut poursuivre les filtres.
-Absence confirmée dans une correspondance exacte du référentiel : rejet et quarantaine 30 jours.
-Source indisponible, ambiguïté ou donnée manquante : file de vérification, sans rejet.
-Déduplication par ISIN validé.
-Mémoire poubelle La table SQLite trash_memory enregistre le motif, la date de rejet et l'expiration à 30 jours. Les titres actifs sont ignorés lors de la reconstruction de l'univers. Les entrées expirées sont supprimées automatiquement. Les historiques secondaires ne sont plus téléchargés.
-Historique Le premier téléchargement couvre deux ans. Les historiques existants restent conservés dans SQLite; une mise à jour incrémentale récupère un delta récent avec recouvrement d'environ cinq séances. Le rafraîchissement cible est de trois heures. Les exports cumulatifs ne suppriment plus les historiques selon un délai de sept jours. Le TTL de 48 h reste réservé aux fondamentaux et actualités.
-Stockage permanent persist_history.py restaure et sauvegarde SQLite dans history-store, branche dédiée contenant le dernier snapshot. Le script effectue un checkpoint WAL, vérifie l'intégrité et compresse et segmente la base en fragments de 90 Mio, avec un plafond de 500 Mio pour le snapshot compressé. Le workflow possède contents: write; le dépôt doit autoriser les permissions Actions en lecture/écriture. La rétention de l'artefact Actions reste sept jours et ne constitue pas la mémoire permanente.
-Sources complémentaires
-Yahoo Finance reste prioritaire.
-Aandelenpagina : résolution ISIN sans clé (100 requêtes/minute/IP) et profil d'entreprise si Yahoo ne fournit pas description/secteur; attribution conservée.
-GDELT DOC 2.0 : actualités de secours, sans clé, cadence minimale de cinq secondes et attribution du GDELT Project conservée. Les sources secondaires sont appelées à la demande et ne remplacent pas une donnée dont l'identité ne peut pas être vérifiée. Les historiques OHLCV restent fournis par Yahoo tant qu'une alternative réellement automatisable, sans clé ni CAPTCHA et avec des conditions d'utilisation compatibles, n'est pas validée.
-Graphique du site La courbe blanche de cours réel est conservée. Une seconde courbe représente la trajectoire entre l'entrée et le prix cible. Elle est recalculée à chaque actualisation et passe du vert au rouge, ou inversement, selon la faisabilité calculée à partir des rendements positifs observés et du temps restant.
-Cohérence run 1 / run 2 Le run 1 collecte, actualise SQLite et publie un artefact cumulatif. Le run 2 lit uniquement les historiques prioritaires et les métadonnées de cet artefact. suivi.py utilise les historiques offline pour mettre à jour le tableau de bord; aucun accès Yahoo n'est nécessaire dans le run 2. Le déclenchement automatique workflow_run est conservé. Le déclenchement externe Cronjob.org reste la seule planification, sans schedule GitHub Actions.
-Funnel final Les règles ATR, Monte-Carlo, seuil de probabilité, borne basse statistique, gain net minimal et plafond d'alertes ne sont pas assouplis. Le taux de prélèvements reste à 19 %.
-Contrôles Les tests statiques couvrent le seuil 5 000 €, l'ISIN obligatoire, la quarantaine, l'historique incrémental, les sources complémentaires, le stockage permanent, le mode offline et la trajectoire du graphique. Les tests réseau réels et le premier push sur history-store nécessitent une exécution GitHub Actions.
+Rapport des corrections — archive Bourse Pépites
+Fichiers modifiés
+agents_bourse.py : reprise de a_verifier, traitement strict du spread inconnu et pagination Yahoo avec subdivision des tranches répétées.
+collect_market_data.py : cache négatif des actualités GDELT vides ou indisponibles.
+.github/workflows/bourse-pepites.yml : limite effective du scanner à 300 minutes et marge de temps du job.
+index.html : couleur de la courbe réelle fixée au blanc ; faisabilité de la trajectoire basée sur p_win issu des simulations Monte-Carlo.
+.github/workflows/tests/test_scanner_static.py : tests ajustés et complétés pour les corrections.
+README.md : documentation mise à jour sur le run 2 et le graphique.
+NOTES_CORRECTIONS.md : décisions et consignes de déploiement actualisées.
+GUIDE_COMPLET_DEPOT.md : nouveau guide détaillant les fichiers et l’architecture.
+.gitignore : fichier corrigé par renommage depuis gitignore.
+Comportements corrigés
+Les titres enregistrés dans a_verifier sont remis dans la file de reprise et ne sont plus oubliés au prochain cycle.
+Un spread inconnu est envoyé en vérification au lieu de passer le filtre.
+Une pagination Yahoo répétée déclenche une subdivision de la tranche de prix. Si la tranche est devenue trop étroite et reste répétée, le screener signale que l’univers est incomplet plutôt que de déclarer un résultat complet.
+Les réponses GDELT vides ou en erreur sont enregistrées dans le cache SQLite des actualités.
+La limite du scanner run 2 est alignée sur 300 minutes.
+Le graphique du tableau de bord utilise la probabilité Monte-Carlo p_win pour le voyant de faisabilité, sans modifier le funnel de sélection.
+La courbe du cours réel est explicitement blanche, indépendamment du thème du navigateur.
+Règles métier préservées
+Le seuil de valeur quotidienne reste à 5 000 €, la plage de prix reste 1 à 250 €, la capitalisation minimale reste 20 M€, le spread maximal reste 2 %, l’ISIN demeure obligatoire après vérification, l’historique initial reste de deux ans et la mémoire poubelle reste de 30 jours. Les règles ATR et le funnel final de sélection n’ont pas été modifiés intentionnellement.
+Tests exécutés
+python -m py_compile sur les scripts Python du dépôt : réussi.
+Chargement YAML des deux workflows : réussi.
+pytest -q .github/workflows/tests : 51 réussis, 1 ignoré.
+Contrôles restant à effectuer sur GitHub
+Les tests locaux ne remplacent pas une exécution GitHub Actions. Après copie des fichiers, vérifier le premier run mémoire, la sauvegarde history-store, la complétude du manifeste, le volume de titres repris depuis a_verifier, puis le démarrage du run 2 en mode offline. Les accès réels aux API Yahoo, GDELT et Aandelenpagina ne sont pas validés par les tests statiques.
