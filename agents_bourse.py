@@ -1024,18 +1024,23 @@ def _list_band(low: float, high: float, _depth: int = 0) -> list[dict[str, Any]]
             break
         fingerprint = tuple(sorted(str(q.get("symbol") or "") for q in quotes if q.get("symbol")))
         if fingerprint and fingerprint in seen_pages:
-            # Yahoo peut plafonner une tranche trop large. On la subdivise
-            # par prix pour poursuivre la découverte sans augmenter la cadence.
-            # Si la tranche est déjà trop étroite, on marque l'univers incomplet.
+            # Une tranche plafonnée par Yahoo doit être subdivisée, sinon une
+            # partie de l'univers disparaît silencieusement.
             if _depth < 12 and high - low > 0.02:
                 middle = (low + high) / 2
                 LOG.warning(
-                    "Page Yahoo répétée pour %s-%s € : subdivision en %s-%s et %s-%s €",
-                    low, high, low, middle, middle, high,
+                    "Page Yahoo répétée pour %s-%s € : subdivision en deux tranches",
+                    low, high,
                 )
-                return _list_band(low, middle, _depth + 1) + _list_band(middle, high, _depth + 1)
+                return (
+                    _list_band(low, middle, _depth + 1)
+                    + _list_band(middle, high, _depth + 1)
+                )
             SCREENER_INCOMPLETE = True
-            LOG.error("Pagination Yahoo incomplète : page répétée dans une tranche minimale %s-%s €", low, high)
+            LOG.error(
+                "Univers Yahoo incomplet : pagination répétée dans la tranche minimale %s-%s €",
+                low, high,
+            )
             break
         if fingerprint:
             seen_pages.add(fingerprint)
@@ -1282,19 +1287,13 @@ def load_scan_universe(force_reset: bool = False) -> tuple[list[str], int, dict[
             age = now() - created
             cursor = max(0, int(state.get("curseur", 0)))
             candidates = [str(x).upper() for x in state["candidats"]]
-            if timedelta(0) <= age < timedelta(days=30) and (candidates or state.get("candidats_secondaires")):
+            if timedelta(0) <= age < timedelta(days=30) and (
+                candidates or state.get("candidats_secondaires") or state.get("a_verifier")
+            ):
                 retries = [
                     str(x).upper() for x in state.get("a_reessayer", [])
                     if str(x).strip()
                 ]
-                # Les titres dont les données étaient inconnues sont remis
-                # dans la file active : ils ne sont ni rejetés ni oubliés.
-                review_queue = [
-                    str(x).upper() for x in state.get("a_verifier", [])
-                    if str(x).strip()
-                ]
-                retries = list(dict.fromkeys(retries + review_queue))
-                state["a_verifier"] = []
                 secondary = [str(x).upper() for x in state.get("candidats_secondaires", [])]
                 secondary_cursor = max(0, int(state.get("curseur_secondaire", 0)))
                 secondary_retries = [
@@ -1304,7 +1303,7 @@ def load_scan_universe(force_reset: bool = False) -> tuple[list[str], int, dict[
                 # La phase prioritaire reste terminée pendant que la réserve
                 # est collectée. On ne relance le cycle prioritaire qu'une fois
                 # les deux files terminées.
-                if cursor >= len(candidates) and not retries:
+                if cursor >= len(candidates) and not retries and not review_queue:
                     if secondary and (secondary_cursor < len(secondary) or secondary_retries):
                         LOG.info("Univers prioritaire terminé : collecte de la réserve en attente")
                     else:
@@ -1318,6 +1317,8 @@ def load_scan_universe(force_reset: bool = False) -> tuple[list[str], int, dict[
                 tickers = list(dict.fromkeys(retries + remaining))
                 if not tickers and secondary:
                     tickers = list(dict.fromkeys(secondary_retries + secondary[secondary_cursor:]))
+                if not tickers and review_queue:
+                    tickers = review_queue[:]
                 LOG.info(
                     "Reprise univers : %d à retenter + %d nouveaux ; "
                     "%d/%d déjà parcourus",
