@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 from __future__ import annotations
-import argparse, json, logging, math, os, re, sqlite3, time
+import argparse, hashlib, json, logging, math, os, re, sqlite3, time
 from pathlib import Path
 import pandas as pd
 import yfinance as yf
@@ -19,6 +19,16 @@ def safe_symbol(symbol):
     mettre à jour LES TROIS copies simultanément.
     """
     return re.sub(r"[^A-Za-z0-9._=^+-]", "_", symbol)
+
+def _shard_filter(tickers, shard, total_shards):
+    if total_shards <= 1:
+        return tickers
+    filtered = []
+    for t in tickers:
+        h = int(hashlib.md5(t.encode()).hexdigest(), 16)
+        if h % total_shards == shard:
+            filtered.append(t)
+    return filtered
 
 def _cached_news(symbol):
     conn = bp.cache_connection()
@@ -288,6 +298,8 @@ def main():
     parser.add_argument("--output-dir", type=Path, default=Path("pipeline_data"))
     parser.add_argument("--max-runtime", type=int, default=170)
     parser.add_argument("--reset-universe", action="store_true", help="Relance le screener pour reconstruire les files prioritaires et secondaires.")
+    parser.add_argument("--shard", type=int, default=0, help="Index du shard (0 à total-shards-1).")
+    parser.add_argument("--total-shards", type=int, default=1, help="Nombre total de shards.")
     args = parser.parse_args()
     bp.STATS = {}
     bp.DRY_RUN = False
@@ -305,7 +317,10 @@ def main():
     if not tickers_from_state or not state:
         LOG.error("Le screener n'a fourni aucun ticker ; aucun second run ne sera déclenché")
         return 1
+    
     review_queue = list(dict.fromkeys(str(x).upper() for x in state.get("a_verifier", []) if str(x).strip()))
+    review_queue = _shard_filter(review_queue, args.shard, args.total_shards)
+    
     review_limit = max(1, int(os.getenv("VERIFICATION_MAX_PAR_RUN", "500")))
     review_batch = review_queue[:review_limit]
     review_promoted, review_unresolved, review_checked, review_rejected = verify_review_tickers(review_batch, review_limit)
@@ -315,6 +330,7 @@ def main():
     state["verification_stats"] = {"dans_file_au_debut": len(review_queue), "verifies_ce_run": review_checked, "promus_ce_run": len(review_promoted), "rejetes_confirmes_ce_run": review_rejected, "restants": len(state["a_verifier"])}
     LOG.info("Vérification des titres inconnus : %d dans la file, %d contrôlés, %d promus, %d rejets confirmés, %d encore en attente", len(review_queue), review_checked, len(review_promoted), review_rejected, len(state["a_verifier"]))
     original_primary = list(dict.fromkeys(str(x).upper() for x in state.get("candidats", [])))
+    original_primary = _shard_filter(original_primary, args.shard, args.total_shards)
     active_trash = bp._active_trash_tickers()
     primary = [symbol for symbol in original_primary if symbol not in active_trash]
     cursor = sum(1 for symbol in original_primary[:max(0, int(cursor))] if symbol not in active_trash)
