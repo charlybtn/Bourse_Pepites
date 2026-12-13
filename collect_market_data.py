@@ -24,6 +24,12 @@ NEWS_FETCH_FAILED: set[str] = set()
 
 
 def safe_symbol(symbol: str) -> str:
+    """Uniformise le nom de fichier exporté.
+
+    IMPORTANT : cette fonction est dupliquée dans agents_bourse.py sous le nom
+    _safe_symbol et dans suivi.py (_safe_symbol). Si le jeu de caractères
+    autorisés change, mettre à jour LES TROIS copies simultanément.
+    """
     return re.sub(r"[^A-Za-z0-9._=^+-]", "_", symbol)
 
 
