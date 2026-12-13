@@ -119,6 +119,26 @@ def restore() -> int:
         for suffix in ("-wal", "-shm"):
             (ROOT / f"cache_bourse.sqlite3{suffix}").unlink(missing_ok=True)
         shutil.copy2(restored, DB)
+        # Vérification post-restauration : un fragment disque peut être
+        # corrompu au niveau du système de fichiers du runner sans que le
+        # contrôle gzip l'ait détecté (cas rare mais déjà observé en CI).
+        try:
+            conn = sqlite3.connect(DB)
+            try:
+                check = conn.execute("PRAGMA integrity_check").fetchone()[0]
+            finally:
+                conn.close()
+            if check != "ok":
+                print(
+                    f"ATTENTION : intégrité post-restauration compromise ({check}). "
+                    "Suppression pour redémarrer à vide au prochain cycle.",
+                    file=sys.stderr,
+                )
+                for suffix in ("", "-wal", "-shm"):
+                    (ROOT / f"cache_bourse.sqlite3{suffix}").unlink(missing_ok=True)
+                return 1
+        except sqlite3.Error as exc:
+            print(f"Vérification post-restauration impossible : {exc}", file=sys.stderr)
     print(f"Base historique restaurée depuis {len(parts)} fragment(s) ({DB.stat().st_size} octets).")
     return 0
 
@@ -141,7 +161,7 @@ def save() -> int:
 
     with tempfile.TemporaryDirectory(prefix="history-save-") as work:
         workdir = Path(work)
-        archive = workdir / "cache_bourse.sqlite3.gz"
+        archive = workdir / "cache.sqlite3.gz"
         with DB.open("rb") as source, gzip.open(archive, "wb", compresslevel=6) as target:
             shutil.copyfileobj(source, target, length=4 * 1024 * 1024)
         compressed_size = archive.stat().st_size
