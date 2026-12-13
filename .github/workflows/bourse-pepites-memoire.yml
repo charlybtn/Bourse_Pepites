@@ -30,8 +30,6 @@ jobs:
         with:
           path: |
             cache_bourse.sqlite3
-            cache_bourse.sqlite3-wal
-            cache_bourse.sqlite3-shm
             yahoo_cooldown.json
             .yfinance_tz_cache/
           key: bourse-cache-${{ runner.os }}-${{ github.ref_name }}-${{ github.run_id }}-${{ github.run_attempt }}
@@ -83,9 +81,43 @@ jobs:
           HISTORY_REFRESH_HOURS: "3"
           VERIFICATION_MAX_PAR_RUN: "500"
 
+      - name: Checkpoint WAL avant sauvegarde permanente
+        if: always()
+        run: |
+          python - <<'PY'
+          import sqlite3
+          from pathlib import Path
+          db = Path("cache_bourse.sqlite3")
+          if db.exists():
+              try:
+                  conn = sqlite3.connect(db)
+                  conn.execute("PRAGMA wal_checkpoint(TRUNCATE)")
+                  conn.close()
+                  print("Checkpoint WAL effectue")
+              except Exception as exc:
+                  print(f"Checkpoint WAL ignore : {exc}")
+          PY
+
       - name: Sauvegarder la base historique permanente
         if: always()
         run: python persist_history.py save
+
+      - name: Checkpoint WAL avant cache Actions
+        if: always()
+        run: |
+          python - <<'PY'
+          import sqlite3
+          from pathlib import Path
+          db = Path("cache_bourse.sqlite3")
+          if db.exists():
+              try:
+                  conn = sqlite3.connect(db)
+                  conn.execute("PRAGMA wal_checkpoint(TRUNCATE)")
+                  conn.close()
+                  print("Checkpoint WAL effectue pour le cache Actions")
+              except Exception as exc:
+                  print(f"Checkpoint WAL (cache) ignore : {exc}")
+          PY
 
       - name: Sauvegarder le cache boursier meme en cas d'interruption
         if: always()
@@ -93,8 +125,6 @@ jobs:
         with:
           path: |
             cache_bourse.sqlite3
-            cache_bourse.sqlite3-wal
-            cache_bourse.sqlite3-shm
             yahoo_cooldown.json
             .yfinance_tz_cache/
           key: bourse-cache-${{ runner.os }}-${{ github.ref_name }}-${{ github.run_id }}-${{ github.run_attempt }}
@@ -110,8 +140,8 @@ jobs:
           manifest = json.loads((root / "manifest.json").read_text(encoding="utf-8"))
           primary = list((root / "histories").glob("*.csv.gz"))
           secondary = list((root / "histories_secondary").glob("*.csv.gz"))
-          assert len(primary) == int(manifest.get("histories_available", -1)), "Comptage des historiques retenus incohérent"
-          assert not secondary, "Aucun historique de titre rejeté ne doit être transmis au scanner"
+          assert len(primary) == int(manifest.get("histories_available", -1)), "Comptage des historiques retenus incoherent"
+          assert not secondary, "Aucun historique de titre rejete ne doit etre transmis au scanner"
           print({
               "phase": manifest.get("collection_phase"),
               "historiques_retenus": len(primary),
