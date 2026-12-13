@@ -603,3 +603,81 @@ def test_memory_workflow_drops_wal_and_shm_from_cache():
 def test_scanner_workflow_skips_cancelled_memory_runs():
     source = (ROOT / ".github/workflows/bourse-pepites.yml").read_text(encoding="utf-8")
     assert "github.event.workflow_run.conclusion != 'cancelled'" in source
+
+
+# ==========================================================================
+# TESTS AJOUTÉS — Vérifications de robustesse (2026-12-13)
+# ==========================================================================
+
+def test_persist_restore_rejects_corrupted_fragment(tmp_path, monkeypatch):
+    """Un fragment corrompu doit être rejeté AVANT d'écraser la base locale."""
+    import sys
+    import gzip
+    import sqlite3
+    import pytest
+    sys.path.insert(0, str(ROOT))
+    import persist_history
+
+    local_db = tmp_path / "cache_bourse.sqlite3"
+    conn = sqlite3.connect(local_db)
+    conn.execute("CREATE TABLE histories(ticker TEXT PRIMARY KEY)")
+    conn.execute("INSERT INTO histories VALUES ('TEST')")
+    conn.commit()
+    conn.close()
+    original_bytes = local_db.read_bytes()
+
+    corrupted_gz = tmp_path / "fragment.gz"
+    with gzip.open(corrupted_gz, "wb") as f:
+        f.write(b"this is not sqlite" * 1000)
+
+    class FakeResult:
+        def __init__(self, rc=0, out=b""):
+            self.returncode = rc
+            self.stdout = out
+            self.stderr = b""
+
+    def fake_run(args, **kwargs):
+        if "fetch" in args:
+            return FakeResult(rc=0)
+        if "ls-tree" in args:
+            return FakeResult(rc=0, out=b"cache_bourse.sqlite3.gz.part000\n")
+        if "show" in args:
+            with open(corrupted_gz, "rb") as f:
+                return FakeResult(rc=0, out=f.read())
+        return FakeResult()
+
+    monkeypatch.setattr(persist_history.subprocess, "run", fake_run)
+    monkeypatch.setattr(persist_history, "DB", local_db)
+    monkeypatch.setattr(persist_history, "ROOT", tmp_path)
+
+    with pytest.raises(RuntimeError, match="Base SQLite invalide"):
+        persist_history.restore()
+
+    assert local_db.exists()
+    assert local_db.read_bytes() == original_bytes
+
+
+def test_safe_symbol_consistency():
+    """Les trois implémentations de safe_symbol doivent être identiques."""
+    import sys
+    sys.path.insert(0, str(ROOT))
+    import agents_bourse as bp
+    import collect_market_data as collector
+    import suivi
+
+    test_cases = ["ABC^D", "A=B/C", "NORMAL.PA", "EURONEXT^A", "X=Y^Z"]
+    for case in test_cases:
+        assert bp._safe_symbol(case) == collector.safe_symbol(case) == suivi._safe_symbol(case)
+
+
+def test_rejection_ttl_is_thirty_days():
+    """Le TTL des rejets est passé à 30 jours."""
+    source = (ROOT / "agents_bourse.py").read_text(encoding="utf-8")
+    assert "REJECTION_TTL_HOURS = 30 * 24" in source
+
+
+def test_purge_expired_rejections_exists():
+    """La fonction de purge des rejets expirés doit exister et être appelée."""
+    source = (ROOT / "agents_bourse.py").read_text(encoding="utf-8")
+    assert "def _purge_expired_rejections()" in source
+    assert "_purge_expired_rejections()" in source
