@@ -17,17 +17,17 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parent
 DB = ROOT / "cache_bourse.sqlite3"
 BRANCH = "history-store"
-PART_BYTES = 90 * 1024 * 1024  # sous la limite GitHub de 100 Mo par fichier
-MAX_ARCHIVE_BYTES = 500 * 1024 * 1024  # garde-fou de taille du dépôt
+PART_BYTES = 90 * 1024 * 1024
+MAX_ARCHIVE_BYTES = 500 * 1024 * 1024
 
 
-def run(args: list[str], *, input_text: str | None = None, check: bool = True):
+def run(args, *, input_text=None, check=True):
     return subprocess.run(
         args, cwd=ROOT, input=input_text, text=True, capture_output=True, check=check
     )
 
 
-def _check_database(path: Path) -> None:
+def _check_database(path):
     conn = sqlite3.connect(path)
     try:
         result = conn.execute("PRAGMA integrity_check").fetchone()[0]
@@ -37,8 +37,7 @@ def _check_database(path: Path) -> None:
         raise RuntimeError(f"Base SQLite invalide : {result}")
 
 
-def _database_freshness(path: Path) -> tuple[float, int]:
-    """Compare cache et snapshot pour ne pas écraser un cache local plus récent."""
+def _database_freshness(path):
     if not path.exists():
         return (0.0, 0)
     conn = sqlite3.connect(path)
@@ -72,7 +71,7 @@ def _database_freshness(path: Path) -> tuple[float, int]:
         conn.close()
 
 
-def restore() -> int:
+def restore():
     fetched = run(
         ["git", "fetch", "origin", f"refs/heads/{BRANCH}:refs/remotes/origin/{BRANCH}"],
         check=False,
@@ -119,9 +118,6 @@ def restore() -> int:
         for suffix in ("-wal", "-shm"):
             (ROOT / f"cache_bourse.sqlite3{suffix}").unlink(missing_ok=True)
         shutil.copy2(restored, DB)
-        # Vérification post-restauration : un fragment disque peut être
-        # corrompu au niveau du système de fichiers du runner sans que le
-        # contrôle gzip l'ait détecté (cas rare mais déjà observé en CI).
         try:
             conn = sqlite3.connect(DB)
             try:
@@ -143,7 +139,7 @@ def restore() -> int:
     return 0
 
 
-def save() -> int:
+def save():
     if not DB.exists():
         print("Base SQLite absente : aucune sauvegarde à publier.")
         return 0
@@ -205,7 +201,7 @@ def save() -> int:
     return 0
 
 
-def main() -> int:
+def main():
     parser = argparse.ArgumentParser()
     parser.add_argument("action", choices=("restore", "save"))
     args = parser.parse_args()
