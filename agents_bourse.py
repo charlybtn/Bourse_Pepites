@@ -34,7 +34,6 @@ LOG = logging.getLogger("agents_bourse")
 logging.basicConfig(level=os.getenv("LOG_LEVEL", "INFO").upper(), format="%(asctime)s [%(levelname)s] %(message)s", handlers=[logging.StreamHandler(sys.stdout)])
 
 MEMORY_FILE = ROOT / "memoire_alertes.json"
-STATE_FILE = ROOT / "etat_scan_progression.json"
 STATE_FILE = ROOT / f"etat_scan_progression_shard{os.getenv('SHARD', '0')}.json"
 CACHE_FILE = ROOT / "cache_bourse.sqlite3"
 try:
