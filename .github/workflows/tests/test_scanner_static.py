@@ -368,9 +368,11 @@ def test_scanner_run_two_never_updates_followup_from_yahoo():
 
 def test_dashboard_keeps_white_real_price_and_adds_dynamic_target_curve():
     source = (ROOT / "index.html").read_text(encoding="utf-8")
-    assert 'stroke="var(--txt)" stroke-width="1.6"' in source
+    assert 'stroke="#ffffff" stroke-width="1.6"' in source
     assert 'trajectoryColor = reachable ? "var(--ok)" : "var(--ko)"' in source
-    assert "requiredDaily" in source
+    assert "Number(a.p_win)" in source
+    assert "probability >= 0.5" in source
+    assert "requiredDaily" not in source
     assert "targetPoints" in source
 
 
@@ -431,3 +433,34 @@ def test_aandelenpagina_ambiguous_result_is_not_confirmed_missing(monkeypatch):
     monkeypatch.setattr(sources.time, "monotonic", lambda: 1000.0)
     sources._last_reference_call = 0.0
     assert sources.resolve_isin("AIR.PA", "PAR", "Airbus SE") == (None, "ambiguous")
+
+
+def test_unknown_spread_is_sent_to_review_queue_not_accepted():
+    source = (ROOT / "agents_bourse.py").read_text(encoding="utf-8")
+    assert 'if spread is None:' in source
+    assert 'review_symbols.add(symbol)' in source
+    assert 'diagnostics["unknown_spread"] += 1' in source
+
+
+def test_review_queue_is_reloaded_as_retry_work():
+    source = (ROOT / "agents_bourse.py").read_text(encoding="utf-8")
+    assert 'state.get("a_verifier", [])' in source
+    assert 'retries = list(dict.fromkeys(retries + review_queue))' in source
+
+
+def test_gdelt_negative_results_are_cached():
+    source = (ROOT / "collect_market_data.py").read_text(encoding="utf-8")
+    assert '_save_news_cache(symbol, fallback)' in source
+    assert 'absence ne doit pas relancer Yahoo/GDELT à chaque exécution' in source
+
+
+def test_repeated_yahoo_screener_page_marks_universe_incomplete():
+    source = (ROOT / "agents_bourse.py").read_text(encoding="utf-8")
+    assert 'SCREENER_INCOMPLETE = True' in source
+    assert 'subdivision en' in source and '_list_band(low, middle, _depth + 1)' in source
+
+
+def test_scan_workflow_runtime_matches_job_timeout():
+    source = (ROOT / ".github/workflows/bourse-pepites.yml").read_text(encoding="utf-8")
+    assert '--max-runtime 300' in source
+    assert 'DUREE_MAX_MINUTES: "300"' in source
