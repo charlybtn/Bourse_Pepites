@@ -5,6 +5,8 @@ from __future__ import annotations
 import argparse
 import json
 import logging
+import math
+import os
 import re
 import sqlite3
 import time
@@ -68,8 +70,8 @@ def fetch_news(symbol: str, company_name: str = "") -> list[dict]:
         fallback = extra_sources.fetch_gdelt_news(symbol, company_name)
         if fallback:
             bp.count("gdelt_news_fallbacks")
-        # Mettre aussi les résultats vides en cache : une indisponibilité
-        # GDELT ne doit pas provoquer une nouvelle requête à chaque run.
+        # Cache négatif inclus : l'absence de nouvelles ne relance pas Yahoo/GDELT
+        # à chaque run pour le même titre.
         _save_news_cache(symbol, fallback)
         return fallback
     try:
@@ -83,8 +85,8 @@ def fetch_news(symbol: str, company_name: str = "") -> list[dict]:
         fallback = extra_sources.fetch_gdelt_news(symbol, company_name)
         if fallback:
             bp.count("gdelt_news_fallbacks")
-        # Cache négatif inclus : les actualités sont facultatives et leur
-        # absence ne doit pas relancer Yahoo/GDELT à chaque exécution.
+        # Cache négatif inclus : les actualités sont facultatives et leur absence
+        # ne doit pas relancer Yahoo/GDELT à chaque exécution.
         _save_news_cache(symbol, fallback)
         return fallback
     result = []
@@ -119,14 +121,19 @@ def fetch_news(symbol: str, company_name: str = "") -> list[dict]:
 
 
 def _set_universe_membership(
-    primary: list[str], secondary: list[str], reasons: dict[str, list[str]]
+    primary: list[str], secondary: list[str], reasons: dict[str, list[str]],
+    review: list[str] | None = None, trash: set[str] | None = None,
 ) -> None:
-    """Persiste la priorité des titres dans le cache SQLite entre les runs CI."""
+    """Met à jour les statuts sans effacer l'appartenance ni les historiques conservés."""
     conn = bp.cache_connection()
     now_ts = time.time()
     try:
-        # La table reflète exactement l'univers actif du fichier d'état courant.
-        conn.execute("DELETE FROM universe_membership")
+        # Les anciennes appartenances restent en SQLite, mais ne sont plus
+        # exportées si elles ne figurent plus dans l'univers actif.
+        conn.execute(
+            "UPDATE universe_membership SET tier='archived', updated_at=? "
+            "WHERE tier IN ('primary','secondary','review')", (now_ts,)
+        )
         conn.executemany(
             "INSERT INTO universe_membership(ticker, tier, reason, updated_at) VALUES(?, 'primary', '', ?) "
             "ON CONFLICT(ticker) DO UPDATE SET tier='primary', reason='', updated_at=excluded.updated_at",
@@ -142,10 +149,124 @@ def _set_universe_membership(
             "tier='secondary', reason=excluded.reason, updated_at=excluded.updated_at",
             secondary_rows,
         )
+        review_rows = [(symbol, "donnees_inconnues", now_ts)
+                       for symbol in dict.fromkeys(review or []) if symbol not in set(primary)]
+        conn.executemany(
+            "INSERT INTO universe_membership(ticker, tier, reason, updated_at) VALUES(?, 'review', ?, ?) "
+            "ON CONFLICT(ticker) DO UPDATE SET tier='review', reason=excluded.reason, updated_at=excluded.updated_at",
+            review_rows,
+        )
+        trash_rows = [(symbol, "rejet_confirme", now_ts) for symbol in (trash or set())]
+        conn.executemany(
+            "INSERT INTO universe_membership(ticker, tier, reason, updated_at) VALUES(?, 'trash', ?, ?) "
+            "ON CONFLICT(ticker) DO UPDATE SET tier='trash', reason=excluded.reason, updated_at=excluded.updated_at",
+            trash_rows,
+        )
         conn.commit()
     finally:
         conn.close()
 
+
+
+def verify_review_tickers(symbols: list[str], limit: int) -> tuple[list[str], list[str], int, int]:
+    """Vérifie un petit segment de titres inconnus sans les confondre avec des rejets.
+
+    Retourne (promus, encore_inconnus, vérifiés, rejetés). Les appels Yahoo
+    passent par le temporisateur global et le coupe-circuit déjà utilisés.
+    """
+    promoted: list[str] = []
+    unresolved: list[str] = []
+    rejected: dict[str, tuple[str, str]] = {}
+    isin_updates: dict[str, tuple[str, str]] = {}
+    isin_lookup_updates: dict[tuple[str, str], tuple[str, str, int]] = {}
+    registry, lookup_cache = bp._load_isin_memory()
+    active_trash = bp._active_trash_tickers()
+    checked = 0
+    batch = list(dict.fromkeys(str(x).upper() for x in symbols))[:max(0, limit)]
+    for index, symbol in enumerate(batch):
+        if time.monotonic() >= bp.DEADLINE or bp.yahoo_circuit_is_open():
+            unresolved.extend(batch[index:])
+            break
+        if symbol in active_trash:
+            rejected[symbol] = ("deja_en_memoire_poubelle", "")
+            checked += 1
+            continue
+        try:
+            info = bp.get_fundamental_info(symbol)
+            checked += 1
+            if not isinstance(info, dict) or not info:
+                unresolved.append(symbol)
+                continue
+            quote_type = str(info.get("quoteType") or "").upper()
+            currency = str(info.get("currency") or "").upper()
+            if quote_type and quote_type != "EQUITY":
+                rejected[symbol] = ("instrument_non_action", "")
+                continue
+            if currency and currency != "EUR":
+                rejected[symbol] = ("devise_non_eur", "")
+                continue
+            if not quote_type or not currency:
+                unresolved.append(symbol)
+                continue
+            try:
+                price = float(info.get("currentPrice") or info.get("regularMarketPrice") or info.get("regularMarketPreviousClose"))
+            except (TypeError, ValueError):
+                unresolved.append(symbol)
+                continue
+            if not math.isfinite(price):
+                unresolved.append(symbol)
+                continue
+            if not (bp.CFG.price_min <= price <= bp.CFG.price_max):
+                rejected[symbol] = ("prix_hors_plage", "")
+                continue
+            daily_value = bp._quote_daily_value_eur(info)
+            if daily_value is None:
+                unresolved.append(symbol)
+                continue
+            if daily_value < bp.CFG.prefilter_daily_value:
+                rejected[symbol] = ("liquidite_sous_seuil", "")
+                continue
+            try:
+                market_cap = float(info.get("marketCap"))
+            except (TypeError, ValueError):
+                market_cap = None
+            if market_cap is None or not math.isfinite(market_cap):
+                unresolved.append(symbol)
+                continue
+            if market_cap < bp.CFG.min_market_cap:
+                rejected[symbol] = ("capitalisation_sous_seuil", "")
+                continue
+            spread = bp._quote_spread_pct(info)
+            if spread is None:
+                unresolved.append(symbol)
+                continue
+            if spread > bp.CFG.max_spread_pct:
+                rejected[symbol] = ("spread_trop_eleve", "")
+                continue
+            isin, source = bp._isin_for_quote(info, symbol, registry, lookup_cache)
+            exchange = str(info.get("exchange") or info.get("exchangeCode") or "").upper()
+            if not isin:
+                if source == "referentiel_confirmed_missing":
+                    rejected[symbol] = ("isin_absent_confirme", "")
+                    isin_lookup_updates[(symbol, exchange)] = ("", "confirmed_missing", 30 * 86400)
+                else:
+                    unresolved.append(symbol)
+                    status = source.replace("referentiel_", "")
+                    isin_lookup_updates[(symbol, exchange)] = ("", status, 6 * 3600)
+                continue
+            isin_updates[symbol] = (isin, source)
+            promoted.append(symbol)
+        except Exception as exc:
+            unresolved.append(symbol)
+            if bp.is_yahoo_rate_limit_error(exc):
+                bp.open_yahoo_circuit(f"vérification {symbol}: {type(exc).__name__}")
+                unresolved.extend(batch[batch.index(symbol) + 1:])
+                break
+            LOG.warning("Vérification différée pour %s (%s)", symbol, type(exc).__name__)
+    bp._record_trash_many(rejected)
+    bp._save_isin_many(isin_updates)
+    bp._save_isin_lookup_many(isin_lookup_updates)
+    return list(dict.fromkeys(promoted)), list(dict.fromkeys(unresolved)), checked, len(rejected)
 
 def export_cumulative_cache(output: Path) -> tuple[int, int, int, int]:
     """Exporte séparément les historiques prioritaires et les historiques de réserve."""
@@ -286,6 +407,24 @@ def main() -> int:
         LOG.error("Le screener n'a fourni aucun ticker ; aucun second run ne sera déclenché")
         return 1
 
+    review_queue = list(dict.fromkeys(str(x).upper() for x in state.get("a_verifier", []) if str(x).strip()))
+    review_limit = max(1, int(os.getenv("VERIFICATION_MAX_PAR_RUN", "500")))
+    review_batch = review_queue[:review_limit]
+    review_promoted, review_unresolved, review_checked, review_rejected = verify_review_tickers(review_batch, review_limit)
+    # Les non résolus sont replacés en fin de file : les autres titres obtiennent
+    # leur premier contrôle avant qu'un même ticker ne soit retenté.
+    state["a_verifier"] = list(dict.fromkeys(review_queue[review_limit:] + review_unresolved))
+    if review_promoted:
+        state["candidats"] = list(dict.fromkeys(
+            [str(x).upper() for x in state.get("candidats", [])] + review_promoted
+        ))
+    state["verification_stats"] = {
+        "verifies_ce_run": review_checked,
+        "promus_ce_run": len(review_promoted),
+        "rejetes_confirmes_ce_run": review_rejected,
+        "restants": len(state["a_verifier"]),
+    }
+
     original_primary = list(dict.fromkeys(str(x).upper() for x in state.get("candidats", [])))
     active_trash = bp._active_trash_tickers()
     # Une entrée en poubelle (y compris le filtre de régularité historique)
@@ -300,7 +439,10 @@ def main() -> int:
     secondary_reasons: dict[str, list[str]] = {}
     state["candidats_secondaires"] = []
     state["raisons_secondaires"] = {}
-    _set_universe_membership(primary, secondary, secondary_reasons)
+    _set_universe_membership(
+        primary, secondary, secondary_reasons,
+        review=state.get("a_verifier", []), trash=active_trash,
+    )
 
     cursor = max(0, min(int(cursor), len(primary)))
     primary_retries = list(dict.fromkeys(
@@ -597,6 +739,7 @@ def main() -> int:
         "screener_diagnostics": state.get("screener_diagnostics", bp.SCREENER_DIAGNOSTICS),
         "screener_review_count": len(state.get("a_verifier", [])),
         "screener_review_symbols": state.get("a_verifier", []),
+        "verification_stats": state.get("verification_stats", {}),
         "secondary_rejection_reasons": state.get("raisons_secondaires", {}),
         "duplicate_isin_excluded": duplicate_isin_excluded,
         "history_volume_coverage_min": bp.CFG.min_active_volume_ratio,
