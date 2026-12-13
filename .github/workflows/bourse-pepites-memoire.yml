@@ -53,6 +53,7 @@ jobs:
         run: python -c "import yfinance, curl_cffi; print('yfinance', yfinance.__version__, '| curl_cffi disponible')"
 
       - name: Verifier le projet et les valeurs Yahoo autorisees
+        timeout-minutes: 10
         run: pytest -q .github/workflows/tests
 
       - name: Collecter Yahoo, historiques, fondamentaux et actualites
