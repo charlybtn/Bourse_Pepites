@@ -68,7 +68,21 @@
     "METSB.HE",
     "NOHO.HE",
     "NTGY.MC",
-    "OPTOMED.HE"
+    "OPTOMED.HE",
+    "ORTHEX.HE",
+    "PAMPALO.HE",
+    "POSTI.HE",
+    "R4.MC",
+    "RAIVV.HE",
+    "RJF.MC",
+    "SAB.MC",
+    "SAGCV.HE",
+    "SAN.MC",
+    "STERV.HE",
+    "TEF.MC",
+    "TYRES.HE",
+    "VALMT.HE",
+    "VERK.HE"
   ],
   "a_verifier": [
     "1INN.DE",
@@ -10377,5 +10391,5 @@
     "rejetes_confirmes_ce_run": 0,
     "restants": 10279
   },
-  "mis_a_jour": "2026-12-14T00:09:13.372031+01:00"
+  "mis_a_jour": "2026-12-14T00:09:15.238879+01:00"
 }
