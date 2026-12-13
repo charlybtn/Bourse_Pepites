@@ -1,6 +1,5 @@
 # -*- coding: utf-8 -*-
 """Suivi des alertes affichées dans le tableau de bord Pépites."""
-
 from __future__ import annotations
 
 import base64
@@ -25,11 +24,11 @@ HORIZON = int(os.getenv("HORIZON", "30"))
 LOG = logging.getLogger("suivi")
 
 
-def _now() -> datetime:
+def _now():
     return datetime.now(PARIS)
 
 
-def _read() -> tuple[dict, str | None]:
+def _read():
     if not DATA_FILE.exists():
         return {"alertes": [], "maj": _now().isoformat()}, None
     try:
@@ -57,8 +56,7 @@ def _read() -> tuple[dict, str | None]:
     return data, sha
 
 
-def _write(data: dict, sha: str | None, message: str) -> bool:
-    """Écrit localement puis vérifie explicitement la réponse de l'API GitHub."""
+def _write(data, sha, message):
     DATA_FILE.write_text(json.dumps(data, ensure_ascii=False, indent=1), encoding="utf-8")
     token = os.getenv("GITHUB_TOKEN")
     repo = os.getenv("GITHUB_REPOSITORY")
@@ -84,7 +82,7 @@ def _write(data: dict, sha: str | None, message: str) -> bool:
         return False
 
 
-def enregistrer_alerte(alerte: dict):
+def enregistrer_alerte(alerte):
     data, sha = _read()
     ticker = alerte.get("ticker")
     if not ticker:
@@ -123,19 +121,18 @@ def enregistrer_alerte(alerte: dict):
     _write(data, sha, f"Suivi : ajout alerte {ticker}")
 
 
-def enregistrer_collecte(timestamp: str | None = None):
-    """Enregistre la dernière collecte du marché, même sans alerte suivie."""
+def enregistrer_collecte(timestamp=None):
     data, sha = _read()
     data["collecte_maj"] = timestamp or _now().isoformat()
     _write(data, sha, "Suivi : horodatage de la collecte marché")
 
 
-def _safe_symbol(symbol: str) -> str:
+def _safe_symbol(symbol):
     """Doit rester identique à collect_market_data.safe_symbol et agents_bourse._safe_symbol."""
     return re.sub(r"[^A-Za-z0-9._=^+-]", "_", symbol)
 
 
-def _history_for_ticker(ticker: str, offline_data_dir: Path | None, cache_db: Path | None):
+def _history_for_ticker(ticker, offline_data_dir, cache_db):
     if offline_data_dir is not None:
         path = offline_data_dir / "histories" / f"{_safe_symbol(ticker)}.csv.gz"
         if not path.is_file():
@@ -157,12 +154,7 @@ def _history_for_ticker(ticker: str, offline_data_dir: Path | None, cache_db: Pa
     return None
 
 
-def actualiser_suivi(
-    offline_data_dir: Path | None = None,
-    cache_db: Path | None = None,
-    allow_yahoo: bool = False,
-):
-    """Actualise les positions depuis la mémoire locale; aucun Yahoo en mode offline."""
+def actualiser_suivi(offline_data_dir=None, cache_db=None, allow_yahoo=False):
     data, sha = _read()
     alertes = data.get("alertes", [])
     if not alertes:
@@ -179,7 +171,6 @@ def actualiser_suivi(
         ticker = str(alert.get("ticker", ""))
         frame = _history_for_ticker(ticker, offline_data_dir, cache_db)
         if frame is None and allow_yahoo:
-            # Réservé à une exécution locale explicitement online.
             try:
                 import yfinance as yf
                 raw = yf.Ticker(ticker).history(period="5d", interval="1d", auto_adjust=True)
@@ -194,8 +185,6 @@ def actualiser_suivi(
 
         alert_day = str(alert.get("date_alerte", ""))[:10]
         session_rows = alert.setdefault("historique", [])
-        # Élimine les anciennes lignes antérieures à l'alerte (si présentes dans
-        # une version précédente) pour mesurer correctement les séances écoulées.
         if alert_day:
             session_rows[:] = [row for row in session_rows if str(row[0]) >= alert_day]
         known_dates = {row[0] for row in session_rows}
