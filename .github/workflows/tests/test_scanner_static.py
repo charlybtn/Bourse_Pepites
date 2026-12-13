@@ -17,25 +17,20 @@ def test_fundamental_cache_is_not_recursive():
     fn = next(n for n in tree.body if isinstance(n, ast.FunctionDef) and n.name == "get_fundamental_info")
     assert not any(isinstance(n, ast.Call) and isinstance(n.func, ast.Name) and n.func.id == "get_fundamental_info" for n in ast.walk(fn))
 
-
 def test_tax_rate_defaults_to_19_percent():
     import ast
-    tree = ast.parse((ROOT / "agents_bourse.py").read_text(encoding="utf-8"))
     source = (ROOT / "agents_bourse.py").read_text(encoding="utf-8")
     assert 'TAUX_PRELEVEMENTS", 0.19' in source
-
 
 def test_second_run_has_offline_data_mode():
     source = (ROOT / "agents_bourse.py").read_text(encoding="utf-8")
     assert "--offline-data-dir" in source
     assert "Mode strictement offline" in source
 
-
 def test_news_sentiment_changes_bootstrap_drift():
     source = (ROOT / "agents_bourse.py").read_text(encoding="utf-8")
     assert "news_daily_drift" in source
     assert 'news_score=news["score"]' in source
-
 
 def test_early_liquidity_prefilter_requires_minimum_liquidity_cap_spread_and_isin():
     source = (ROOT / "agents_bourse.py").read_text(encoding="utf-8")
@@ -59,7 +54,6 @@ def test_collection_timestamp_is_saved_even_without_alerts():
     source = (ROOT / "suivi.py").read_text(encoding="utf-8")
     assert 'data["collecte_maj"]' in source
 
-
 def test_collector_checkpoints_and_uses_small_bounded_batches():
     source = (ROOT / "collect_market_data.py").read_text(encoding="utf-8")
     assert "batch_size = max(1, min(bp.CFG.batch_size, 50))" in source
@@ -79,36 +73,26 @@ def test_screener_applies_configured_universe_filters():
     assert "diagnostics[\"duplicate_isin\"] += 1" in source
     assert "history_volume_coverage" in source
 
-
 def test_yfinance_is_pinned_to_a_known_compatible_minor_line():
     requirements = (ROOT / "requirements.txt").read_text(encoding="utf-8")
     assert "yfinance==0.2.66" in requirements
 
-
 def test_exchange_query_values_are_valid_for_pinned_yfinance():
-    # This instantiates the exact query that previously failed with "HAN".
     import sys
     import pytest
-
     pytest.importorskip("yfinance")
     sys.path.insert(0, str(ROOT))
     from agents_bourse import EXCHANGES, EquityQuery
-
     EquityQuery("is-in", ["exchange", *EXCHANGES])
     assert {"BER", "FRA", "PAR", "AMS", "MIL", "LSE"} <= set(EXCHANGES)
     assert not ({"HAN", "EUX", "MAD", "ENX", "TLO", "DXE"} & set(EXCHANGES))
 
-
 def test_collector_advances_cursor_without_recounting_previous_batches():
     source = (ROOT / "collect_market_data.py").read_text(encoding="utf-8")
-    # Chaque checkpoint compte uniquement les nouveaux titres du lot courant,
-    # puis ajoute ce résultat au cumul déjà traité dans les lots précédents.
     assert "new_processed_in_batch = sum(1 for symbol in batch" in source
     assert "new_processed_total += new_processed_in_batch" in source
     assert "cursor + new_processed_total" in source
-    # L'ancien calcul recompte tous les lots précédents à chaque checkpoint.
     assert "sum(1 for symbol in processed_symbols" not in source
-
 
 def test_memory_workflow_is_manual_and_not_github_scheduled():
     source = (ROOT / ".github/workflows/bourse-pepites-memoire.yml").read_text(encoding="utf-8")
@@ -121,7 +105,6 @@ def test_memory_workflow_is_manual_and_not_github_scheduled():
     assert "timeout-minutes: 180" in source
     assert "--max-runtime 170" in source
 
-
 def test_scanner_is_manual_and_uses_a_recent_memory_artifact():
     source = (ROOT / ".github/workflows/bourse-pepites.yml").read_text(encoding="utf-8")
     assert "workflow_dispatch:" in source
@@ -131,12 +114,10 @@ def test_scanner_is_manual_and_uses_a_recent_memory_artifact():
     assert "maxAgeMs = 48 * 60 * 60 * 1000" in source
     assert "run_id: selectedRunId" in source
     assert 'latestRun.status === "completed"' in source
-    assert 'latestRun.status === "completed"' in source
     assert "waitDeadline" in source
     assert "setTimeout(resolve, 30000)" in source
     assert "Aucun historique exploitable" in source
     assert "dt.timedelta(hours=48)" in source
-
 
 def test_collector_never_skips_histories_due_to_rejection_memory():
     collector = (ROOT / "collect_market_data.py").read_text(encoding="utf-8")
@@ -146,7 +127,6 @@ def test_collector_never_skips_histories_due_to_rejection_memory():
     assert "phase_retries = secondary_retries" in collector
     assert "min(200" not in collector
 
-
 def test_scanner_accepts_partial_memory_when_histories_exist():
     workflow = (ROOT / ".github/workflows/bourse-pepites.yml").read_text(encoding="utf-8")
     assert 'manifest.get("collection_complete") is not True' in workflow
@@ -154,16 +134,13 @@ def test_scanner_accepts_partial_memory_when_histories_exist():
     assert 'histories_declared <= 0' in workflow
     assert 'latestRun.status === "completed"' in workflow
 
-
 def test_memory_artifact_is_published_after_partial_collection():
     workflow = (ROOT / ".github/workflows/bourse-pepites-memoire.yml").read_text(encoding="utf-8")
     assert "if: always() && hashFiles('pipeline_data/manifest.json') != ''" in workflow
 
-
 def test_news_cache_table_exists_in_shared_sqlite_schema():
     source = (ROOT / "agents_bourse.py").read_text(encoding="utf-8")
     assert "CREATE TABLE IF NOT EXISTS news" in source
-
 
 def test_empty_fundamentals_are_cached():
     source = (ROOT / "agents_bourse.py").read_text(encoding="utf-8")
@@ -171,19 +148,16 @@ def test_empty_fundamentals_are_cached():
     assert "if not info:" not in fn
     assert "json.dumps(info" in fn
 
-
 def test_dashboard_tax_assumption_matches_scanner():
     source = (ROOT / "index.html").read_text(encoding="utf-8")
     assert "REG.prelPct ?? 19" in source
     assert "17.2" not in source
-
 
 def test_followup_persists_stop_and_checks_it():
     source = (ROOT / "suivi.py").read_text(encoding="utf-8")
     assert '"prix_stop": alerte.get("prix_stop")' in source
     assert 'statut="stop_atteint"' in source
     assert "response.status_code not in (200, 201)" in source
-
 
 def test_yahoo_circuit_breaker_is_persistent_and_three_hours():
     source = (ROOT / "agents_bourse.py").read_text(encoding="utf-8")
@@ -193,7 +167,6 @@ def test_yahoo_circuit_breaker_is_persistent_and_three_hours():
     assert "cooldown_until" in source
     assert "yahoo_cooldown.json" in source
 
-
 def test_history_download_is_sequential_and_small_batch():
     source = (ROOT / "agents_bourse.py").read_text(encoding="utf-8")
     assert 'TAILLE_LOT_TELECHARGEMENT", 10, 10' in source
@@ -201,14 +174,12 @@ def test_history_download_is_sequential_and_small_batch():
     assert 'YAHOO_MIN_INTERVAL_SECONDS' in source and 'wait_for_yahoo_request' in source
     assert 'threads=False' in source
 
-
 def test_atr_logic_is_not_filtered_by_new_universe_rules():
     source = (ROOT / "agents_bourse.py").read_text(encoding="utf-8")
     assert 'stop_atr: float = env_float("STOP_ATR_MULTIPLIER", 2.0, 0.1)' in source
     assert 'target = max(CFG.target_min_pct, ind["atr_pct"] * 3)' in source
     assert 'stop = max(0.8, ind["atr_pct"] * CFG.stop_atr)' in source
     assert 'ATR_MAX' not in source and 'ATR_MIN' not in source
-
 
 def test_screener_uses_30_day_trash_memory_and_does_not_download_rejected_histories():
     source = (ROOT / "agents_bourse.py").read_text(encoding="utf-8")
@@ -233,7 +204,6 @@ def test_collection_cache_preserves_membership_and_review_queue():
     assert "tier='review'" in collector
     assert 'DELETE FROM universe_membership' not in collector
 
-
 def test_collector_finishes_primary_before_collecting_secondary():
     source = (ROOT / "collect_market_data.py").read_text(encoding="utf-8")
     assert 'if cursor < len(primary) or primary_retries:' in source
@@ -244,7 +214,6 @@ def test_collector_finishes_primary_before_collecting_secondary():
     assert "Réserve : historique uniquement" in source
     assert '"scanner_uses_secondary": False' in source
 
-
 def test_cumulative_artifact_separates_primary_and_secondary_histories():
     collector = (ROOT / "collect_market_data.py").read_text(encoding="utf-8")
     scanner_workflow = (ROOT / ".github/workflows/bourse-pepites.yml").read_text(encoding="utf-8")
@@ -254,20 +223,17 @@ def test_cumulative_artifact_separates_primary_and_secondary_histories():
     assert 'root / "histories"' in scanner_workflow
     assert 'root / "histories_secondary"' not in scanner_workflow
 
-
 def test_universe_state_survives_multiple_three_hour_runs():
     source = (ROOT / "agents_bourse.py").read_text(encoding="utf-8")
     assert 'timedelta(days=30)' in source
     assert "Univers prioritaire terminé : collecte de la réserve en attente" in source
     assert "Univers prioritaire et réserve terminés : nouveau cycle" in source
 
-
 def test_collector_switches_to_secondary_in_same_run_when_primary_finishes_early():
     source = (ROOT / "collect_market_data.py").read_text(encoding="utf-8")
-    assert "if (\n        phase == \"primary\"" in source
+    assert 'if (\n        phase == "primary"' in source
     assert "Tous les titres prioritaires sont mémorisés : démarrage de la réserve" in source
     assert 'secondary_queue = list(dict.fromkeys(secondary_retries + secondary[secondary_cursor:]))' in source
-
 
 def test_history_archive_is_permanent_and_incremental():
     source = (ROOT / "agents_bourse.py").read_text(encoding="utf-8")
@@ -287,8 +253,6 @@ def test_memory_workflow_exposes_one_time_universe_reset():
     assert 'parser.add_argument(\n        "--reset-universe", action="store_true"' in collector
     assert "load_scan_universe(force_reset=args.reset_universe)" in collector
 
-
-
 def test_yahoo_calls_share_a_five_second_minimum_interval():
     source = (ROOT / "agents_bourse.py").read_text(encoding="utf-8")
     collector = (ROOT / "collect_market_data.py").read_text(encoding="utf-8")
@@ -305,13 +269,11 @@ def test_generic_news_errors_do_not_open_the_persistent_yahoo_circuit():
     assert "YAHOO_CIRCUIT_OPEN = True" in fn
     assert "bp.YAHOO_CIRCUIT_OPEN = True" not in fn
 
-
 def test_generic_fundamental_errors_do_not_open_the_yahoo_circuit():
     source = (ROOT / "collect_market_data.py").read_text(encoding="utf-8")
     fn = source.split("fundamentals = bp.get_fundamental_info", 1)[1].split("news = fetch_news", 1)[0]
     assert "if bp.is_yahoo_rate_limit_error(exc):" in fn
     assert "bp.YAHOO_CIRCUIT_OPEN = True" not in fn
-
 
 def test_empty_history_response_does_not_create_persistent_three_hour_cooldown():
     source = (ROOT / "agents_bourse.py").read_text(encoding="utf-8")
@@ -320,8 +282,7 @@ def test_empty_history_response_does_not_create_persistent_three_hour_cooldown()
     assert 'YAHOO_CIRCUIT_OPEN = True' in fn
     assert 'open_yahoo_circuit("réponse historique vide' not in fn
 
-
-def test_memory_workflow_is_manual_and_not_github_scheduled():
+def test_memory_workflow_is_manual_and_not_github_scheduled_again():
     source = (ROOT / ".github/workflows/bourse-pepites-memoire.yml").read_text(encoding="utf-8")
     assert "workflow_dispatch:" in source
     assert "schedule:" not in source
@@ -329,14 +290,12 @@ def test_memory_workflow_is_manual_and_not_github_scheduled():
     assert 'YAHOO_INTERVALLE_MIN_SECONDES: "5"' in source
     assert 'VERIFICATION_MAX_PAR_RUN: "500"' in source
 
-
 def test_isin_is_validated_and_missing_data_is_not_trashed():
     source = (ROOT / "agents_bourse.py").read_text(encoding="utf-8")
     assert 'extra_sources._valid_isin(isin)' in source
     assert 'review_symbols.add(symbol)' in source
     assert 'diagnostics["unknown_isin"] += 1' in source
     assert 'diagnostics["confirmed_missing_isin"] += 1' in source
-
 
 def test_free_external_sources_are_optional_and_rate_limited():
     source = (ROOT / "market_data_sources.py").read_text(encoding="utf-8")
@@ -349,7 +308,6 @@ def test_free_external_sources_are_optional_and_rate_limited():
     assert "fetch_aandelenpagina_profile" in source
     assert "extra_sources.fetch_aandelenpagina_profile" in collector
 
-
 def test_history_database_has_permanent_branch_restore_and_save():
     source = (ROOT / "persist_history.py").read_text(encoding="utf-8")
     workflow = (ROOT / ".github/workflows/bourse-pepites-memoire.yml").read_text(encoding="utf-8")
@@ -360,14 +318,12 @@ def test_history_database_has_permanent_branch_restore_and_save():
     assert "python persist_history.py save" in workflow
     assert "contents: write" in workflow
 
-
 def test_scanner_run_two_never_updates_followup_from_yahoo():
     source = (ROOT / "agents_bourse.py").read_text(encoding="utf-8")
     suivi = (ROOT / "suivi.py").read_text(encoding="utf-8")
     assert "actualiser_suivi(offline_data_dir=OFFLINE_DATA_DIR" in source
     assert "offline_data_dir: Path | None = None" in suivi
     assert "allow_yahoo: bool = False" in suivi
-
 
 def test_dashboard_keeps_white_real_price_and_adds_dynamic_target_curve():
     source = (ROOT / "index.html").read_text(encoding="utf-8")
@@ -378,13 +334,11 @@ def test_dashboard_keeps_white_real_price_and_adds_dynamic_target_curve():
     assert "requiredDaily" not in source
     assert "targetPoints" in source
 
-
 def test_scanner_workflow_branch_regex_is_valid_and_offline():
     source = (ROOT / ".github/workflows/bourse-pepites.yml").read_text(encoding="utf-8")
     assert 'context.ref.replace(/^refs\\\\/heads\\\\//, "")' not in source
     assert 'context.ref.replace(/^refs\\/heads\\//, "")' in source
     assert "--offline-data-dir pipeline_data" in source
-
 
 def test_memory_workflow_uses_5000_euro_prefilter_and_two_year_delta_cache():
     source = (ROOT / ".github/workflows/bourse-pepites-memoire.yml").read_text(encoding="utf-8")
@@ -394,7 +348,6 @@ def test_memory_workflow_uses_5000_euro_prefilter_and_two_year_delta_cache():
     assert 'TAILLE_LOT_TELECHARGEMENT: "10"' in source
     assert 'YAHOO_INTERVALLE_MIN_SECONDES: "5"' in source
     assert 'VERIFICATION_MAX_PAR_RUN: "500"' in source
-
 
 def test_aandelenpagina_isin_resolution_requires_unique_ticker_and_venue(monkeypatch):
     import sys
@@ -415,7 +368,6 @@ def test_aandelenpagina_isin_resolution_requires_unique_ticker_and_venue(monkeyp
     monkeypatch.setattr(sources.time, "monotonic", lambda: 1000.0)
     sources._last_reference_call = 0.0
     assert sources.resolve_isin("AIR.PA", "PAR", "Airbus SE") == ("NL0000235190", "aandelenpagina")
-
 
 def test_aandelenpagina_ambiguous_result_is_not_confirmed_missing(monkeypatch):
     import sys
@@ -438,7 +390,6 @@ def test_aandelenpagina_ambiguous_result_is_not_confirmed_missing(monkeypatch):
     sources._last_reference_call = 0.0
     assert sources.resolve_isin("AIR.PA", "PAR", "Airbus SE") == (None, "ambiguous")
 
-
 def test_review_verification_never_promotes_unknown_spread_or_unknown_isin():
     source = (ROOT / "collect_market_data.py").read_text(encoding="utf-8")
     assert "spread is None" in source
@@ -447,18 +398,15 @@ def test_review_verification_never_promotes_unknown_spread_or_unknown_isin():
     assert "promoted.append(symbol)" in source
     assert "bp._record_trash_many(rejected)" in source
 
-
 def test_review_queue_is_rotated_so_unprocessed_symbols_are_not_starved():
     source = (ROOT / "collect_market_data.py").read_text(encoding="utf-8")
     assert "review_queue[review_limit:] + review_unresolved" in source
-
 
 def test_screener_repeated_page_is_subdivided_and_marks_incomplete_at_minimum_band():
     source = (ROOT / "agents_bourse.py").read_text(encoding="utf-8")
     assert "_depth < 12" in source
     assert "_list_band(low, middle, _depth + 1)" in source
     assert "SCREENER_INCOMPLETE = True" in source
-
 
 def test_review_verification_promotes_only_when_all_required_data_are_known(monkeypatch):
     import sys
@@ -493,8 +441,6 @@ def test_review_verification_promotes_only_when_all_required_data_are_known(monk
     assert promoted == []
     assert unresolved == ["BBB.PA"]
 
-
-
 def test_review_queue_is_loaded_separately_from_history_retries(monkeypatch):
     import sys
     import pytest
@@ -517,7 +463,6 @@ def test_review_queue_is_loaded_separately_from_history_retries(monkeypatch):
     assert loaded["a_verifier"] == ["AAA.PA", "BBB.AS"]
     assert loaded["a_reessayer"] == []
 
-
 def test_daily_value_helper_accepts_yahoo_info_current_price():
     import sys
     import pytest
@@ -527,7 +472,6 @@ def test_daily_value_helper_accepts_yahoo_info_current_price():
 
     quote = {"currentPrice": 10.0, "averageDailyVolume3Month": 1000}
     assert bp._quote_daily_value_eur(quote) == 10_000.0
-
 
 def test_run2_checks_the_triggering_run_artifact_before_download():
     source = (ROOT / ".github/workflows/bourse-pepites.yml").read_text(encoding="utf-8")
@@ -541,8 +485,157 @@ def test_gdelt_negative_results_are_cached():
     assert "ne relance pas Yahoo/GDELT" in source
     assert "_save_news_cache(symbol, fallback)" in source
 
-
 def test_scan_workflow_runtime_matches_job_timeout():
     source = (ROOT / ".github/workflows/bourse-pepites.yml").read_text(encoding="utf-8")
     assert "--max-runtime 300" in source
     assert 'DUREE_MAX_MINUTES: "300"' in source
+
+
+# ============================================================================
+# NOUVEAUX TESTS FONCTIONNELS (remplacent les tests de simple présence)
+# ============================================================================
+
+def test_bootstrap_probability_detects_uptrend_functionally():
+    """Un historique synthétique en hausse régulière doit produire p_win > 0.9."""
+    import sys
+    import numpy as np
+    import pandas as pd
+    import pytest
+    pytest.importorskip("yfinance")
+    sys.path.insert(0, str(ROOT))
+    import agents_bourse as bp
+
+    rng = np.random.default_rng(42)
+    n = 400
+    dates = pd.date_range("2023-01-01", periods=n, freq="B")
+    close = 100.0 + np.arange(n) * 0.15 + rng.normal(0, 0.4, n)
+    df = pd.DataFrame({
+        "Open": close - 0.1,
+        "High": close + 0.5,
+        "Low": close - 0.5,
+        "Close": close,
+        "Volume": 1_000_000 + rng.integers(-100_000, 100_000, n),
+    }, index=dates)
+    result = bp.bootstrap_probability(df, target_pct=3.0, stop_pct=2.0, seed=42)
+    assert result is not None
+    assert result["p_win"] > 0.9
+
+
+def test_bootstrap_probability_detects_downtrend_functionally():
+    """Un historique synthétique en baisse doit produire p_win faible."""
+    import sys
+    import numpy as np
+    import pandas as pd
+    import pytest
+    pytest.importorskip("yfinance")
+    sys.path.insert(0, str(ROOT))
+    import agents_bourse as bp
+
+    rng = np.random.default_rng(42)
+    n = 400
+    dates = pd.date_range("2023-01-01", periods=n, freq="B")
+    close = 100.0 - np.arange(n) * 0.15 + rng.normal(0, 0.4, n)
+    df = pd.DataFrame({
+        "Open": close + 0.1,
+        "High": close + 0.5,
+        "Low": close - 0.5,
+        "Close": close,
+        "Volume": 1_000_000 + rng.integers(-100_000, 100_000, n),
+    }, index=dates)
+    result = bp.bootstrap_probability(df, target_pct=3.0, stop_pct=2.0, seed=42)
+    assert result is not None
+    assert result["p_win"] < 0.5
+
+
+def test_quote_daily_value_uses_bid_ask_and_volume_fallbacks():
+    import sys
+    import pytest
+    pytest.importorskip("yfinance")
+    sys.path.insert(0, str(ROOT))
+    import agents_bourse as bp
+
+    assert bp._quote_daily_value_eur({"currentPrice": 10.0, "averageDailyVolume3Month": 1000}) == 10_000.0
+    assert bp._quote_daily_value_eur({"regularMarketPrice": 5.0, "averageVolume": 2000}) == 10_000.0
+    assert bp._quote_daily_value_eur({}) == 0.0
+
+
+def test_quote_spread_pct_computes_from_bid_ask():
+    import sys
+    import pytest
+    pytest.importorskip("yfinance")
+    sys.path.insert(0, str(ROOT))
+    import agents_bourse as bp
+
+    spread = bp._quote_spread_pct({"bid": 9.95, "ask": 10.05})
+    assert spread is not None
+    assert abs(spread - 1.0) < 0.1
+    assert bp._quote_spread_pct({"bid": None, "ask": None}) is None
+    assert bp._quote_spread_pct({}) is None
+
+
+def test_load_scan_universe_with_only_review_queue(monkeypatch):
+    """L'univers ne doit pas être perdu quand candidats est vide et a_verifier non vide."""
+    import sys
+    import pytest
+    pytest.importorskip("yfinance")
+    sys.path.insert(0, str(ROOT))
+    import agents_bourse as bp
+
+    state = {
+        "version": 3,
+        "cree_le": bp.now().isoformat(),
+        "curseur": 0,
+        "candidats": [],
+        "a_reessayer": [],
+        "a_verifier": ["AAA.PA", "BBB.AS", "CCC.DE"],
+    }
+    monkeypatch.setattr(bp, "github_read", lambda _name: (state, "sha"))
+    monkeypatch.setattr(bp, "_active_trash_tickers", lambda: set())
+    tickers, cursor, loaded = bp.load_scan_universe()
+    assert set(tickers) == {"AAA.PA", "BBB.AS", "CCC.DE"}
+    assert cursor == 0
+    assert loaded["a_verifier"] == []
+
+
+def test_load_scan_universe_filters_trashed_symbols(monkeypatch):
+    """Les titres en mémoire poubelle doivent être exclus de l'univers retourné."""
+    import sys
+    import pytest
+    pytest.importorskip("yfinance")
+    sys.path.insert(0, str(ROOT))
+    import agents_bourse as bp
+
+    state = {
+        "version": 3,
+        "cree_le": bp.now().isoformat(),
+        "curseur": 0,
+        "candidats": ["AAA.PA", "BBB.AS"],
+        "a_reessayer": [],
+        "a_verifier": ["CCC.DE"],
+    }
+    monkeypatch.setattr(bp, "github_read", lambda _name: (state, "sha"))
+    monkeypatch.setattr(bp, "_active_trash_tickers", lambda: {"BBB.AS"})
+    tickers, _cursor, _loaded = bp.load_scan_universe()
+    assert tickers == ["AAA.PA"]
+
+
+def test_yfinance_tz_cache_location_is_set():
+    """Le cache timezone yfinance doit être redirigé vers un répertoire projet."""
+    source = (ROOT / "agents_bourse.py").read_text(encoding="utf-8")
+    assert "set_tz_cache_location" in source
+    assert ".yfinance_tz_cache" in source
+
+
+def test_memory_workflow_caches_yfinance_tz_directory():
+    source = (ROOT / ".github/workflows/bourse-pepites-memoire.yml").read_text(encoding="utf-8")
+    assert ".yfinance_tz_cache/" in source
+
+
+def test_scanner_workflow_skips_cancelled_memory_runs():
+    source = (ROOT / ".github/workflows/bourse-pepites.yml").read_text(encoding="utf-8")
+    assert "github.event.workflow_run.conclusion != 'cancelled'" in source
+
+
+def test_wal_checkpoint_is_forced_before_save():
+    source = (ROOT / "persist_history.py").read_text(encoding="utf-8")
+    assert "wal_checkpoint" in source
