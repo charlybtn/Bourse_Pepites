@@ -73,6 +73,7 @@ jobs:
           RESET_UNIVERSE: ${{ inputs.reset_universe || 'false' }}
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           GITHUB_REPOSITORY: ${{ github.repository }}
+          SHARD: ${{ matrix.shard }}
           CACHE_TTL_HEURES: "48"
           DUREE_MAX_MINUTES: "60"
           SCREENER_WORKERS: "1"
