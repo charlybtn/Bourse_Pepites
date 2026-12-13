@@ -1,21 +1,45 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="UTF-8"/>
+<meta name="viewport" content="width=device-width, initial-scale=1.0"/>
+<title>Télécharger agents_bourse.py corrigé</title>
+<style>
+*{box-sizing:border-box;font-family:system-ui,-apple-system,sans-serif}
+body{margin:0;min-height:100vh;display:grid;place-items:center;background:#0f172a;color:#f8fafc;padding:20px}
+.card{width:100%;max-width:520px;background:#1e293b;border:1px solid #334155;border-radius:16px;padding:24px;box-shadow:0 20px 40px rgba(0,0,0,.35)}
+h1{margin:0 0 8px;font-size:1.25rem}
+p{margin:0 0 18px;color:#cbd5e1;line-height:1.5;font-size:.9rem}
+button{width:100%;padding:14px 18px;border:none;border-radius:10px;font-size:1rem;font-weight:600;cursor:pointer;color:#fff;margin-bottom:10px;transition:opacity .15s}
+button:hover{opacity:.9}
+.btn-dl{background:#059669}
+.btn-copy{background:#2563eb}
+.status{margin-top:12px;font-size:.85rem;color:#86efac;min-height:20px;text-align:center}
+.info{margin-top:16px;padding:12px;background:#0f172a;border:1px solid #334155;border-radius:8px;font-size:.8rem;color:#94a3b8;line-height:1.5}
+</style>
+</head>
+<body>
+<div class="card">
+<h1>agents_bourse.py corrigé</h1>
+<p>Fichier complet avec les 2 patches <code>_safe_symbol</code> déjà appliqués. Téléchargez-le puis uploadez-le sur GitHub.</p>
+<button class="btn-dl" onclick="dl()">⬇ Télécharger agents_bourse.py</button>
+<button class="btn-copy" onclick="cp()">📋 Copier tout le code</button>
+<div class="status" id="status"></div>
+<div class="info">
+<b>Upload sur GitHub mobile :</b><br>
+1. Ouvrez <code>github.com/charlybtn/Bourse_Pepites</code><br>
+2. Appuyez sur <code>agents_bourse.py</code><br>
+3. Icône crayon ✏️ → tout sélectionner → coller<br>
+4. Commit changes
+</div>
+</div>
+
+<script id="content" type="text/plain">
 #!/usr/bin/env python3
 # -*- coding: utf-8 -*-
 """
 Scanner d'actions européennes - Chasseur de Pépites.
 Analyse indicative uniquement : aucune décision ni aucun ordre automatique.
-
-Deux modes dans le MÊME fichier :
-
-  GUI (par défaut, double-clic) :
-      python scanner_pepites.py
-      python scanner_pepites.py --gui
-
-  CLI (scan direct) :
-      python scanner_pepites.py --run-now
-      python scanner_pepites.py --dry-run
-      python scanner_pepites.py --reset
-      python scanner_pepites.py --run-now --limit 200 --seed 42
-      python scanner_pepites.py --run-now --tickers-file mes_tickers.txt
 """
 
 from __future__ import annotations
@@ -46,11 +70,6 @@ import yfinance as yf
 from yfinance import EquityQuery
 import market_data_sources as extra_sources
 
-# Redirige le cache timezone yfinance vers un répertoire projet.
-# Sans cela, le cache reste dans ~/.cache/py-yfinance et peut se corrompre
-# entre deux runs GitHub Actions (fichier SQLite interne inaccessible ou
-# malformé), ce qui est une cause connue d'échecs massifs de téléchargement
-# d'historiques. Le répertoire est ensuite mis en cache par le workflow.
 _YF_TZ_CACHE_DIR = Path(__file__).resolve().parent / ".yfinance_tz_cache"
 _YF_TZ_CACHE_DIR.mkdir(parents=True, exist_ok=True)
 try:
@@ -97,15 +116,10 @@ SIM_SEED = 7
 OFFLINE_DATA_DIR: Path | None = None
 OFFLINE_METADATA: dict[str, Any] = {}
 
-# BARRIÈRE EN DUR : gain net minimum (après frais et prélèvements) exigé par titre.
-# Volontairement NON configurable par variable d'environnement.
 MIN_NET_GAIN_EUR = 40.0
-
-# BARRIÈRE EN DUR : probabilité minimale d'atteindre la cible (jamais en dessous de 60 %).
 MIN_WIN_PROBABILITY = 0.60
 
 
-# ---------------------------------------------------------------- helpers env
 def env_float(name: str, default: float, minimum: float | None = None) -> float:
     try:
         value = float(os.getenv(name, default))
@@ -141,11 +155,6 @@ def count(key: str, amount: int = 1) -> None:
 
 
 def wait_for_yahoo_request(label: str = "appel Yahoo") -> None:
-    """Impose un intervalle minimal entre les appels Yahoo initiés par le projet.
-
-    Cela espace les appels de haut niveau (screen, download, info, news).
-    yfinance peut effectuer plusieurs requêtes HTTP internes pendant un appel.
-    """
     global _YAHOO_LAST_REQUEST_MONOTONIC
     with _YAHOO_REQUEST_LOCK:
         current = time.monotonic()
@@ -157,7 +166,6 @@ def wait_for_yahoo_request(label: str = "appel Yahoo") -> None:
 
 
 def is_yahoo_rate_limit_error(exc: BaseException) -> bool:
-    """Reconnaît les refus/throttles Yahoo qui imposent l'arrêt des appels."""
     status = getattr(getattr(exc, "response", None), "status_code", None)
     text = str(exc).lower()
     return status in {401, 403, 429} or any(
@@ -169,7 +177,6 @@ def is_yahoo_rate_limit_error(exc: BaseException) -> bool:
 
 
 def open_yahoo_circuit(reason: str = "refus Yahoo") -> None:
-    """Ouvre un coupe-circuit persistant jusqu'au prochain cycle de 3 heures."""
     global YAHOO_CIRCUIT_OPEN
     YAHOO_CIRCUIT_OPEN = True
     payload = {
@@ -185,7 +192,6 @@ def open_yahoo_circuit(reason: str = "refus Yahoo") -> None:
 
 
 def yahoo_circuit_is_open() -> bool:
-    """Vérifie le coupe-circuit en mémoire et celui restauré depuis le cache CI."""
     global YAHOO_CIRCUIT_OPEN
     if YAHOO_CIRCUIT_OPEN:
         return True
@@ -205,7 +211,6 @@ def yahoo_circuit_is_open() -> bool:
 
 
 def cache_connection() -> sqlite3.Connection:
-    """Ouvre le cache SQLite local et crée les tables si nécessaire."""
     conn = sqlite3.connect(CACHE_FILE, timeout=30)
     conn.execute("PRAGMA journal_mode=WAL")
     conn.execute("CREATE TABLE IF NOT EXISTS histories (ticker TEXT PRIMARY KEY, fetched_at REAL NOT NULL, payload BLOB NOT NULL)")
@@ -221,7 +226,6 @@ HISTORY_REFRESH_HOURS = env_float("HISTORY_REFRESH_HOURS", 3.0, 0.25)
 
 
 def trim_history_window(frame: pd.DataFrame) -> pd.DataFrame:
-    """Conserve une fenêtre glissante d'environ deux ans."""
     if frame is None or frame.empty:
         return frame
     cutoff = pd.Timestamp.now(tz=None) - pd.Timedelta(days=740)
@@ -231,7 +235,6 @@ def trim_history_window(frame: pd.DataFrame) -> pd.DataFrame:
 
 
 def load_cached_history(conn: sqlite3.Connection, ticker: str) -> pd.DataFrame | None:
-    """Retourne l'historique conservé, même ancien : l'ancienneté déclenche un delta."""
     row = conn.execute("SELECT payload FROM histories WHERE ticker = ?", (ticker,)).fetchone()
     if not row:
         return None
@@ -244,7 +247,6 @@ def load_cached_history(conn: sqlite3.Connection, ticker: str) -> pd.DataFrame |
 
 
 def save_cached_history(conn: sqlite3.Connection, ticker: str, frame: pd.DataFrame) -> None:
-    """Fusionne sans perte le delta avec l'historique antérieur et conserve deux ans."""
     try:
         old = load_cached_history(conn, ticker)
         if old is not None:
@@ -374,7 +376,6 @@ def get_cached_isin_source(ticker: str) -> str:
 
 
 def _download_fundamental_info(ticker: str) -> dict[str, Any]:
-    """Télécharge les fondamentaux chez Yahoo (appelée seulement si le cache est vide ou expiré)."""
     wait_for_yahoo_request(f"fondamentaux {ticker}")
     tk = yf.Ticker(ticker)
     raw = tk.info
@@ -392,7 +393,6 @@ def _download_fundamental_info(ticker: str) -> dict[str, Any]:
 
 
 def get_fundamental_info(ticker: str) -> dict[str, Any]:
-    """En mode offline, lit exclusivement les fondamentaux du run de collecte."""
     if OFFLINE_DATA_DIR is not None:
         item = OFFLINE_METADATA.get(ticker, {})
         return dict(item.get("fundamentals", {}))
@@ -417,7 +417,6 @@ def get_fundamental_info(ticker: str) -> dict[str, Any]:
         conn.close()
 
 
-# ---------------------------------------------------------------------- config
 @dataclass(frozen=True)
 class Config:
     price_min: float = env_float("PRIX_MIN", 1.0, 0)
@@ -472,7 +471,6 @@ PEA_COUNTRIES = {
 }
 
 
-# ---------------------------------------------------------- persistance JSON
 def atomic_json(path: Path, data: Any) -> None:
     if DRY_RUN:
         LOG.info("[DRY-RUN] écriture locale ignorée : %s", path.name)
@@ -587,7 +585,6 @@ REJECTION_TTL_HOURS = 24
 
 
 def load_rejection_memory() -> dict[str, dict[str, str]]:
-    """Charge les rejets déterministes encore valides (TTL strict de 24 h)."""
     raw, _ = github_read(REJECTION_FILE.name)
     if not isinstance(raw, dict):
         try:
@@ -653,7 +650,6 @@ def remember_rejection(
     }
 
 
-# -------------------------------------------------------------------- Telegram
 def send_telegram(text: str, subject: str | None = None) -> bool:
     if DRY_RUN:
         LOG.info("[DRY-RUN] Telegram non envoyé (%d caractères)", len(text))
@@ -708,7 +704,6 @@ def send_telegram(text: str, subject: str | None = None) -> bool:
     return ok
 
 
-# ---------------------------------------------------------------- math / perf
 def fee(amount: float) -> float:
     return max(0.0, amount) * CFG.commission_rate
 
@@ -750,7 +745,6 @@ def derive_probability_min(target_pct: float, stop_pct: float) -> float:
     return min(0.75, max(MIN_WIN_PROBABILITY, p_break_even + 0.05))
 
 
-# ---------------------------------------------------------------- data layer
 def clean_history(frame: pd.DataFrame) -> pd.DataFrame:
     if frame is None or frame.empty:
         return pd.DataFrame()
@@ -819,7 +813,6 @@ def resolve_targets(ind: dict[str, Any]) -> tuple[float, float]:
     return target, stop
 
 
-# ------------------------------------------------------------------- scoring
 def technical_score(ind: dict[str, Any]) -> tuple[int, list[str]]:
     points, reasons = 0, []
     checks = [
@@ -839,7 +832,6 @@ def technical_score(ind: dict[str, Any]) -> tuple[int, list[str]]:
 
 
 def fundamental_score(info: dict[str, Any]) -> tuple[int | None, list[str]]:
-    """Score fondamental normalisé sur 100, sans pénaliser une donnée absente."""
     def number(*keys: str) -> float | None:
         for key in keys:
             value = info.get(key)
@@ -896,7 +888,6 @@ def pea_eligible(info: dict[str, Any]) -> bool:
     return country in PEA_COUNTRIES
 
 
-# ---------------------------------------------------------- actualites / news
 POSITIVE_NEWS = {
     "upgrade", "upgraded", "raises guidance", "record revenue", "record profit",
     "beats estimates", "beat estimates", "contract win", "new contract", "approval",
@@ -913,7 +904,6 @@ NEGATIVE_NEWS = {
 }
 
 def news_sentiment(articles: list[dict[str, Any]]) -> dict[str, float]:
-    """Score lexical conservateur, pondéré par fraîcheur et importance disponible."""
     now_ts = time.time()
     weighted = total = 0.0
     used = 0
@@ -947,11 +937,9 @@ def news_sentiment(articles: list[dict[str, Any]]) -> dict[str, float]:
     return {"score": float(max(-1.0, min(1.0, score))), "articles": float(used)}
 
 
-# ---------------------------------------------------------------- bootstrap
 def bootstrap_probability(
     h: pd.DataFrame, target_pct: float, stop_pct: float, seed: int = SIM_SEED, news_score: float = 0.0
 ) -> dict[str, float] | None:
-    """Bootstrap vectorisé : même logique de blocs, moins de boucles Python."""
     h = clean_history(h).tail(CFG.history_days + 1)
     if len(h) < 150 or target_pct <= 0 or stop_pct <= 0:
         return None
@@ -981,7 +969,6 @@ def bootstrap_probability(
 
 
 def _list_band(low: float, high: float, _depth: int = 0) -> list[dict[str, Any]]:
-    """Récupère les pages Yahoo séquentiellement et s'arrête au premier refus."""
     global SCREENER_INCOMPLETE
     if yahoo_circuit_is_open():
         return []
@@ -1041,7 +1028,6 @@ def _list_band(low: float, high: float, _depth: int = 0) -> list[dict[str, Any]]
 
 
 def _quote_daily_value_eur(quote: dict[str, Any]) -> float | None:
-    """Estime la valeur quotidienne échangée à partir du prix et du volume moyen."""
     price = None
     for key in ("regularMarketPrice", "currentPrice", "intradayprice", "regularMarketPreviousClose"):
         try:
@@ -1082,7 +1068,6 @@ def _isin_for_quote(
     isin_registry: dict[str, tuple[str, str]],
     lookup_cache: dict[tuple[str, str], tuple[str, str]],
 ) -> tuple[str | None, str]:
-    """Yahoo en premier, puis mémoire locale et API Aandelenpagina."""
     isin = str(quote.get("isin") or "").strip().upper()
     if extra_sources._valid_isin(isin):
         return isin, "yahoo_screener"
@@ -1101,7 +1086,6 @@ def _isin_for_quote(
 
 
 def screener() -> list[str]:
-    """Préfiltre strict. Les rejets sont mis en mémoire poubelle pendant 30 jours."""
     global SCREENER_DIAGNOSTICS, SCREENER_REVIEW_SYMBOLS
     global SCREENER_SECONDARY_SYMBOLS, SCREENER_SECONDARY_REASONS, SCREENER_INCOMPLETE
     SCREENER_INCOMPLETE = False
@@ -1243,7 +1227,6 @@ def screener() -> list[str]:
 
 
 def history_volume_coverage(history: pd.DataFrame, lookback: int = 60) -> float:
-    """Part des séances récentes ayant un volume strictement positif."""
     cleaned = clean_history(history)
     if len(cleaned) < lookback:
         return 0.0
@@ -1252,7 +1235,6 @@ def history_volume_coverage(history: pd.DataFrame, lookback: int = 60) -> float:
 
 
 def load_scan_universe(force_reset: bool = False) -> tuple[list[str], int, dict[str, Any]]:
-    """Charge l'univers complet restant, en priorisant les titres à retenter."""
     state = None
     if not force_reset:
         try:
@@ -1365,11 +1347,9 @@ def save_scan_progress(
         atomic_json(STATE_FILE, state)
 
 
-# ------------------------------------------------------------- download data
 def download_histories(
     tickers: list[str],
 ) -> tuple[dict[str, pd.DataFrame], list[str], int]:
-    """Historique initial 2 ans, puis delta incrémental avec recouvrement de 5 séances."""
     global YAHOO_CIRCUIT_OPEN
     result: dict[str, pd.DataFrame] = {}
     missing: list[str] = []
@@ -1491,7 +1471,6 @@ def download_histories(
 
 
 def get_short_description(summary: str) -> str:
-    """Extrait les 3 premières phrases de la description."""
     if not summary or not isinstance(summary, str):
         return "Description non disponible."
     sentences = re.split(r'(?<=[.!?])\s+', summary.strip())
@@ -1499,7 +1478,6 @@ def get_short_description(summary: str) -> str:
 
 
 def format_alerts(alerts: list[dict[str, Any]]) -> str:
-    """Génère le message strictement demandé pour Telegram."""
     lines: list[str] = []
     for a in alerts:
         name_isin = f"Pépite : {a['name']}"
@@ -1518,7 +1496,6 @@ def format_alerts(alerts: list[dict[str, Any]]) -> str:
     return "\n".join(lines).strip()
 
 
-# -------------------------------------------------------------------- telemetry
 def write_telemetry(
     n_candidates: int, n_histories: int, n_scored: int, n_alerts: int,
     alerts: list[dict[str, Any]], t0: float, errors: dict[str, int],
@@ -1558,7 +1535,6 @@ def write_telemetry(
         atomic_json(STATUS_FILE, payload)
 
 
-# ============================================================ GUI (optionnel)
 def launch_gui() -> int:
     try:
         import tkinter as tk
@@ -1690,7 +1666,6 @@ def launch_gui() -> int:
     return 0
 
 
-# =================================================================== dispatch
 def parse_args() -> argparse.Namespace:
     p = argparse.ArgumentParser(
         description="Scanner d'actions européennes — Chasseur de Pépites.",
@@ -2056,3 +2031,33 @@ if __name__ == "__main__":
     except KeyboardInterrupt:
         LOG.warning("Interrompu par l'utilisateur")
         sys.exit(130)
+</script>
+
+<script>
+function getContent() {
+  return document.getElementById('content').textContent.replace(/^\n/, '');
+}
+function dl() {
+  const text = getContent();
+  const blob = new Blob([text], { type: 'text/plain;charset=utf-8' });
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement('a');
+  a.href = url;
+  a.download = 'agents_bourse.py';
+  document.body.appendChild(a);
+  a.click();
+  document.body.removeChild(a);
+  setTimeout(() => URL.revokeObjectURL(url), 1000);
+  document.getElementById('status').textContent = '✓ Téléchargé : agents_bourse.py';
+}
+async function cp() {
+  try {
+    await navigator.clipboard.writeText(getContent());
+    document.getElementById('status').textContent = '✓ Code copié dans le presse-papiers';
+  } catch (e) {
+    document.getElementById('status').textContent = '✗ Copie impossible : ' + e.message;
+  }
+}
+</script>
+</body>
+</html>
