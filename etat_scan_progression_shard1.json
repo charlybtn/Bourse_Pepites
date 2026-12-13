@@ -62,7 +62,15 @@
     "RAIKV.HE",
     "REMEDY.HE",
     "SAMPO.HE",
-    "SANOMA.HE"
+    "SANOMA.HE",
+    "SENSO.HE",
+    "SIILI.HE",
+    "STEAV.HE",
+    "TAALA.HE",
+    "TIETO.HE",
+    "TOKMAN.HE",
+    "VAIAS.HE",
+    "YIT.HE"
   ],
   "a_verifier": [
     "1J2.DU",
@@ -10483,5 +10491,5 @@
     "rejetes_confirmes_ce_run": 0,
     "restants": 10391
   },
-  "mis_a_jour": "2026-12-14T00:09:33.863062+01:00"
+  "mis_a_jour": "2026-12-14T00:09:35.476811+01:00"
 }
