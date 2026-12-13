@@ -1055,7 +1055,9 @@ def _list_band(low: float, high: float, _depth: int = 0) -> list[dict[str, Any]]
 def _quote_daily_value_eur(quote: dict[str, Any]) -> float | None:
     """Estime la valeur quotidienne échangée à partir du prix et du volume moyen."""
     price = None
-    for key in ("regularMarketPrice", "intradayprice", "regularMarketPreviousClose"):
+    # Les résultats du Screener et les fondamentaux Yahoo n'emploient pas
+    # toujours le même nom de champ : .info renvoie souvent currentPrice.
+    for key in ("regularMarketPrice", "currentPrice", "intradayprice", "regularMarketPreviousClose"):
         try:
             candidate = float(quote.get(key))
             if math.isfinite(candidate) and candidate > 0:
@@ -1064,7 +1066,7 @@ def _quote_daily_value_eur(quote: dict[str, Any]) -> float | None:
         except (TypeError, ValueError):
             continue
     volume = None
-    for key in ("averageDailyVolume3Month", "averageDailyVolume10Day"):
+    for key in ("averageDailyVolume3Month", "averageDailyVolume10Day", "averageVolume"):
         try:
             candidate = float(quote.get(key))
             if math.isfinite(candidate) and candidate >= 0:
@@ -1294,6 +1296,13 @@ def load_scan_universe(force_reset: bool = False) -> tuple[list[str], int, dict[
                     str(x).upper() for x in state.get("a_reessayer", [])
                     if str(x).strip()
                 ]
+                # La vérification des données manquantes est une file autonome.
+                # Ne jamais la fusionner avec les reprises d'historiques : ces
+                # dernières sont volontairement limitées aux candidats primaires.
+                review_queue = list(dict.fromkeys(
+                    str(x).upper() for x in state.get("a_verifier", [])
+                    if str(x).strip()
+                ))
                 secondary = [str(x).upper() for x in state.get("candidats_secondaires", [])]
                 secondary_cursor = max(0, int(state.get("curseur_secondaire", 0)))
                 secondary_retries = [
@@ -1320,9 +1329,9 @@ def load_scan_universe(force_reset: bool = False) -> tuple[list[str], int, dict[
                 if not tickers and review_queue:
                     tickers = review_queue[:]
                 LOG.info(
-                    "Reprise univers : %d à retenter + %d nouveaux ; "
-                    "%d/%d déjà parcourus",
-                    len(retries), len(remaining), cursor, len(candidates),
+                    "Reprise univers : %d reprises historiques + %d nouveaux ; "
+                    "%d titres à vérifier ; %d/%d déjà parcourus",
+                    len(retries), len(remaining), len(review_queue), cursor, len(candidates),
                 )
                 return tickers, cursor, state
         except (KeyError, TypeError, ValueError):
@@ -1332,7 +1341,7 @@ def load_scan_universe(force_reset: bool = False) -> tuple[list[str], int, dict[
         LOG.error("Univers non renouvelé : coupe-circuit Yahoo encore actif")
         return [], 0, {}
     candidates = screener()
-    if not candidates and not SCREENER_SECONDARY_SYMBOLS:
+    if not candidates and not SCREENER_SECONDARY_SYMBOLS and not SCREENER_REVIEW_SYMBOLS:
         return [], 0, {}
     state = {
         "version": 3,
@@ -1351,7 +1360,7 @@ def load_scan_universe(force_reset: bool = False) -> tuple[list[str], int, dict[
         "Nouvel univers : %d titres prioritaires ; %d titres de réserve ; %d en vérification",
         len(candidates), len(SCREENER_SECONDARY_SYMBOLS), len(SCREENER_REVIEW_SYMBOLS),
     )
-    return candidates or list(SCREENER_SECONDARY_SYMBOLS), 0, state
+    return candidates or list(SCREENER_SECONDARY_SYMBOLS) or list(SCREENER_REVIEW_SYMBOLS), 0, state
 
 
 def save_scan_progress(
