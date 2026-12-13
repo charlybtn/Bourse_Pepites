@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 # -*- coding: utf-8 -*-
 from __future__ import annotations
-import argparse, base64, json, logging, math, pickle, sqlite3, os, subprocess, sys, threading, time, re
+import argparse, base64, hashlib, json, logging, math, pickle, sqlite3, os, subprocess, sys, threading, time, re
 from dataclasses import dataclass
 from datetime import datetime, timedelta
 from pathlib import Path
@@ -20,6 +20,13 @@ try:
     yf.set_tz_cache_location(str(_YF_TZ_CACHE_DIR))
 except Exception:
     pass
+
+PARQUET_CACHE_DIR = Path(__file__).resolve().parent / ".yfinance_parquet_cache"
+PARQUET_CACHE_DIR.mkdir(parents=True, exist_ok=True)
+try:
+    PARQUET_CACHE_TTL_HOURS = max(1, int(os.getenv("PARQUET_CACHE_TTL_HOURS", "3")))
+except ValueError:
+    PARQUET_CACHE_TTL_HOURS = 3
 
 ROOT = Path(__file__).resolve().parent
 PARIS = ZoneInfo("Europe/Paris")
@@ -42,9 +49,9 @@ YAHOO_CIRCUIT_OPEN = False
 YAHOO_COOLDOWN_FILE = ROOT / "yahoo_cooldown.json"
 YAHOO_COOLDOWN_HOURS = 3
 try:
-    YAHOO_MIN_INTERVAL_SECONDS = max(0.0, float(os.getenv("YAHOO_INTERVALLE_MIN_SECONDES", "5.0")))
+    YAHOO_MIN_INTERVAL_SECONDS = max(0.0, float(os.getenv("YAHOO_INTERVALLE_MIN_SECONDES", "2.0")))
 except ValueError:
-    YAHOO_MIN_INTERVAL_SECONDS = 5.0
+    YAHOO_MIN_INTERVAL_SECONDS = 2.0
 _YAHOO_LAST_REQUEST_MONOTONIC = 0.0
 _YAHOO_REQUEST_LOCK = threading.Lock()
 SCREENER_DIAGNOSTICS: dict[str, int] = {}
@@ -143,6 +150,30 @@ def cache_connection():
     return conn
 
 HISTORY_REFRESH_HOURS = env_float("HISTORY_REFRESH_HOURS", 3.0, 0.25)
+
+def _parquet_cache_key(tickers, period, start):
+    key_src = "|".join(sorted(tickers)) + f"|{period}|{start}"
+    return hashlib.md5(key_src.encode()).hexdigest() + ".parquet"
+
+def _load_parquet_cache(tickers, period, start):
+    key = _parquet_cache_key(tickers, period, start)
+    path = PARQUET_CACHE_DIR / key
+    if not path.exists():
+        return None
+    if time.time() - path.stat().st_mtime > PARQUET_CACHE_TTL_HOURS * 3600:
+        return None
+    try:
+        return pd.read_parquet(path)
+    except Exception:
+        return None
+
+def _save_parquet_cache(tickers, period, start, raw):
+    try:
+        key = _parquet_cache_key(tickers, period, start)
+        path = PARQUET_CACHE_DIR / key
+        raw.to_parquet(path)
+    except Exception as exc:
+        LOG.debug("Cache parquet non ecrit (%s)", type(exc).__name__)
 
 def trim_history_window(frame):
     if frame is None or frame.empty:
@@ -311,10 +342,11 @@ class Config:
     target_pct: float = env_float("CIBLE_MAX_PCT", 0.0, 0)
     target_min_pct: float = env_float("CIBLE_MIN_PCT", 5.0, 0)
     tickers_per_run: int = env_int("TICKERS_PAR_RUN", 100000, 1)
-    batch_size: int = min(500, env_int("TAILLE_LOT_TELECHARGEMENT", 10, 10))
-    runtime_minutes: int = env_int("DUREE_MAX_MINUTES", 55, 1)
+    batch_size: int = min(500, env_int("TAILLE_LOT_TELECHARGEMENT", 25, 10))
+    runtime_minutes: int = env_int("DUREE_MAX_MINUTES", 60, 1)
     safety_seconds: int = env_int("MARGE_SECURITE_SECONDES", 90, 0)
     screener_workers: int = 1
+    yahoo_max_workers: int = env_int("YAHOO_MAX_WORKERS", 10, 1)
     fundamental_local: bool = env_bool("FONDAMENTAL_LOCAL", True)
     anti_spam_days: int = env_int("DELAI_ANTI_SPAM_JOURS", 30, 0)
     commission_rate: float = env_float("FRAIS_POURCENT", 0.35, 0) / 100
@@ -1096,12 +1128,24 @@ def download_histories(tickers):
                         time.sleep(wait_time)
                     try:
                         wait_for_yahoo_request(f"historiques {mode} lot {batch_index + 1}/{len(batches)}")
-                        if mode == "initial":
-                            raw = yf.download(batch, period="2y", interval="1d", auto_adjust=True, group_by="ticker", threads=False, progress=False)
-                        else:
+                        period_or_start = "2y" if mode == "initial" else None
+                        start_date = None
+                        if mode == "incremental":
                             starts = [pd.Timestamp(cached_frames[t].index[-1]).tz_localize(None) for t in batch if t in cached_frames and len(cached_frames[t])]
                             start_date = (min(starts) - pd.Timedelta(days=8)).date().isoformat()
-                            raw = yf.download(batch, start=start_date, interval="1d", auto_adjust=True, group_by="ticker", threads=False, progress=False)
+                        
+                        cached_raw = _load_parquet_cache(batch, period_or_start, start_date)
+                        if cached_raw is not None:
+                            raw = cached_raw
+                            count("parquet_cache_hits")
+                        else:
+                            if mode == "initial":
+                                raw = yf.download(batch, period="2y", interval="1d", auto_adjust=True, group_by="ticker", threads=True, max_workers=CFG.yahoo_max_workers, progress=False)
+                            else:
+                                raw = yf.download(batch, start=start_date, interval="1d", auto_adjust=True, group_by="ticker", threads=True, max_workers=CFG.yahoo_max_workers, progress=False)
+                            if raw is not None and not raw.empty:
+                                _save_parquet_cache(batch, period_or_start, start_date, raw)
+                        
                         if raw is not None and not raw.empty:
                             break
                         last_error_type = "réponse vide"
@@ -1284,16 +1328,28 @@ def parse_args():
     p.add_argument("--run-now", action="store_true", help="Force un nouveau scan immédiat.")
     p.add_argument("--reset", action="store_true", help="Remet le curseur d'univers à zéro (nouveau screener).")
     p.add_argument("--dry-run", action="store_true", help="Aucun envoi Telegram, aucune écriture GitHub.")
-    p.add_argument("--limit", type=int, default=None, help="Limite facultative pour les essais manuels ; par défaut tout l'univers est traité.")
+    p.add_argument("--limit", type=int, default=None, help="Limite facultative pour les essais manuels.")
     p.add_argument("--seed", type=int, default=SIM_SEED, help="Graine du bootstrap (reproductibilité).")
-    p.add_argument("--tickers-file", type=Path, default=None, help="Fichier texte (un ticker par ligne) pour forcer l'univers.")
+    p.add_argument("--tickers-file", type=Path, default=None, help="Fichier texte pour forcer l'univers.")
     p.add_argument("--max-runtime", type=int, default=CFG.runtime_minutes, help="Durée max du run en minutes.")
-    p.add_argument("--offline-data-dir", type=Path, default=None, help="Données pré-téléchargées par le run mémoire ; interdit tout accès Yahoo.")
+    p.add_argument("--offline-data-dir", type=Path, default=None, help="Données pré-téléchargées par le run mémoire.")
+    p.add_argument("--shard", type=int, default=0, help="Index du shard (0 à total-shards-1).")
+    p.add_argument("--total-shards", type=int, default=1, help="Nombre total de shards.")
     return p.parse_args()
 
 def _safe_symbol(symbol):
     """Doit rester identique à collect_market_data.safe_symbol et suivi._safe_symbol."""
     return re.sub(r"[^A-Za-z0-9._=^+-]", "_", symbol)
+
+def _shard_filter(tickers, shard, total_shards):
+    if total_shards <= 1:
+        return tickers
+    filtered = []
+    for t in tickers:
+        h = int(hashlib.md5(t.encode()).hexdigest(), 16)
+        if h % total_shards == shard:
+            filtered.append(t)
+    return filtered
 
 def run_scan(args):
     global DEADLINE, DRY_RUN, SIM_SEED, STATS, OFFLINE_DATA_DIR, OFFLINE_METADATA
@@ -1315,7 +1371,7 @@ def run_scan(args):
         LOG.info("DRY-RUN actif : aucun envoi Telegram ni écriture GitHub")
     else:
         _purge_expired_rejections()
-    LOG.info("=== Scanner Pépites — démarrage %s | cache max %dh ===", now().isoformat(), CACHE_TTL_HOURS)
+    LOG.info("=== Scanner Pépites — démarrage %s | cache max %dh | shard %d/%d ===", now().isoformat(), CACHE_TTL_HOURS, args.shard, args.total_shards)
     errors = {}
     rejection_memory = load_rejection_memory() if not DRY_RUN else {}
     rejected_this_run = {}
@@ -1357,6 +1413,10 @@ def run_scan(args):
             if cursor >= len(candidates):
                 cursor = 0
             remaining_candidates = candidates[cursor:]
+            
+            # Application du sharding global
+            remaining_candidates = _shard_filter(remaining_candidates, args.shard, args.total_shards)
+            
             total_available = len(remaining_candidates)
             run_limit = args.limit if args.limit is not None else total_available
             run_limit = max(1, run_limit)
