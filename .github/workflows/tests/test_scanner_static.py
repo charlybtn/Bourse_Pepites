@@ -129,8 +129,8 @@ def test_scanner_is_manual_and_uses_a_recent_memory_artifact():
     assert 'workflows: ["Bourse Pepites Memoire"]' in source
     assert "listWorkflowRuns" in source
     assert "maxAgeMs = 48 * 60 * 60 * 1000" in source
-    assert "run_id: run.id" in source
-    assert 'status: "completed"' in source
+    assert "run_id: selectedRunId" in source
+    assert 'latestRun.status === "completed"' in source
     assert 'latestRun.status === "completed"' in source
     assert "waitDeadline" in source
     assert "setTimeout(resolve, 30000)" in source
@@ -152,7 +152,7 @@ def test_scanner_accepts_partial_memory_when_histories_exist():
     assert 'manifest.get("collection_complete") is not True' in workflow
     assert 'tickers_processed <= 0' in workflow
     assert 'histories_declared <= 0' in workflow
-    assert 'status: "completed"' in workflow
+    assert 'latestRun.status === "completed"' in workflow
 
 
 def test_memory_artifact_is_published_after_partial_collection():
@@ -493,6 +493,48 @@ def test_review_verification_promotes_only_when_all_required_data_are_known(monk
     assert promoted == []
     assert unresolved == ["BBB.PA"]
 
+
+
+def test_review_queue_is_loaded_separately_from_history_retries(monkeypatch):
+    import sys
+    import pytest
+    pytest.importorskip("yfinance")
+    sys.path.insert(0, str(ROOT))
+    import agents_bourse as bp
+
+    state = {
+        "version": 3,
+        "cree_le": bp.now().isoformat(),
+        "curseur": 0,
+        "candidats": [],
+        "a_reessayer": [],
+        "a_verifier": ["AAA.PA", "BBB.AS"],
+    }
+    monkeypatch.setattr(bp, "github_read", lambda _name: (state, "sha"))
+    tickers, cursor, loaded = bp.load_scan_universe()
+    assert tickers == ["AAA.PA", "BBB.AS"]
+    assert cursor == 0
+    assert loaded["a_verifier"] == ["AAA.PA", "BBB.AS"]
+    assert loaded["a_reessayer"] == []
+
+
+def test_daily_value_helper_accepts_yahoo_info_current_price():
+    import sys
+    import pytest
+    pytest.importorskip("yfinance")
+    sys.path.insert(0, str(ROOT))
+    import agents_bourse as bp
+
+    quote = {"currentPrice": 10.0, "averageDailyVolume3Month": 1000}
+    assert bp._quote_daily_value_eur(quote) == 10_000.0
+
+
+def test_run2_checks_the_triggering_run_artifact_before_download():
+    source = (ROOT / ".github/workflows/bourse-pepites.yml").read_text(encoding="utf-8")
+    assert "listWorkflowRunArtifacts" in source
+    assert 'core.setOutput("artifact_found", "false")' in source
+    assert "steps.memory_run.outputs.artifact_found == 'true'" in source
+    assert "aucun ancien artefact ne sera substitué" in source
 
 def test_gdelt_negative_results_are_cached():
     source = (ROOT / "collect_market_data.py").read_text(encoding="utf-8")
