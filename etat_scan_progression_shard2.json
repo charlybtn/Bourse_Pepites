@@ -58,7 +58,11 @@
     "NTH.MC",
     "ORNAV.HE",
     "PON1V.HE",
-    "PUUILO.HE"
+    "PUUILO.HE",
+    "RELAIS.HE",
+    "SITOWS.HE",
+    "UNITED.HE",
+    "WRT1V.HE"
   ],
   "a_verifier": [
     "1CU.F",
@@ -10548,5 +10552,5 @@
     "rejetes_confirmes_ce_run": 0,
     "restants": 10460
   },
-  "mis_a_jour": "2026-12-14T00:08:52.886687+01:00"
+  "mis_a_jour": "2026-12-14T00:08:54.731136+01:00"
 }
