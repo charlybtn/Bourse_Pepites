@@ -990,7 +990,7 @@ def bootstrap_probability(
     return {"p_win": wins / trials, "p_low": wilson_lower(wins, trials), "trials": trials, "wins": wins}
 
 
-def _list_band(low: float, high: float) -> list[dict[str, Any]]:
+def _list_band(low: float, high: float, _depth: int = 0) -> list[dict[str, Any]]:
     """Récupère les pages Yahoo séquentiellement et s'arrête au premier refus."""
     global SCREENER_INCOMPLETE
     if yahoo_circuit_is_open():
@@ -1024,7 +1024,18 @@ def _list_band(low: float, high: float) -> list[dict[str, Any]]:
             break
         fingerprint = tuple(sorted(str(q.get("symbol") or "") for q in quotes if q.get("symbol")))
         if fingerprint and fingerprint in seen_pages:
-            LOG.warning("Yahoo répète une page pour %s-%s € : arrêt pagination", low, high)
+            # Yahoo peut plafonner une tranche trop large. On la subdivise
+            # par prix pour poursuivre la découverte sans augmenter la cadence.
+            # Si la tranche est déjà trop étroite, on marque l'univers incomplet.
+            if _depth < 12 and high - low > 0.02:
+                middle = (low + high) / 2
+                LOG.warning(
+                    "Page Yahoo répétée pour %s-%s € : subdivision en %s-%s et %s-%s €",
+                    low, high, low, middle, middle, high,
+                )
+                return _list_band(low, middle, _depth + 1) + _list_band(middle, high, _depth + 1)
+            SCREENER_INCOMPLETE = True
+            LOG.error("Pagination Yahoo incomplète : page répétée dans une tranche minimale %s-%s €", low, high)
             break
         if fingerprint:
             seen_pages.add(fingerprint)
@@ -1172,6 +1183,8 @@ def screener() -> list[str]:
             spread = _quote_spread_pct(quote)
             if spread is None:
                 diagnostics["unknown_spread"] += 1
+                review_symbols.add(symbol)
+                continue
             elif spread > CFG.max_spread_pct:
                 diagnostics["rejected_spread"] += 1
                 trash_updates[symbol] = ("spread_trop_eleve", "")
@@ -1274,6 +1287,14 @@ def load_scan_universe(force_reset: bool = False) -> tuple[list[str], int, dict[
                     str(x).upper() for x in state.get("a_reessayer", [])
                     if str(x).strip()
                 ]
+                # Les titres dont les données étaient inconnues sont remis
+                # dans la file active : ils ne sont ni rejetés ni oubliés.
+                review_queue = [
+                    str(x).upper() for x in state.get("a_verifier", [])
+                    if str(x).strip()
+                ]
+                retries = list(dict.fromkeys(retries + review_queue))
+                state["a_verifier"] = []
                 secondary = [str(x).upper() for x in state.get("candidats_secondaires", [])]
                 secondary_cursor = max(0, int(state.get("curseur_secondaire", 0)))
                 secondary_retries = [
