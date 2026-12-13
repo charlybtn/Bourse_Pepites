@@ -127,33 +127,14 @@ function graphique(a, c) {
     trajectory.push([i, c.entree + (a.prix_cible - c.entree) * ratio]);
   }
 
-  // Faisabilité recalculée à chaque actualisation : rendement quotidien requis
-  // comparé au 95e percentile des rendements positifs observés. À défaut de
-  // suffisamment de séances, comparaison à la trajectoire théorique.
-  const elapsed = Math.max(0, n - 1 - ia);
-  const remaining = horizon - elapsed;
+  // Faisabilité issue des simulations Monte-Carlo calculées par le scanner.
+  // Une majorité de trajectoires simulées doit atteindre la cible pour
+  // afficher la trajectoire en vert. Cette indication ne modifie aucun filtre.
   const current = Number(c.px);
   const target = Number(a.prix_cible);
+  const probability = Number(a.p_win);
   let reachable = current >= target;
-  if (!reachable && remaining > 0 && current > 0) {
-    const returns = [];
-    for (let i = 1; i < h.length; i++) {
-      const previous = Number(h[i - 1][1]), next = Number(h[i][1]);
-      if (previous > 0 && Number.isFinite(next)) {
-        const r = next / previous - 1;
-        if (r > 0 && Number.isFinite(r)) returns.push(r);
-      }
-    }
-    const requiredDaily = Math.pow(target / current, 1 / remaining) - 1;
-    if (returns.length >= 5) {
-      returns.sort((x, y) => x - y);
-      const q95 = returns[Math.min(returns.length - 1, Math.floor((returns.length - 1) * 0.95))];
-      reachable = requiredDaily <= q95;
-    } else {
-      const expectedNow = c.entree + (target - c.entree) * Math.min(1, elapsed / horizon);
-      reachable = current >= expectedNow;
-    }
-  }
+  if (!reachable && Number.isFinite(probability)) reachable = probability >= 0.5;
   if (c.statut === "stop_atteint" || c.statut === "delai_depasse") reachable = false;
   if (c.statut === "objectif_atteint" || c.statut === "cible_atteinte") reachable = true;
   const trajectoryColor = reachable ? "var(--ok)" : "var(--ko)";
@@ -167,7 +148,7 @@ function graphique(a, c) {
   return `<svg class="gr" viewBox="0 0 ${W} ${H}" role="img" aria-label="Cours réel et trajectoire calculée vers l'objectif">
     ${hl(target, "var(--mut)")}${hl(c.entree, "var(--mut)")}
     <polyline points="${targetPoints}" fill="none" stroke="${trajectoryColor}" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/>
-    <polyline points="${points}" fill="none" stroke="var(--txt)" stroke-width="1.6"/>
+    <polyline points="${points}" fill="none" stroke="#ffffff" stroke-width="1.6"/>
   </svg>
   <div class="ligne"><span>${fd(h[0][0])}</span><span>cours réel · <span style="color:${trajectoryColor};font-weight:600">trajectoire ${reachable ? "atteignable" : "non atteignable"}</span></span><span>${fd(h[n - 1][0])}</span></div>`;
 }
