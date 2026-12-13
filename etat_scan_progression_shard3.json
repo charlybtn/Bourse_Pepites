@@ -64,7 +64,17 @@
     "OLVAS.HE",
     "ORNBV.HE",
     "OVARO.HE",
-    "PIHLIS.HE"
+    "PIHLIS.HE",
+    "PRM.MC",
+    "RAUTE.HE",
+    "RED.MC",
+    "REG1V.HE",
+    "REP.MC",
+    "SCANFL.HE",
+    "TEM1V.HE",
+    "TTALO.HE",
+    "UNI.MC",
+    "WUF1V.HE"
   ],
   "a_verifier": [
     "1NK0.MU",
@@ -10468,5 +10478,5 @@
     "rejetes_confirmes_ce_run": 0,
     "restants": 10374
   },
-  "mis_a_jour": "2026-12-14T00:09:05.969807+01:00"
+  "mis_a_jour": "2026-12-14T00:09:07.826481+01:00"
 }
