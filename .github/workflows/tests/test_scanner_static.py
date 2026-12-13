@@ -222,14 +222,16 @@ def test_screener_uses_30_day_trash_memory_and_does_not_download_rejected_histor
     assert "secondary = []" in collector
     assert "state[\"candidats_secondaires\"] = []" in collector
 
-def test_collection_cache_persists_universe_priority_between_runs():
+def test_collection_cache_preserves_membership_and_review_queue():
     source = (ROOT / "agents_bourse.py").read_text(encoding="utf-8")
     collector = (ROOT / "collect_market_data.py").read_text(encoding="utf-8")
     assert "CREATE TABLE IF NOT EXISTS universe_membership" in source
     assert "curseur_secondaire" in source
     assert "a_reessayer_secondaire" in source
     assert "_set_universe_membership" in collector
-    assert "ON CONFLICT(ticker) DO UPDATE SET tier='primary'" in collector
+    assert "UPDATE universe_membership SET tier='archived'" in collector
+    assert "tier='review'" in collector
+    assert 'DELETE FROM universe_membership' not in collector
 
 
 def test_collector_finishes_primary_before_collecting_secondary():
@@ -325,6 +327,7 @@ def test_memory_workflow_is_manual_and_not_github_scheduled():
     assert "schedule:" not in source
     assert 'TAILLE_LOT_TELECHARGEMENT: "10"' in source
     assert 'YAHOO_INTERVALLE_MIN_SECONDES: "5"' in source
+    assert 'VERIFICATION_MAX_PAR_RUN: "500"' in source
 
 
 def test_isin_is_validated_and_missing_data_is_not_trashed():
@@ -390,6 +393,7 @@ def test_memory_workflow_uses_5000_euro_prefilter_and_two_year_delta_cache():
     assert 'HISTORY_REFRESH_HOURS: "3"' in source
     assert 'TAILLE_LOT_TELECHARGEMENT: "10"' in source
     assert 'YAHOO_INTERVALLE_MIN_SECONDES: "5"' in source
+    assert 'VERIFICATION_MAX_PAR_RUN: "500"' in source
 
 
 def test_aandelenpagina_isin_resolution_requires_unique_ticker_and_venue(monkeypatch):
@@ -435,32 +439,68 @@ def test_aandelenpagina_ambiguous_result_is_not_confirmed_missing(monkeypatch):
     assert sources.resolve_isin("AIR.PA", "PAR", "Airbus SE") == (None, "ambiguous")
 
 
-def test_unknown_spread_is_sent_to_review_queue_not_accepted():
-    source = (ROOT / "agents_bourse.py").read_text(encoding="utf-8")
-    assert 'if spread is None:' in source
-    assert 'review_symbols.add(symbol)' in source
-    assert 'diagnostics["unknown_spread"] += 1' in source
+def test_review_verification_never_promotes_unknown_spread_or_unknown_isin():
+    source = (ROOT / "collect_market_data.py").read_text(encoding="utf-8")
+    assert "spread is None" in source
+    assert "unresolved.append(symbol)" in source
+    assert "referentiel_confirmed_missing" in source
+    assert "promoted.append(symbol)" in source
+    assert "bp._record_trash_many(rejected)" in source
 
 
-def test_review_queue_is_reloaded_as_retry_work():
+def test_review_queue_is_rotated_so_unprocessed_symbols_are_not_starved():
+    source = (ROOT / "collect_market_data.py").read_text(encoding="utf-8")
+    assert "review_queue[review_limit:] + review_unresolved" in source
+
+
+def test_screener_repeated_page_is_subdivided_and_marks_incomplete_at_minimum_band():
     source = (ROOT / "agents_bourse.py").read_text(encoding="utf-8")
-    assert 'state.get("a_verifier", [])' in source
-    assert 'retries = list(dict.fromkeys(retries + review_queue))' in source
+    assert "_depth < 12" in source
+    assert "_list_band(low, middle, _depth + 1)" in source
+    assert "SCREENER_INCOMPLETE = True" in source
+
+
+def test_review_verification_promotes_only_when_all_required_data_are_known(monkeypatch):
+    import sys
+    import time
+    import pytest
+    pytest.importorskip("yfinance")
+    sys.path.insert(0, str(ROOT))
+    import agents_bourse as bp
+    import collect_market_data as collector
+
+    valid = {
+        "quoteType": "EQUITY", "currency": "EUR", "currentPrice": 10.0,
+        "averageDailyVolume3Month": 1000, "marketCap": 30_000_000,
+        "bid": 9.95, "ask": 10.05, "isin": "FR0000120271",
+    }
+    monkeypatch.setattr(bp, "_load_isin_memory", lambda: ({}, {}))
+    monkeypatch.setattr(bp, "_active_trash_tickers", lambda: set())
+    monkeypatch.setattr(bp, "get_fundamental_info", lambda _symbol: dict(valid))
+    monkeypatch.setattr(bp, "_record_trash_many", lambda _entries: None)
+    monkeypatch.setattr(bp, "_save_isin_many", lambda _entries: None)
+    monkeypatch.setattr(bp, "_save_isin_lookup_many", lambda _entries: None)
+    monkeypatch.setattr(bp, "DEADLINE", time.monotonic() + 60)
+    monkeypatch.setattr(bp, "yahoo_circuit_is_open", lambda: False)
+    promoted, unresolved, checked, rejected = collector.verify_review_tickers(["AAA.PA"], 1)
+    assert promoted == ["AAA.PA"]
+    assert unresolved == []
+    assert checked == 1 and rejected == 0
+
+    missing_spread = dict(valid, bid=None, ask=None)
+    monkeypatch.setattr(bp, "get_fundamental_info", lambda _symbol: dict(missing_spread))
+    promoted, unresolved, _checked, _rejected = collector.verify_review_tickers(["BBB.PA"], 1)
+    assert promoted == []
+    assert unresolved == ["BBB.PA"]
 
 
 def test_gdelt_negative_results_are_cached():
     source = (ROOT / "collect_market_data.py").read_text(encoding="utf-8")
-    assert '_save_news_cache(symbol, fallback)' in source
-    assert 'absence ne doit pas relancer Yahoo/GDELT à chaque exécution' in source
-
-
-def test_repeated_yahoo_screener_page_marks_universe_incomplete():
-    source = (ROOT / "agents_bourse.py").read_text(encoding="utf-8")
-    assert 'SCREENER_INCOMPLETE = True' in source
-    assert 'subdivision en' in source and '_list_band(low, middle, _depth + 1)' in source
+    assert "ne relance pas Yahoo/GDELT" in source
+    assert "_save_news_cache(symbol, fallback)" in source
 
 
 def test_scan_workflow_runtime_matches_job_timeout():
     source = (ROOT / ".github/workflows/bourse-pepites.yml").read_text(encoding="utf-8")
-    assert '--max-runtime 300' in source
+    assert "--max-runtime 300" in source
     assert 'DUREE_MAX_MINUTES: "300"' in source
