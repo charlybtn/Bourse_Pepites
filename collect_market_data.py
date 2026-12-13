@@ -419,11 +419,18 @@ def main() -> int:
             [str(x).upper() for x in state.get("candidats", [])] + review_promoted
         ))
     state["verification_stats"] = {
+        "dans_file_au_debut": len(review_queue),
         "verifies_ce_run": review_checked,
         "promus_ce_run": len(review_promoted),
         "rejetes_confirmes_ce_run": review_rejected,
         "restants": len(state["a_verifier"]),
     }
+    LOG.info(
+        "Vérification des titres inconnus : %d dans la file, %d contrôlés, "
+        "%d promus, %d rejets confirmés, %d encore en attente",
+        len(review_queue), review_checked, len(review_promoted),
+        review_rejected, len(state["a_verifier"]),
+    )
 
     original_primary = list(dict.fromkeys(str(x).upper() for x in state.get("candidats", [])))
     active_trash = bp._active_trash_tickers()
@@ -739,6 +746,7 @@ def main() -> int:
         "screener_diagnostics": state.get("screener_diagnostics", bp.SCREENER_DIAGNOSTICS),
         "screener_review_count": len(state.get("a_verifier", [])),
         "screener_review_symbols": state.get("a_verifier", []),
+        "review_verification": state.get("verification_stats", {}),
         "verification_stats": state.get("verification_stats", {}),
         "secondary_rejection_reasons": state.get("raisons_secondaires", {}),
         "duplicate_isin_excluded": duplicate_isin_excluded,
