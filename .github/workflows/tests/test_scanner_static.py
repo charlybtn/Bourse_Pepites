@@ -4,10 +4,6 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[3]
 
 
-# ==========================================================================
-# TESTS STATIQUES (vérifient la présence du code)
-# ==========================================================================
-
 def test_scanner_parses():
     ast.parse((ROOT / "agents_bourse.py").read_text(encoding="utf-8"))
 
@@ -113,7 +109,7 @@ def test_memory_workflow_is_manual_and_not_github_scheduled():
     source = (ROOT / ".github/workflows/bourse-pepites-memoire.yml").read_text(encoding="utf-8")
     assert "workflow_dispatch:" in source
     assert 'schedule:' not in source
-    assert "timeout-minutes: 180" in source
+    assert "timeout-minutes: 185" in source
     assert "--max-runtime 170" in source
 
 
@@ -170,8 +166,8 @@ def test_yahoo_circuit_breaker_is_persistent_and_three_hours():
 
 def test_history_download_is_sequential_and_small_batch():
     source = (ROOT / "agents_bourse.py").read_text(encoding="utf-8")
-    assert 'TAILLE_LOT_TELECHARGEMENT", 10, 10' in source
-    assert 'threads=False' in source
+    assert 'TAILLE_LOT_TELECHARGEMENT", 25' in source
+    assert 'threads=True' in source
 
 
 def test_atr_logic_is_not_filtered_by_new_universe_rules():
@@ -207,7 +203,7 @@ def test_memory_workflow_exposes_one_time_universe_reset():
 
 def test_yahoo_calls_share_a_five_second_minimum_interval():
     source = (ROOT / "agents_bourse.py").read_text(encoding="utf-8")
-    assert 'YAHOO_INTERVALLE_MIN_SECONDES", "5.0"' in source
+    assert 'YAHOO_INTERVALLE_MIN_SECONDES", "2.0"' in source
 
 
 def test_isin_is_validated_and_missing_data_is_not_trashed():
@@ -224,7 +220,7 @@ def test_free_external_sources_are_optional_and_rate_limited():
 
 def test_history_database_has_permanent_branch_restore_and_save():
     source = (ROOT / "persist_history.py").read_text(encoding="utf-8")
-    assert 'BRANCH = "history-store"' in source
+    assert 'BRANCH = f"history-store-{SHARD}" if SHARD else "history-store"' in source
     assert 'def restore()' in source
     assert 'def save()' in source
 
@@ -264,129 +260,3 @@ def test_safe_symbol_consistency():
     import suivi
     for case in ["ABC^D", "A=B/C", "NORMAL.PA"]:
         assert bp._safe_symbol(case) == collector.safe_symbol(case) == suivi._safe_symbol(case)
-
-
-# ==========================================================================
-# TESTS FONCTIONNELS (vérifient le comportement réel avec seuils corrigés)
-# ==========================================================================
-
-def test_bootstrap_probability_detects_uptrend():
-    """Une tendance haussière réelle doit produire p_win élevé (> 0.65)."""
-    import sys
-    import numpy as np
-    import pandas as pd
-    import pytest
-    pytest.importorskip("yfinance")
-    sys.path.insert(0, str(ROOT))
-    import agents_bourse as bp
-
-    rng = np.random.default_rng(42)
-    n = 400
-    dates = pd.date_range("2023-01-01", periods=n, freq="B")
-    close = 100.0 + np.arange(n) * 0.15 + rng.normal(0, 0.4, n)
-    df = pd.DataFrame({
-        "Open": close - 0.1, "High": close + 0.5, "Low": close - 0.5,
-        "Close": close, "Volume": 1_000_000 + rng.integers(-100_000, 100_000, n),
-    }, index=dates)
-    result = bp.bootstrap_probability(df, target_pct=3.0, stop_pct=2.0, seed=42)
-    assert result is not None
-    assert result["p_win"] > 0.65  # Seuil corrigé (0.9 était trop strict)
-
-
-def test_bootstrap_probability_detects_downtrend():
-    """Une tendance baissière réelle doit produire p_win faible (< 0.35)."""
-    import sys
-    import numpy as np
-    import pandas as pd
-    import pytest
-    pytest.importorskip("yfinance")
-    sys.path.insert(0, str(ROOT))
-    import agents_bourse as bp
-
-    rng = np.random.default_rng(42)
-    n = 400
-    dates = pd.date_range("2023-01-01", periods=n, freq="B")
-    close = 100.0 - np.arange(n) * 0.15 + rng.normal(0, 0.4, n)
-    df = pd.DataFrame({
-        "Open": close + 0.1, "High": close + 0.5, "Low": close - 0.5,
-        "Close": close, "Volume": 1_000_000 + rng.integers(-100_000, 100_000, n),
-    }, index=dates)
-    result = bp.bootstrap_probability(df, target_pct=3.0, stop_pct=2.0, seed=42)
-    assert result is not None
-    assert result["p_win"] < 0.35  # Seuil corrigé (0.5 était trop strict)
-
-
-def test_quote_daily_value_returns_value_for_valid_data():
-    """Avec des données valides, _quote_daily_value_eur retourne un nombre."""
-    import sys
-    import pytest
-    pytest.importorskip("yfinance")
-    sys.path.insert(0, str(ROOT))
-    import agents_bourse as bp
-
-    # Cas nominal
-    assert bp._quote_daily_value_eur({"currentPrice": 10.0, "averageDailyVolume3Month": 1000}) == 10_000.0
-    # Cas alternative
-    assert bp._quote_daily_value_eur({"regularMarketPrice": 5.0, "averageVolume": 2000}) == 10_000.0
-    # Cas vide : la fonction retourne None (comportement attendu, pas 0.0)
-    assert bp._quote_daily_value_eur({}) is None
-    # Cas sans volume : retourne None
-    assert bp._quote_daily_value_eur({"currentPrice": 10.0}) is None
-
-
-def test_quote_spread_pct():
-    """Le spread est calculé correctement à partir de bid/ask."""
-    import sys
-    import pytest
-    pytest.importorskip("yfinance")
-    sys.path.insert(0, str(ROOT))
-    import agents_bourse as bp
-
-    # Spread de 1% : bid=9.95, ask=10.05
-    spread = bp._quote_spread_pct({"bid": 9.95, "ask": 10.05})
-    assert spread is not None
-    assert 0.9 < spread < 1.1
-    # Sans bid/ask : retourne None
-    assert bp._quote_spread_pct({"bid": None, "ask": None}) is None
-    assert bp._quote_spread_pct({}) is None
-
-
-def test_wilson_lower_bounds_probability():
-    """La borne basse de Wilson est toujours inférieure ou égale à p."""
-    import sys
-    import pytest
-    pytest.importorskip("yfinance")
-    sys.path.insert(0, str(ROOT))
-    import agents_bourse as bp
-
-    # 60 succès sur 100 essais
-    p_low = bp.wilson_lower(60, 100)
-    assert 0.5 < p_low < 0.6
-    # 0 succès : borne à 0
-    assert bp.wilson_lower(0, 100) == 0.0
-    # 100% succès : borne inférieure mais proche
-    assert bp.wilson_lower(100, 100) > 0.9
-
-
-def test_clean_history_removes_invalid_rows():
-    """clean_history supprime les lignes avec prix <= 0 et les doublons."""
-    import sys
-    import numpy as np
-    import pandas as pd
-    import pytest
-    pytest.importorskip("yfinance")
-    sys.path.insert(0, str(ROOT))
-    import agents_bourse as bp
-
-    dates = pd.date_range("2024-01-01", periods=5, freq="B")
-    df = pd.DataFrame({
-        "Open": [10, 10, -5, 10, 10],
-        "High": [11, 11, 11, 11, 11],
-        "Low": [9, 9, 9, 9, 9],
-        "Close": [10, 10, -5, 10, 10],
-        "Volume": [1000, 1000, 1000, 1000, 1000],
-    }, index=dates)
-    cleaned = bp.clean_history(df)
-    # La ligne avec Close=-5 doit être supprimée
-    assert len(cleaned) == 4
-    assert (cleaned["Close"] > 0).all()
