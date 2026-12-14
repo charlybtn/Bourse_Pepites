@@ -186,7 +186,7 @@ jobs:
           path: shards
           merge-multiple: false
 
-      - name: Fusionner les shards
+      - name: Fusionner les shards (avec deduplication ISIN)
         run: |
           python - <<'PY'
           import json
@@ -203,25 +203,67 @@ jobs:
 
           merged_metadata = {}
           all_manifests = []
-          total_primary = 0
           total_secondary = 0
+          seen_isin = {}
+          duplicate_isin_removed = 0
+          primary_files = []
 
           for shard_dir in sorted(SHARDS_ROOT.glob("bourse-pepites-shard-*")):
               manifest_path = shard_dir / "manifest.json"
               metadata_path = shard_dir / "metadata.json"
               if manifest_path.exists():
                   all_manifests.append(json.loads(manifest_path.read_text(encoding="utf-8")))
+              shard_metadata = {}
               if metadata_path.exists():
                   try:
-                      merged_metadata.update(json.loads(metadata_path.read_text(encoding="utf-8")))
+                      shard_metadata = json.loads(metadata_path.read_text(encoding="utf-8"))
                   except json.JSONDecodeError:
-                      pass
-              for csv_file in (shard_dir / "histories").glob("*.csv.gz"):
-                  shutil.copy2(csv_file, OUT / "histories" / csv_file.name)
-                  total_primary += 1
+                      shard_metadata = {}
+              merged_metadata.update(shard_metadata)
+              for csv_file in sorted((shard_dir / "histories").glob("*.csv.gz")):
+                  primary_files.append((csv_file, shard_metadata))
               for csv_file in (shard_dir / "histories_secondary").glob("*.csv.gz"):
                   shutil.copy2(csv_file, OUT / "histories_secondary" / csv_file.name)
                   total_secondary += 1
+
+          def _primary_rank(symbol, meta):
+              info = meta.get(symbol, {}).get("fundamentals", {}) or {}
+              try:
+                  price = float(info.get("currentPrice") or info.get("regularMarketPrice") or 0)
+                  volume = float(info.get("averageDailyVolume3Month") or info.get("averageVolume") or 0)
+                  cap = float(info.get("marketCap") or 0)
+              except (TypeError, ValueError):
+                  price, volume, cap = 0.0, 0.0, 0.0
+              return (1 if info.get("isPrimaryListing") is True else 0, price * volume, cap)
+
+          total_primary = 0
+          for csv_file, shard_metadata in primary_files:
+              symbol = csv_file.name[:-7]
+              isin = ""
+              try:
+                  info = shard_metadata.get(symbol, {}).get("fundamentals", {}) or {}
+                  isin = str(info.get("isin") or "").strip().upper()
+              except Exception:
+                  isin = ""
+              if not isin:
+                  shutil.copy2(csv_file, OUT / "histories" / csv_file.name)
+                  total_primary += 1
+                  continue
+              rank = _primary_rank(symbol, shard_metadata)
+              previous = seen_isin.get(isin)
+              if previous is None:
+                  seen_isin[isin] = (csv_file, rank, symbol)
+              else:
+                  prev_file, prev_rank, prev_symbol = previous
+                  if rank > prev_rank:
+                      duplicate_isin_removed += 1
+                      seen_isin[isin] = (csv_file, rank, symbol)
+                  else:
+                      duplicate_isin_removed += 1
+
+          for csv_file, _rank, _symbol in seen_isin.values():
+              shutil.copy2(csv_file, OUT / "histories" / csv_file.name)
+              total_primary += 1
 
           (OUT / "metadata.json").write_text(
               json.dumps(merged_metadata, ensure_ascii=False, default=str),
@@ -247,6 +289,7 @@ jobs:
               "histories_available": total_primary,
               "secondary_histories_available": total_secondary,
               "metadata_available": len(merged_metadata),
+              "duplicate_isin_removed": duplicate_isin_removed,
               "collection_complete": all_complete,
               "primary_collection_complete": all_complete,
               "failed_or_pending": total_failed,
@@ -261,7 +304,7 @@ jobs:
               json.dumps(merged_manifest, ensure_ascii=False, indent=2),
               encoding="utf-8",
           )
-          print(f"Fusion : {len(all_manifests)} shards, {total_primary} historiques, {len(merged_metadata)} fiches")
+          print(f"Fusion : {len(all_manifests)} shards, {total_primary} historiques, {len(merged_metadata)} fiches, {duplicate_isin_removed} doublons ISIN supprimés")
           PY
 
       - name: Verifier l'artefact fusionne
@@ -273,7 +316,7 @@ jobs:
           manifest = json.loads((root / "manifest.json").read_text(encoding="utf-8"))
           primary = list((root / "histories").glob("*.csv.gz"))
           assert len(primary) == int(manifest.get("histories_available", -1)), "Comptage incoherent"
-          print(f"Artefact fusionne : {len(primary)} historiques, {manifest.get('metadata_available')} fiches")
+          print(f"Artefact fusionne : {len(primary)} historiques, {manifest.get('metadata_available')} fiches, {manifest.get('duplicate_isin_removed', 0)} doublons ISIN")
           PY
 
       - name: Publier l'artefact fusionne
