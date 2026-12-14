@@ -111,6 +111,9 @@ def test_memory_workflow_is_manual_and_not_github_scheduled():
     assert 'schedule:' not in source
     assert "timeout-minutes: 185" in source
     assert "--max-runtime 170" in source
+    assert "matrix:" in source
+    assert "shard: [0, 1, 2, 3, 4, 5, 6, 7]" in source
+    assert "SHARD:" in source
 
 
 def test_scanner_is_manual_and_uses_a_recent_memory_artifact():
@@ -164,10 +167,11 @@ def test_yahoo_circuit_breaker_is_persistent_and_three_hours():
     assert "YAHOO_COOLDOWN_HOURS = 3" in source
 
 
-def test_history_download_is_sequential_and_small_batch():
+def test_history_download_uses_config_threads_and_no_max_workers():
     source = (ROOT / "agents_bourse.py").read_text(encoding="utf-8")
     assert 'TAILLE_LOT_TELECHARGEMENT", 25' in source
-    assert 'threads=True' in source
+    assert "threads=CFG.yahoo_max_workers" in source
+    assert "max_workers=" not in source
 
 
 def test_atr_logic_is_not_filtered_by_new_universe_rules():
@@ -181,6 +185,7 @@ def test_screener_uses_30_day_trash_memory():
     source = (ROOT / "agents_bourse.py").read_text(encoding="utf-8")
     assert "CREATE TABLE IF NOT EXISTS trash_memory" in source
     assert "now_ts + 30 * 86400" in source
+    assert "REJECTION_TTL_HOURS = 30 * 24" in source
 
 
 def test_collection_cache_preserves_membership_and_review_queue():
@@ -230,10 +235,14 @@ def test_scanner_run_two_never_updates_followup_from_yahoo():
     assert "allow_yahoo: bool = False" in suivi
 
 
-def test_dashboard_keeps_white_real_price_and_dynamic_target():
+def test_dashboard_uses_theme_aware_price_and_dynamic_target_curve():
     source = (ROOT / "index.html").read_text(encoding="utf-8")
-    assert 'stroke="#ffffff" stroke-width="1.6"' in source
-    assert 'trajectoryColor' in source
+    assert 'stroke="var(--txt)" stroke-width="1.6"' in source
+    assert 'trajectoryColor = reachable ? "var(--ok)" : "var(--ko)"' in source
+    assert "Number(a.p_win)" in source
+    assert "probability >= 0.5" in source
+    assert "requiredDaily" not in source
+    assert "targetPoints" in source
 
 
 def test_scan_workflow_runtime_matches_job_timeout():
@@ -260,3 +269,33 @@ def test_safe_symbol_consistency():
     import suivi
     for case in ["ABC^D", "A=B/C", "NORMAL.PA"]:
         assert bp._safe_symbol(case) == collector.safe_symbol(case) == suivi._safe_symbol(case)
+
+
+def test_status_file_is_defined():
+    source = (ROOT / "agents_bourse.py").read_text(encoding="utf-8")
+    assert 'STATUS_FILE = ROOT / "derniere_execution.json"' in source
+
+
+def test_no_etat_scan_progression_in_run2_git_add():
+    source = (ROOT / ".github/workflows/bourse-pepites.yml").read_text(encoding="utf-8")
+    assert "git add suivi.json memoire_alertes.json memoire_rejets_24h.json derniere_execution.json" in source
+    assert "etat_scan_progression.json" not in source.split("git add", 1)[1].split("\n", 1)[0]
+
+
+def test_split_detection_exists():
+    source = (ROOT / "agents_bourse.py").read_text(encoding="utf-8")
+    assert "def _detect_split" in source
+    assert "history_split_redownload" in source
+
+
+def test_history_staleness_check_exists():
+    source = (ROOT / "agents_bourse.py").read_text(encoding="utf-8")
+    assert "def _history_is_stale" in source
+    assert "HISTORY_MAX_AGE_DAYS" in source
+    assert '"history_stale"' in source
+
+
+def test_news_regex_uses_word_boundaries():
+    source = (ROOT / "agents_bourse.py").read_text(encoding="utf-8")
+    assert "def _term_in_text" in source
+    assert 're.search(rf"(?<!\\w){re.escape(term)}(?!\\w)"' in source
