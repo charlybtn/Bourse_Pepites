@@ -107,7 +107,9 @@ def enregistrer_alerte(alerte):
         "prix_actuel": prix_actuel,
         "seances": 0,
         "statut": "achat",
-        "historique": []
+        "historique": [],
+        "p_win": alerte.get("p_win"),
+        "p_low": alerte.get("p_low"),
     }
 
     cle = (ticker, nouvelle["date_alerte"])
@@ -128,7 +130,6 @@ def enregistrer_collecte(timestamp=None):
 
 
 def _safe_symbol(symbol):
-    """Doit rester identique à collect_market_data.safe_symbol et agents_bourse._safe_symbol."""
     return re.sub(r"[^A-Za-z0-9._=^+-]", "_", symbol)
 
 
