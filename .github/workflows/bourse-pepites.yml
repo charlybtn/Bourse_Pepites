@@ -181,7 +181,7 @@ jobs:
           DUREE_MAX_MINUTES: "300"
           VALEUR_JOUR_MIN: "5000"
           SCREENER_WORKERS: "1"
-          TAILLE_LOT_TELECHARGEMENT: "10"
+          TAILLE_LOT_TELECHARGEMENT: "25"
 
       - name: Sauvegarder les fichiers de suivi
         if: always() && steps.memory_run.outputs.artifact_found == 'true'
