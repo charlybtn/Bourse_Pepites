@@ -23,7 +23,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        shard: [0, 1, 2, 3]
+        shard: [0, 1, 2, 3, 4, 5, 6, 7]
     steps:
       - name: Recuperer le depot
         uses: actions/checkout@v4
@@ -62,13 +62,13 @@ jobs:
         continue-on-error: true
         run: pytest -q .github/workflows/tests
 
-      - name: Collecter (shard ${{ matrix.shard }}/4)
+      - name: Collecter (shard ${{ matrix.shard }}/8)
         run: |
           args=()
           if [ "$RESET_UNIVERSE" = "true" ]; then
             args+=(--reset-universe)
           fi
-          python collect_market_data.py --output-dir pipeline_data --max-runtime 60 --shard ${{ matrix.shard }} --total-shards 4 "${args[@]}"
+          python collect_market_data.py --output-dir pipeline_data --max-runtime 60 --shard ${{ matrix.shard }} --total-shards 8 "${args[@]}"
         env:
           RESET_UNIVERSE: ${{ inputs.reset_universe || 'false' }}
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
@@ -89,7 +89,7 @@ jobs:
           PRE_FILTRE_VALEUR_JOUR_MIN: "5000"
           VALEUR_JOUR_MIN: "5000"
           HISTORY_REFRESH_HOURS: "3"
-          VERIFICATION_MAX_PAR_RUN: "125"
+          VERIFICATION_MAX_PAR_RUN: "60"
 
       - name: Checkpoint WAL avant sauvegarde permanente
         if: always()
@@ -178,7 +178,7 @@ jobs:
         with:
           python-version: "3.12"
 
-      - name: Telecharger les 4 shards
+      - name: Telecharger les 8 shards
         uses: actions/download-artifact@v4
         with:
           pattern: bourse-pepites-shard-*
