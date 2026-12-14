@@ -89,7 +89,7 @@ jobs:
           PRE_FILTRE_VALEUR_JOUR_MIN: "5000"
           VALEUR_JOUR_MIN: "5000"
           HISTORY_REFRESH_HOURS: "3"
-          VERIFICATION_MAX_PAR_RUN: "60"
+          VERIFICATION_MAX_PAR_RUN: "2000"
 
       - name: Checkpoint WAL avant sauvegarde permanente
         if: always()
