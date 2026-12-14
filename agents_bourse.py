@@ -972,12 +972,11 @@ def screener():
     if yahoo_circuit_is_open() or (DEADLINE and time.monotonic() >= DEADLINE):
         SCREENER_INCOMPLETE = True
     if SCREENER_INCOMPLETE:
-        LOG.error("Screener incomplet : univers partiel non enregistré")
+        LOG.warning("Screener incomplet : conservation de l'univers partiel (%d titres retenus)", len(symbols))
         SCREENER_DIAGNOSTICS = diagnostics
         SCREENER_REVIEW_SYMBOLS = sorted(review_symbols)
         SCREENER_SECONDARY_SYMBOLS = []
         SCREENER_SECONDARY_REASONS = {}
-        return []
     by_isin = {}
     kept = []
     for symbol, data in symbols.items():
@@ -1164,7 +1163,7 @@ def download_histories(tickers):
                 if raw is None or raw.empty:
                     LOG.warning("Historiques %s lot %d/%d définitivement échoués après %d tentatives (%s). Passage au lot suivant.", mode, batch_index + 1, len(batches), max_retries, last_error_type)
                     missing.extend(batch)
-                    continue  # <--- CORRECTION CRITIQUE : on continue au lieu d'arrêter le shard
+                    continue
                 
                 attempted += len(batch)
                 for ticker in batch:
@@ -1415,7 +1414,6 @@ def run_scan(args):
                 cursor = 0
             remaining_candidates = candidates[cursor:]
             
-            # Application du sharding global
             remaining_candidates = _shard_filter(remaining_candidates, args.shard, args.total_shards)
             
             total_available = len(remaining_candidates)
