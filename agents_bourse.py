@@ -1058,7 +1058,7 @@ def load_scan_universe(force_reset=False):
     LOG.info("Nouvel univers : %d titres prioritaires ; %d titres de réserve ; %d en vérification", len(candidates), len(SCREENER_SECONDARY_SYMBOLS), len(SCREENER_REVIEW_SYMBOLS))
     return candidates or list(SCREENER_SECONDARY_SYMBOLS) or list(SCREENER_REVIEW_SYMBOLS), 0, state
 
-def save_scan_progress(state, cursor, retry_tickers=None, *, secondary_cursor=None, secondary_retry_tickers=None):
+def save_scan_progress(state, cursor, retry_tickers=None, *, secondary_cursor=None, secondary_retry_tickers=None, review_attempts=None):
     if not state:
         return
     state["curseur"] = max(0, cursor)
@@ -1068,6 +1068,8 @@ def save_scan_progress(state, cursor, retry_tickers=None, *, secondary_cursor=No
         state["curseur_secondaire"] = max(0, secondary_cursor)
     if secondary_retry_tickers is not None:
         state["a_reessayer_secondaire"] = list(dict.fromkeys(secondary_retry_tickers))
+    if review_attempts is not None:
+        state["review_attempts"] = review_attempts
     state["mis_a_jour"] = now().isoformat()
     try:
         github_write(STATE_FILE.name, state, "Bourse : progression du scan")
