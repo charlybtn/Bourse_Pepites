@@ -311,9 +311,6 @@ def main():
     if not tickers_from_state or not state:
         LOG.error("Le screener n'a fourni aucun ticker ; aucun second run ne sera déclenché")
         return 1
-    
-    # 1. D'abord le primaire (téléchargement des historiques), AVANT la vérification
-    # pour ne pas que la vérification mange tout le temps.
     original_primary = list(dict.fromkeys(str(x).upper() for x in state.get("candidats", [])))
     original_primary = _shard_filter(original_primary, args.shard, args.total_shards)
     active_trash = bp._active_trash_tickers()
@@ -403,6 +400,7 @@ def main():
                 if score < bp.CFG.score_min:
                     continue
                 fundamentals_failed = False
+                fundamentals_enriched = False
                 try:
                     fundamentals = bp.get_fundamental_info(symbol)
                     cached_isin = bp.get_cached_isin(symbol)
@@ -427,6 +425,7 @@ def main():
                                     fundamentals["external_profile_sources"] = profile["sources"]
                                 if profile.get("source_url"):
                                     fundamentals["external_profile_url"] = profile["source_url"]
+                                fundamentals_enriched = True
                 except Exception as exc:
                     LOG.exception("Fondamentaux indisponibles pour %s", symbol)
                     fundamentals = {}
@@ -436,6 +435,11 @@ def main():
                 if bp.YAHOO_CIRCUIT_OPEN or YAHOO_CIRCUIT_OPEN:
                     failed.extend(sym for sym, _ in history_items[history_index:])
                     break
+                if fundamentals_enriched:
+                    try:
+                        bp._save_fundamental_cache(symbol, fundamentals)
+                    except Exception:
+                        LOG.debug("Enregistrement du profil enrichi impossible pour %s", symbol)
                 company_name = str(fundamentals.get("longName") or fundamentals.get("shortName") or "")
                 news = fetch_news(symbol, company_name)
                 metadata[symbol] = {"fundamentals": fundamentals, "news": news}
@@ -467,8 +471,6 @@ def main():
             failed.extend(tickers[offset + len(batch):])
             LOG.warning("Deadline atteinte après sauvegarde du lot : arrêt propre")
             break
-
-    # 2. Ensuite, vérification des titres inconnus (avec limite de temps restante)
     review_queue = list(dict.fromkeys(str(x).upper() for x in state.get("a_verifier", []) if str(x).strip()))
     review_queue = _shard_filter(review_queue, args.shard, args.total_shards)
     review_limit = max(1, int(os.getenv("VERIFICATION_MAX_PAR_RUN", "500")))
@@ -493,7 +495,6 @@ def main():
         state["candidats"] = list(dict.fromkeys([str(x).upper() for x in state.get("candidats", [])] + review_promoted))
     state["verification_stats"] = {"dans_file_au_debut": len(review_queue), "verifies_ce_run": review_checked, "promus_ce_run": len(review_promoted), "rejetes_confirmes_ce_run": review_rejected + len(extra_trash), "restants": len(state["a_verifier"])}
     LOG.info("Vérification des titres inconnus : %d dans la file, %d contrôlés, %d promus, %d rejets (dont %d après 3 tentatives), %d encore en attente", len(review_queue), review_checked, len(review_promoted), review_rejected + len(extra_trash), len(extra_trash), len(state["a_verifier"]))
-
     if phase == "primary" and next_cursor >= len(primary) and not failed and secondary and time.monotonic() < bp.DEADLINE and not bp.yahoo_circuit_is_open():
         phase = "secondary"
         secondary_queue = list(dict.fromkeys(secondary_retries + secondary[secondary_cursor:]))
@@ -541,16 +542,17 @@ def main():
         bp.save_scan_progress(state, len(primary), primary_retries, secondary_cursor=next_secondary_cursor, secondary_retry_tickers=failed, review_attempts=state.get("review_attempts"))
     else:
         bp.save_scan_progress(state, len(primary), primary_retries, secondary_cursor=len(secondary), secondary_retry_tickers=secondary_retries, review_attempts=state.get("review_attempts"))
-    try:
-        from suivi import actualiser_suivi
-        actualiser_suivi(cache_db=bp.CACHE_FILE)
-    except Exception as exc:
-        LOG.warning("Actualisation des positions suivies indisponible (%s)", type(exc).__name__)
-    try:
-        from suivi import enregistrer_collecte
-        enregistrer_collecte(bp.now().isoformat())
-    except Exception as exc:
-        LOG.warning("Enregistrement de la date de collecte indisponible (%s)", type(exc).__name__)
+    if args.shard == 0:
+        try:
+            from suivi import actualiser_suivi
+            actualiser_suivi(cache_db=bp.CACHE_FILE)
+        except Exception as exc:
+            LOG.warning("Actualisation des positions suivies indisponible (%s)", type(exc).__name__)
+        try:
+            from suivi import enregistrer_collecte
+            enregistrer_collecte(bp.now().isoformat())
+        except Exception as exc:
+            LOG.warning("Enregistrement de la date de collecte indisponible (%s)", type(exc).__name__)
     LOG.info("Artefact cumulatif : %d historiques prioritaires, %d historiques secondaires, %d fiches fondamentales/actualités ; phase=%s ; reprises=%d", primary_histories, secondary_histories, metadata_count, phase, len(failed))
     return 0 if primary_histories > 0 else 1
 
