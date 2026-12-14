@@ -416,7 +416,9 @@ def github_write(name, data, message, sha=None):
         return True
     repo = os.environ["GITHUB_REPOSITORY"]
     url = f"https://api.github.com/repos/{repo}/contents/{name}"
-    for attempt in range(3):
+    for attempt in range(5):
+        if not sha:
+            _, sha = github_read(name)
         payload = {"message": message, "content": base64.b64encode(json.dumps(data, ensure_ascii=False, indent=2).encode()).decode()}
         if sha:
             payload["sha"] = sha
@@ -428,9 +430,9 @@ def github_write(name, data, message, sha=None):
             continue
         if response.status_code in (200, 201):
             return True
-        if response.status_code in (409, 422) and attempt < 2:
-            _, sha = github_read(name)
+        if response.status_code in (409, 422) and attempt < 4:
             time.sleep(1 + attempt)
+            sha = None
             continue
         LOG.error("GitHub write %s : HTTP %s — %s", name, response.status_code, response.text[:200])
         break
@@ -1131,7 +1133,13 @@ def download_histories(tickers):
                         period_or_start = "2y" if mode == "initial" else None
                         start_date = None
                         if mode == "incremental":
-                            starts = [pd.Timestamp(cached_frames[t].index[-1]).tz_localize(None) for t in batch if t in cached_frames and len(cached_frames[t])]
+                            starts = []
+                            for t in batch:
+                                if t in cached_frames and len(cached_frames[t]):
+                                    idx_last = pd.Timestamp(cached_frames[t].index[-1])
+                                    if idx_last.tzinfo is not None:
+                                        idx_last = idx_last.tz_localize(None)
+                                    starts.append(idx_last)
                             if starts:
                                 start_date = (min(starts) - pd.Timedelta(days=8)).date().isoformat()
                             else:
@@ -1143,9 +1151,9 @@ def download_histories(tickers):
                             count("parquet_cache_hits")
                         else:
                             if mode == "initial" or period_or_start == "1mo":
-                                raw = yf.download(batch, period=period_or_start, interval="1d", auto_adjust=True, group_by="ticker", threads=True, max_workers=CFG.yahoo_max_workers, progress=False)
+                                raw = yf.download(batch, period=period_or_start, interval="1d", auto_adjust=True, group_by="ticker", threads=True, progress=False)
                             else:
-                                raw = yf.download(batch, start=start_date, interval="1d", auto_adjust=True, group_by="ticker", threads=True, max_workers=CFG.yahoo_max_workers, progress=False)
+                                raw = yf.download(batch, start=start_date, interval="1d", auto_adjust=True, group_by="ticker", threads=True, progress=False)
                             if raw is not None and not raw.empty:
                                 _save_parquet_cache(batch, period_or_start, start_date, raw)
                         
