@@ -4,7 +4,7 @@ pandas>=2.2.0,<3.0
 numpy>=1.26.0,<3.0
 requests>=2.31.0
 pytest>=8.0.0
-# Dépendance HTTP utilisée par yfinance 0.2.66 pour contourner Cloudflare
-# et les limitations de taux. Explicite pour garantir l'environnement des
-# runners même si yfinance cesse de la tirer en dépendance transitive.
+# Dépendance HTTP utilisée par yfinance 0.2.66
 curl_cffi>=0.7.0
+# Backend requis par pandas pour le cache parquet (.yfinance_parquet_cache/)
+pyarrow>=15.0.0
