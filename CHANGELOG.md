@@ -8,6 +8,7 @@
 - Chaque shard possède son propre fichier de progression (`etat_scan_progression_shardX.json`) et ses propres branches Git (`history-store-X`).
 - Le quota de vérification ISIN par shard a été ajusté à 60 pour rester sous la limite globale de 500.
 - Ajout d'un job `merge` qui télécharge les 8 artefacts, les fusionne en un seul, et produit `bourse-pepites-market-data` pour le run 2.
+- Temps alloué par shard porté à 170 minutes pour éviter les coupures prématurées.
 
 ### Documentation
 - Mise à jour de `README.md` pour refléter l'architecture à 8 shards.
@@ -26,6 +27,7 @@
 - `_purge_expired_rejections()` pour nettoyer `memoire_rejets_24h.json`.
 - Cache parquet (`.yfinance_parquet_cache/`) pour les réponses brutes de Yahoo.
 - Téléchargement multi-thread (`threads=True`, `max_workers=10`).
+- Correction de la boucle de retry pour ignorer un lot en échec (`TypeError`) sans arrêter tout le shard.
 
 ### Corrections
 - Runs 38 et 78 : détection `currentPrice` dans `_quote_daily_value_eur`, vérification de l'artefact avant téléchargement.
