@@ -24,6 +24,8 @@ jobs:
       fail-fast: false
       matrix:
         shard: [0, 1, 2, 3, 4, 5, 6, 7]
+    env:
+      SHARD: ${{ matrix.shard }}
     steps:
       - name: Recuperer le depot
         uses: actions/checkout@v4
@@ -73,7 +75,6 @@ jobs:
           RESET_UNIVERSE: ${{ inputs.reset_universe || 'false' }}
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           GITHUB_REPOSITORY: ${{ github.repository }}
-          SHARD: ${{ matrix.shard }}
           CACHE_TTL_HEURES: "48"
           DUREE_MAX_MINUTES: "170"
           SCREENER_WORKERS: "1"
@@ -230,7 +231,10 @@ jobs:
           now = datetime.now(ZoneInfo("Europe/Paris"))
           total_processed = sum(int(m.get("tickers_processed", 0)) for m in all_manifests)
           total_requested = sum(int(m.get("tickers_requested", 0)) for m in all_manifests)
-          all_complete = all(m.get("primary_collection_complete") is True for m in all_manifests) if all_manifests else False
+          all_complete = (
+              len(all_manifests) == 8
+              and all(m.get("primary_collection_complete") is True for m in all_manifests)
+          )
           total_failed = sum(int(m.get("failed_or_pending", 0)) for m in all_manifests)
 
           merged_manifest = {
