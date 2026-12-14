@@ -11,7 +11,7 @@ Pipeline en deux exécutions GitHub Actions + tableau de bord PWA statique :
 - `suivi.py` et `suivi.json` : **Suivi des positions** (`enregistrer_alerte`, `enregistrer_collecte`, `actualiser_suivi`). En Run 2, `actualiser_suivi` fonctionne exclusivement hors ligne (`allow_yahoo=False`).
 - `index.html`, `manifest.json`, `icon-192.png`, `icon-512.png`, `.gitignore` : **Tableau de bord PWA & configuration Git**.
 - Workflows & tests :
-  - `.github/workflows/bourse-pepites-memoire.yml` : Run 1, `workflow_dispatch` uniquement, `timeout-minutes: 90`, `--max-runtime 60`, 8 shards via `matrix.shard: [0..7]`, cache parquet, checkpoints WAL, publication d'artefacts par shard, et job `merge` final qui fusionne les 8 artefacts en un seul `bourse-pepites-market-data`.
+  - `.github/workflows/bourse-pepites-memoire.yml` : Run 1, `workflow_dispatch` uniquement, `timeout-minutes: 185`, `--max-runtime 170`, 8 shards via `matrix.shard: [0..7]`, cache parquet, checkpoints WAL, publication d'artefacts par shard, et job `merge` final qui fusionne les 8 artefacts en un seul `bourse-pepites-market-data`.
   - `.github/workflows/bourse-pepites.yml` : Run 2, `workflow_run` (sauf si annulé) ou `workflow_dispatch`, exécution strictement hors ligne (`--max-runtime 300`), commit/push des JSON de suivi.
   - `.github/workflows/tests/test_scanner_static.py` : suite de tests statiques et fonctionnels.
 
@@ -23,7 +23,7 @@ Pipeline en deux exécutions GitHub Actions + tableau de bord PWA statique :
 - **Historique** : `2y` initial, delta incrémental avec recouvrement ~5 séances, rafraîchissement 3h, fenêtre 740 jours.
 - **Cache TTL** : 48h pour fondamentaux et actualités. Cache parquet 3h pour les réponses brutes.
 - **Temporisation Yahoo** : 2s minimum, lots de 25 tickers, téléchargements multi-thread (`threads=True`, `max_workers=10`).
-- **Retry historiques** : 3 tentatives avec backoff 5s puis 10s avant échec définitif.
+- **Retry historiques** : 3 tentatives avec backoff 5s puis 10s avant échec définitif. Un échec de lot n'arrête pas le shard.
 - **Coupe-circuit Yahoo** : 3h, persistant (`yahoo_cooldown.json`).
 - **ATR** : `STOP_ATR_MULTIPLIER = 2.0`, cible `max(target_min_pct, atr_pct * 3)`, stop `max(0.8, atr_pct * stop_atr)`. Ne jamais modifier.
 - **Monte-Carlo** : 5000 simulations, blocs de 5, horizon 30, historique 500 séances, dérive sentiment ±0.0008.
