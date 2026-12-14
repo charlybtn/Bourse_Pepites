@@ -1,146 +1,26 @@
 {
   "version": 1,
   "ttl_hours": 720,
-  "updated_at": "2026-12-14T08:01:17.350654+01:00",
+  "updated_at": "2026-12-14T09:15:47.874918+01:00",
   "tickers": {
-    "74SW.PA": {
-      "rejected_at": "2026-12-13T08:45:15.710252+01:00",
-      "expires_at": "2026-12-14T08:45:15.710252+01:00",
-      "reason": "below_technical_score"
-    },
-    "A3M.MC": {
-      "rejected_at": "2026-12-13T08:45:15.718921+01:00",
-      "expires_at": "2026-12-14T08:45:15.718921+01:00",
-      "reason": "below_probability_or_lower_bound"
-    },
-    "AALB.AS": {
-      "rejected_at": "2026-12-13T08:45:15.727456+01:00",
-      "expires_at": "2026-12-14T08:45:15.727456+01:00",
-      "reason": "below_probability_or_lower_bound"
-    },
-    "ABCA.PA": {
-      "rejected_at": "2026-12-13T08:45:15.736115+01:00",
-      "expires_at": "2026-12-14T08:45:15.736115+01:00",
-      "reason": "below_probability_or_lower_bound"
-    },
-    "ABEO.PA": {
-      "rejected_at": "2026-12-13T08:45:15.740235+01:00",
-      "expires_at": "2026-12-14T08:45:15.740235+01:00",
-      "reason": "below_technical_score"
-    },
-    "ABI.BR": {
-      "rejected_at": "2026-12-13T08:45:15.748636+01:00",
-      "expires_at": "2026-12-14T08:45:15.748636+01:00",
-      "reason": "below_probability_or_lower_bound"
-    },
-    "ABLD.PA": {
-      "rejected_at": "2026-12-13T08:45:15.757127+01:00",
-      "expires_at": "2026-12-14T08:45:15.757127+01:00",
-      "reason": "below_probability_or_lower_bound"
-    },
-    "ABN.AS": {
-      "rejected_at": "2026-12-13T08:45:15.766040+01:00",
-      "expires_at": "2026-12-14T08:45:15.766040+01:00",
-      "reason": "below_probability_or_lower_bound"
-    },
-    "ABNX.PA": {
-      "rejected_at": "2026-12-13T08:45:15.771102+01:00",
-      "expires_at": "2026-12-14T08:45:15.771102+01:00",
-      "reason": "below_technical_score"
-    },
-    "ABO.BR": {
-      "rejected_at": "2026-12-13T08:45:15.775542+01:00",
-      "expires_at": "2026-12-14T08:45:15.775542+01:00",
-      "reason": "below_technical_score"
-    },
-    "AC.PA": {
-      "rejected_at": "2026-12-13T08:45:15.784447+01:00",
-      "expires_at": "2026-12-14T08:45:15.784447+01:00",
-      "reason": "below_probability_or_lower_bound"
-    },
-    "ACA.PA": {
-      "rejected_at": "2026-12-13T08:45:15.788582+01:00",
-      "expires_at": "2026-12-14T08:45:15.788582+01:00",
-      "reason": "below_technical_score"
-    },
     "ACG1V.HE": {
       "rejected_at": "2026-12-14T04:01:20.429262+01:00",
       "expires_at": "2027-01-13T04:01:20.429262+01:00",
       "reason": "below_probability_or_lower_bound"
-    },
-    "ACOMO.AS": {
-      "rejected_at": "2026-12-13T08:45:15.800647+01:00",
-      "expires_at": "2026-12-14T08:45:15.800647+01:00",
-      "reason": "below_technical_score"
     },
     "ACS.MC": {
       "rejected_at": "2026-12-14T04:01:20.435481+01:00",
       "expires_at": "2027-01-13T04:01:20.435481+01:00",
       "reason": "below_technical_score"
     },
-    "AD.AS": {
-      "rejected_at": "2026-12-13T08:45:15.808437+01:00",
-      "expires_at": "2026-12-14T08:45:15.808437+01:00",
-      "reason": "below_technical_score"
-    },
-    "ADOC.PA": {
-      "rejected_at": "2026-12-13T08:45:15.812276+01:00",
-      "expires_at": "2026-12-14T08:45:15.812276+01:00",
-      "reason": "below_technical_score"
-    },
-    "ADP.PA": {
-      "rejected_at": "2026-12-13T08:45:15.820494+01:00",
-      "expires_at": "2026-12-14T08:45:15.820494+01:00",
-      "reason": "below_probability_or_lower_bound"
-    },
     "AEDAS.MC": {
       "rejected_at": "2026-12-14T04:01:20.441557+01:00",
       "expires_at": "2027-01-13T04:01:20.441557+01:00",
       "reason": "below_technical_score"
     },
-    "AGN.AS": {
-      "rejected_at": "2026-12-13T08:45:15.832930+01:00",
-      "expires_at": "2026-12-14T08:45:15.832930+01:00",
-      "reason": "below_probability_or_lower_bound"
-    },
-    "AGS.BR": {
-      "rejected_at": "2026-12-13T08:45:15.841331+01:00",
-      "expires_at": "2026-12-14T08:45:15.841331+01:00",
-      "reason": "below_probability_or_lower_bound"
-    },
-    "AI.PA": {
-      "rejected_at": "2026-12-13T08:45:15.849507+01:00",
-      "expires_at": "2026-12-14T08:45:15.849507+01:00",
-      "reason": "below_probability_or_lower_bound"
-    },
-    "AIR.PA": {
-      "rejected_at": "2026-12-13T08:45:15.857928+01:00",
-      "expires_at": "2026-12-14T08:45:15.857928+01:00",
-      "reason": "below_probability_or_lower_bound"
-    },
-    "AJAX.AS": {
-      "rejected_at": "2026-12-13T08:45:15.862022+01:00",
-      "expires_at": "2026-12-14T08:45:15.862022+01:00",
-      "reason": "below_technical_score"
-    },
-    "AKE.PA": {
-      "rejected_at": "2026-12-13T08:45:15.865871+01:00",
-      "expires_at": "2026-12-14T08:45:15.865871+01:00",
-      "reason": "below_technical_score"
-    },
     "AKTIA.HE": {
       "rejected_at": "2026-12-14T04:01:20.447345+01:00",
       "expires_at": "2027-01-13T04:01:20.447345+01:00",
-      "reason": "below_technical_score"
-    },
-    "AKW.PA": {
-      "rejected_at": "2026-12-13T08:45:15.874154+01:00",
-      "expires_at": "2026-12-14T08:45:15.874154+01:00",
-      "reason": "below_technical_score"
-    },
-    "AKZA.AS": {
-      "rejected_at": "2026-12-13T08:45:15.878028+01:00",
-      "expires_at": "2026-12-14T08:45:15.878028+01:00",
       "reason": "below_technical_score"
     },
     "ALBAV.HE": {
@@ -153,16 +33,6 @@
       "expires_at": "2027-01-13T04:01:20.463362+01:00",
       "reason": "below_probability_or_lower_bound"
     },
-    "ALFEN.AS": {
-      "rejected_at": "2026-12-13T08:45:15.893828+01:00",
-      "expires_at": "2026-12-14T08:45:15.893828+01:00",
-      "reason": "below_technical_score"
-    },
-    "ALLFG.AS": {
-      "rejected_at": "2026-12-13T08:45:15.902054+01:00",
-      "expires_at": "2026-12-14T08:45:15.902054+01:00",
-      "reason": "below_probability_or_lower_bound"
-    },
     "ALMA.HE": {
       "rejected_at": "2026-12-14T04:01:20.473556+01:00",
       "expires_at": "2027-01-13T04:01:20.473556+01:00",
@@ -172,26 +42,6 @@
       "rejected_at": "2026-12-14T04:01:20.484003+01:00",
       "expires_at": "2027-01-13T04:01:20.484003+01:00",
       "reason": "below_probability_or_lower_bound"
-    },
-    "ALO.PA": {
-      "rejected_at": "2026-12-13T08:45:15.922618+01:00",
-      "expires_at": "2026-12-14T08:45:15.922618+01:00",
-      "reason": "below_technical_score"
-    },
-    "ALTA.PA": {
-      "rejected_at": "2026-12-13T08:45:15.926425+01:00",
-      "expires_at": "2026-12-14T08:45:15.926425+01:00",
-      "reason": "below_technical_score"
-    },
-    "ALTR.LS": {
-      "rejected_at": "2026-12-13T08:45:15.930239+01:00",
-      "expires_at": "2026-12-14T08:45:15.930239+01:00",
-      "reason": "below_technical_score"
-    },
-    "AMG.AS": {
-      "rejected_at": "2026-12-13T08:45:15.934114+01:00",
-      "expires_at": "2026-12-14T08:45:15.934114+01:00",
-      "reason": "below_technical_score"
     },
     "ANA.MC": {
       "rejected_at": "2026-12-14T04:01:20.494527+01:00",
@@ -203,44 +53,9 @@
       "expires_at": "2027-01-13T08:01:16.995607+01:00",
       "reason": "below_technical_score"
     },
-    "ANTIN.PA": {
-      "rejected_at": "2026-12-13T08:45:15.954130+01:00",
-      "expires_at": "2026-12-14T08:45:15.954130+01:00",
-      "reason": "below_probability_or_lower_bound"
-    },
-    "APAM.AS": {
-      "rejected_at": "2026-12-13T08:45:15.958156+01:00",
-      "expires_at": "2026-12-14T08:45:15.958156+01:00",
-      "reason": "below_technical_score"
-    },
     "APETIT.HE": {
       "rejected_at": "2026-12-14T04:01:20.506309+01:00",
       "expires_at": "2027-01-13T04:01:20.506309+01:00",
-      "reason": "below_technical_score"
-    },
-    "ARAMI.PA": {
-      "rejected_at": "2026-12-13T08:45:15.966909+01:00",
-      "expires_at": "2026-12-14T08:45:15.966909+01:00",
-      "reason": "below_technical_score"
-    },
-    "ARCAD.AS": {
-      "rejected_at": "2026-12-13T08:45:15.971110+01:00",
-      "expires_at": "2026-12-14T08:45:15.971110+01:00",
-      "reason": "below_technical_score"
-    },
-    "ARG.PA": {
-      "rejected_at": "2026-12-13T08:45:15.974919+01:00",
-      "expires_at": "2026-12-14T08:45:15.974919+01:00",
-      "reason": "below_technical_score"
-    },
-    "ARVEN.PA": {
-      "rejected_at": "2026-12-13T08:45:15.978753+01:00",
-      "expires_at": "2026-12-14T08:45:15.978753+01:00",
-      "reason": "below_technical_score"
-    },
-    "ASCE.BR": {
-      "rejected_at": "2026-12-13T08:45:15.982606+01:00",
-      "expires_at": "2026-12-14T08:45:15.982606+01:00",
       "reason": "below_technical_score"
     },
     "ASPO.HE": {
@@ -248,70 +63,10 @@
       "expires_at": "2027-01-13T04:01:20.512301+01:00",
       "reason": "below_technical_score"
     },
-    "ASRNL.AS": {
-      "rejected_at": "2026-12-13T08:45:15.994634+01:00",
-      "expires_at": "2026-12-14T08:45:15.994634+01:00",
-      "reason": "below_probability_or_lower_bound"
-    },
-    "ASY.PA": {
-      "rejected_at": "2026-12-13T08:45:16.164664+01:00",
-      "expires_at": "2026-12-14T08:45:16.164664+01:00",
-      "reason": "below_probability_or_lower_bound"
-    },
-    "ATE.PA": {
-      "rejected_at": "2026-12-13T08:45:16.172241+01:00",
-      "expires_at": "2026-12-14T08:45:16.172241+01:00",
-      "reason": "below_probability_or_lower_bound"
-    },
-    "ATEME.PA": {
-      "rejected_at": "2026-12-13T08:45:16.179473+01:00",
-      "expires_at": "2026-12-14T08:45:16.179473+01:00",
-      "reason": "below_probability_or_lower_bound"
-    },
-    "ATO.PA": {
-      "rejected_at": "2026-12-13T08:45:16.183365+01:00",
-      "expires_at": "2026-12-14T08:45:16.183365+01:00",
-      "reason": "below_technical_score"
-    },
     "ATRAV.HE": {
       "rejected_at": "2026-12-14T08:01:17.002452+01:00",
       "expires_at": "2027-01-13T08:01:17.002452+01:00",
       "reason": "below_probability_or_lower_bound"
-    },
-    "AURE.PA": {
-      "rejected_at": "2026-12-13T08:45:16.194347+01:00",
-      "expires_at": "2026-12-14T08:45:16.194347+01:00",
-      "reason": "below_technical_score"
-    },
-    "AVTX.AS": {
-      "rejected_at": "2026-12-13T08:45:16.198255+01:00",
-      "expires_at": "2026-12-14T08:45:16.198255+01:00",
-      "reason": "below_technical_score"
-    },
-    "AYV.PA": {
-      "rejected_at": "2026-12-13T08:45:16.202121+01:00",
-      "expires_at": "2026-12-14T08:45:16.202121+01:00",
-      "reason": "below_technical_score"
-    },
-    "AZE.BR": {
-      "rejected_at": "2026-12-13T08:45:16.209242+01:00",
-      "expires_at": "2026-12-14T08:45:16.209242+01:00",
-      "reason": "below_probability_or_lower_bound"
-    },
-    "BAIN.PA": {
-      "rejected_at": "2026-12-13T08:45:16.216510+01:00",
-      "expires_at": "2026-12-14T08:45:16.216510+01:00",
-      "reason": "below_probability_or_lower_bound"
-    },
-    "BAMNB.AS": {
-      "rejected_at": "2026-12-13T08:45:16.220494+01:00",
-      "expires_at": "2026-12-14T08:45:16.220494+01:00",
-      "reason": "below_technical_score"
-    },
-    "BAR.BR": {
-      "rejected_at": "2026-12-13T08:45:16.224337+01:00",
-      "expires_at": "2026-12-14T08:45:16.224337+01:00",
-      "reason": "below_technical_score"
     },
     "BBVA.MC": {
       "rejected_at": "2026-12-14T04:01:20.532469+01:00",
@@ -322,26 +77,6 @@
       "rejected_at": "2026-12-14T08:01:17.008440+01:00",
       "expires_at": "2027-01-13T08:01:17.008440+01:00",
       "reason": "below_probability_or_lower_bound"
-    },
-    "BCP.LS": {
-      "rejected_at": "2026-12-13T08:45:16.245395+01:00",
-      "expires_at": "2026-12-14T08:45:16.245395+01:00",
-      "reason": "below_probability_or_lower_bound"
-    },
-    "BEKB.BR": {
-      "rejected_at": "2026-12-13T08:45:16.253126+01:00",
-      "expires_at": "2026-12-14T08:45:16.253126+01:00",
-      "reason": "below_probability_or_lower_bound"
-    },
-    "BESI.AS": {
-      "rejected_at": "2026-12-13T08:45:16.257039+01:00",
-      "expires_at": "2026-12-14T08:45:16.257039+01:00",
-      "reason": "below_technical_score"
-    },
-    "BFIT.AS": {
-      "rejected_at": "2026-12-13T08:45:16.260813+01:00",
-      "expires_at": "2026-12-14T08:45:16.260813+01:00",
-      "reason": "below_technical_score"
     },
     "BIOBV.HE": {
       "rejected_at": "2026-12-14T08:01:17.014305+01:00",
@@ -358,174 +93,19 @@
       "expires_at": "2027-01-13T04:01:20.573143+01:00",
       "reason": "below_probability_or_lower_bound"
     },
-    "BLC.PA": {
-      "rejected_at": "2026-12-13T08:45:16.290134+01:00",
-      "expires_at": "2026-12-14T08:45:16.290134+01:00",
-      "reason": "below_technical_score"
-    },
-    "BN.PA": {
-      "rejected_at": "2026-12-13T08:45:16.297435+01:00",
-      "expires_at": "2026-12-14T08:45:16.297435+01:00",
-      "reason": "below_probability_or_lower_bound"
-    },
-    "BNJ.AS": {
-      "rejected_at": "2026-12-13T08:45:16.301574+01:00",
-      "expires_at": "2026-12-14T08:45:16.301574+01:00",
-      "reason": "below_technical_score"
-    },
-    "BNP.PA": {
-      "rejected_at": "2026-12-13T08:45:16.309063+01:00",
-      "expires_at": "2026-12-14T08:45:16.309063+01:00",
-      "reason": "below_probability_or_lower_bound"
-    },
-    "BOI.PA": {
-      "rejected_at": "2026-12-13T08:45:16.313141+01:00",
-      "expires_at": "2026-12-14T08:45:16.313141+01:00",
-      "reason": "below_technical_score"
-    },
-    "BOL.PA": {
-      "rejected_at": "2026-12-13T08:45:16.317113+01:00",
-      "expires_at": "2026-12-14T08:45:16.317113+01:00",
-      "reason": "below_technical_score"
-    },
-    "BON.PA": {
-      "rejected_at": "2026-12-13T08:45:16.321312+01:00",
-      "expires_at": "2026-12-14T08:45:16.321312+01:00",
-      "reason": "below_technical_score"
-    },
-    "BREB.BR": {
-      "rejected_at": "2026-12-13T08:45:16.325553+01:00",
-      "expires_at": "2026-12-14T08:45:16.325553+01:00",
-      "reason": "below_technical_score"
-    },
-    "BRNL.AS": {
-      "rejected_at": "2026-12-13T08:45:16.329562+01:00",
-      "expires_at": "2026-12-14T08:45:16.329562+01:00",
-      "reason": "below_technical_score"
-    },
-    "BSD.PA": {
-      "rejected_at": "2026-12-13T08:45:16.337057+01:00",
-      "expires_at": "2026-12-14T08:45:16.337057+01:00",
-      "reason": "below_probability_or_lower_bound"
-    },
-    "BTLS.BR": {
-      "rejected_at": "2026-12-13T08:45:16.341147+01:00",
-      "expires_at": "2026-12-14T08:45:16.341147+01:00",
-      "reason": "below_technical_score"
-    },
-    "BVI.PA": {
-      "rejected_at": "2026-12-13T08:45:16.346533+01:00",
-      "expires_at": "2026-12-14T08:45:16.346533+01:00",
-      "reason": "below_technical_score"
-    },
-    "CA.PA": {
-      "rejected_at": "2026-12-13T08:45:16.350603+01:00",
-      "expires_at": "2026-12-14T08:45:16.350603+01:00",
-      "reason": "below_technical_score"
-    },
     "CABK.MC": {
       "rejected_at": "2026-12-14T04:01:20.579086+01:00",
       "expires_at": "2027-01-13T04:01:20.579086+01:00",
       "reason": "below_technical_score"
-    },
-    "CABKA.AS": {
-      "rejected_at": "2026-12-13T08:45:16.363549+01:00",
-      "expires_at": "2026-12-14T08:45:16.363549+01:00",
-      "reason": "below_probability_or_lower_bound"
-    },
-    "CAMB.BR": {
-      "rejected_at": "2026-12-13T08:45:16.367737+01:00",
-      "expires_at": "2026-12-14T08:45:16.367737+01:00",
-      "reason": "below_technical_score"
-    },
-    "CAP.PA": {
-      "rejected_at": "2026-12-13T08:45:16.375457+01:00",
-      "expires_at": "2026-12-14T08:45:16.375457+01:00",
-      "reason": "below_probability_or_lower_bound"
     },
     "CAPMAN.HE": {
       "rejected_at": "2026-12-14T04:01:20.589029+01:00",
       "expires_at": "2027-01-13T04:01:20.589029+01:00",
       "reason": "below_probability_or_lower_bound"
     },
-    "CARM.PA": {
-      "rejected_at": "2026-12-13T08:45:16.390152+01:00",
-      "expires_at": "2026-12-14T08:45:16.390152+01:00",
-      "reason": "below_probability_or_lower_bound"
-    },
-    "CAT31.PA": {
-      "rejected_at": "2026-12-13T08:45:16.394235+01:00",
-      "expires_at": "2026-12-14T08:45:16.394235+01:00",
-      "reason": "below_technical_score"
-    },
     "CBAV.MC": {
       "rejected_at": "2026-12-14T04:01:20.599527+01:00",
       "expires_at": "2027-01-13T04:01:20.599527+01:00",
-      "reason": "below_probability_or_lower_bound"
-    },
-    "CBOT.PA": {
-      "rejected_at": "2026-12-13T08:45:16.405555+01:00",
-      "expires_at": "2026-12-14T08:45:16.405555+01:00",
-      "reason": "below_technical_score"
-    },
-    "CCEP.AS": {
-      "rejected_at": "2026-12-13T08:45:16.409457+01:00",
-      "expires_at": "2026-12-14T08:45:16.409457+01:00",
-      "reason": "below_technical_score"
-    },
-    "CCN.PA": {
-      "rejected_at": "2026-12-13T08:45:16.413308+01:00",
-      "expires_at": "2026-12-14T08:45:16.413308+01:00",
-      "reason": "below_technical_score"
-    },
-    "CDA.PA": {
-      "rejected_at": "2026-12-13T08:45:16.417159+01:00",
-      "expires_at": "2026-12-14T08:45:16.417159+01:00",
-      "reason": "below_technical_score"
-    },
-    "CEN.PA": {
-      "rejected_at": "2026-12-13T08:45:16.424362+01:00",
-      "expires_at": "2026-12-14T08:45:16.424362+01:00",
-      "reason": "below_probability_or_lower_bound"
-    },
-    "CENER.BR": {
-      "rejected_at": "2026-12-13T08:45:16.428264+01:00",
-      "expires_at": "2026-12-14T08:45:16.428264+01:00",
-      "reason": "below_technical_score"
-    },
-    "CIV.PA": {
-      "rejected_at": "2026-12-13T08:45:16.432068+01:00",
-      "expires_at": "2026-12-14T08:45:16.432068+01:00",
-      "reason": "below_technical_score"
-    },
-    "CLARI.PA": {
-      "rejected_at": "2026-12-13T08:45:16.594290+01:00",
-      "expires_at": "2026-12-14T08:45:16.594290+01:00",
-      "reason": "below_technical_score"
-    },
-    "CMBT.BR": {
-      "rejected_at": "2026-12-13T08:45:16.598206+01:00",
-      "expires_at": "2026-12-14T08:45:16.598206+01:00",
-      "reason": "below_technical_score"
-    },
-    "CMCOM.AS": {
-      "rejected_at": "2026-12-13T08:45:16.605837+01:00",
-      "expires_at": "2026-12-14T08:45:16.605837+01:00",
-      "reason": "below_probability_or_lower_bound"
-    },
-    "COFA.PA": {
-      "rejected_at": "2026-12-13T08:45:16.613392+01:00",
-      "expires_at": "2026-12-14T08:45:16.613392+01:00",
-      "reason": "below_probability_or_lower_bound"
-    },
-    "COH.PA": {
-      "rejected_at": "2026-12-13T08:45:16.617880+01:00",
-      "expires_at": "2026-12-14T08:45:16.617880+01:00",
-      "reason": "below_technical_score"
-    },
-    "COLR.BR": {
-      "rejected_at": "2026-12-13T08:45:16.626467+01:00",
-      "expires_at": "2026-12-14T08:45:16.626467+01:00",
       "reason": "below_probability_or_lower_bound"
     },
     "CONSTI.HE": {
@@ -533,224 +113,34 @@
       "expires_at": "2027-01-13T04:01:20.609571+01:00",
       "reason": "below_probability_or_lower_bound"
     },
-    "COR.LS": {
-      "rejected_at": "2026-12-13T08:45:16.641715+01:00",
-      "expires_at": "2026-12-14T08:45:16.641715+01:00",
-      "reason": "below_probability_or_lower_bound"
-    },
-    "COV.PA": {
-      "rejected_at": "2026-12-13T08:45:16.646474+01:00",
-      "expires_at": "2026-12-14T08:45:16.646474+01:00",
-      "reason": "below_technical_score"
-    },
-    "COVH.PA": {
-      "rejected_at": "2026-12-13T08:45:16.650567+01:00",
-      "expires_at": "2026-12-14T08:45:16.650567+01:00",
-      "reason": "below_technical_score"
-    },
-    "CPINV.BR": {
-      "rejected_at": "2026-12-13T08:45:16.658072+01:00",
-      "expires_at": "2026-12-14T08:45:16.658072+01:00",
-      "reason": "below_probability_or_lower_bound"
-    },
-    "CRAV.PA": {
-      "rejected_at": "2026-12-13T08:45:16.665482+01:00",
-      "expires_at": "2026-12-14T08:45:16.665482+01:00",
-      "reason": "below_probability_or_lower_bound"
-    },
-    "CRBN.AS": {
-      "rejected_at": "2026-12-13T08:45:16.673056+01:00",
-      "expires_at": "2026-12-14T08:45:16.673056+01:00",
-      "reason": "below_probability_or_lower_bound"
-    },
-    "CRBP2.PA": {
-      "rejected_at": "2026-12-13T08:45:16.677080+01:00",
-      "expires_at": "2026-12-14T08:45:16.677080+01:00",
-      "reason": "below_technical_score"
-    },
-    "CRLA.PA": {
-      "rejected_at": "2026-12-13T08:45:16.684331+01:00",
-      "expires_at": "2026-12-14T08:45:16.684331+01:00",
-      "reason": "below_probability_or_lower_bound"
-    },
-    "CRSU.PA": {
-      "rejected_at": "2026-12-13T08:45:16.688277+01:00",
-      "expires_at": "2026-12-14T08:45:16.688277+01:00",
-      "reason": "below_technical_score"
-    },
-    "CSG.AS": {
-      "rejected_at": "2026-12-13T08:45:16.691893+01:00",
-      "expires_at": "2026-12-14T08:45:16.691893+01:00",
-      "reason": "below_technical_score"
-    },
     "CTH1V.HE": {
       "rejected_at": "2026-12-14T08:01:17.019894+01:00",
       "expires_at": "2027-01-13T08:01:17.019894+01:00",
       "reason": "below_probability_or_lower_bound"
-    },
-    "CTT.LS": {
-      "rejected_at": "2026-12-13T08:45:16.702786+01:00",
-      "expires_at": "2026-12-14T08:45:16.702786+01:00",
-      "reason": "below_technical_score"
     },
     "CTY1S.HE": {
       "rejected_at": "2026-12-14T04:01:20.629577+01:00",
       "expires_at": "2027-01-13T04:01:20.629577+01:00",
       "reason": "below_probability_or_lower_bound"
     },
-    "CVC.AS": {
-      "rejected_at": "2026-12-13T08:45:16.716756+01:00",
-      "expires_at": "2026-12-14T08:45:16.716756+01:00",
-      "reason": "below_probability_or_lower_bound"
-    },
-    "CVX.PA": {
-      "rejected_at": "2026-12-13T08:45:16.720715+01:00",
-      "expires_at": "2026-12-14T08:45:16.720715+01:00",
-      "reason": "below_technical_score"
-    },
-    "DBG.PA": {
-      "rejected_at": "2026-12-13T08:45:16.724593+01:00",
-      "expires_at": "2026-12-14T08:45:16.724593+01:00",
-      "reason": "below_technical_score"
-    },
-    "DBV.PA": {
-      "rejected_at": "2026-12-13T08:45:16.728468+01:00",
-      "expires_at": "2026-12-14T08:45:16.728468+01:00",
-      "reason": "below_technical_score"
-    },
-    "DEC.PA": {
-      "rejected_at": "2026-12-13T08:45:16.735744+01:00",
-      "expires_at": "2026-12-14T08:45:16.735744+01:00",
-      "reason": "below_probability_or_lower_bound"
-    },
-    "DECB.BR": {
-      "rejected_at": "2026-12-13T08:45:16.739695+01:00",
-      "expires_at": "2026-12-14T08:45:16.739695+01:00",
-      "reason": "below_technical_score"
-    },
-    "DEEZR.PA": {
-      "rejected_at": "2026-12-13T08:45:16.743532+01:00",
-      "expires_at": "2026-12-14T08:45:16.743532+01:00",
-      "reason": "below_technical_score"
-    },
-    "DEME.BR": {
-      "rejected_at": "2026-12-13T08:45:16.747598+01:00",
-      "expires_at": "2026-12-14T08:45:16.747598+01:00",
-      "reason": "below_technical_score"
-    },
-    "DG.PA": {
-      "rejected_at": "2026-12-13T08:45:16.751461+01:00",
-      "expires_at": "2026-12-14T08:45:16.751461+01:00",
-      "reason": "below_technical_score"
-    },
     "DIA.MC": {
       "rejected_at": "2026-12-14T04:01:20.639971+01:00",
       "expires_at": "2027-01-13T04:01:20.639971+01:00",
       "reason": "below_probability_or_lower_bound"
-    },
-    "DIE.BR": {
-      "rejected_at": "2026-12-13T08:45:16.762643+01:00",
-      "expires_at": "2026-12-14T08:45:16.762643+01:00",
-      "reason": "below_technical_score"
     },
     "DIGIA.HE": {
       "rejected_at": "2026-12-14T04:01:20.649942+01:00",
       "expires_at": "2027-01-13T04:01:20.649942+01:00",
       "reason": "below_probability_or_lower_bound"
     },
-    "DIM.PA": {
-      "rejected_at": "2026-12-13T08:45:16.776809+01:00",
-      "expires_at": "2026-12-14T08:45:16.776809+01:00",
-      "reason": "below_probability_or_lower_bound"
-    },
-    "DSFIR.AS": {
-      "rejected_at": "2026-12-13T08:45:16.780788+01:00",
-      "expires_at": "2026-12-14T08:45:16.780788+01:00",
-      "reason": "below_technical_score"
-    },
-    "DSY.PA": {
-      "rejected_at": "2026-12-13T08:45:16.784649+01:00",
-      "expires_at": "2026-12-14T08:45:16.784649+01:00",
-      "reason": "below_technical_score"
-    },
     "EBRO.MC": {
       "rejected_at": "2026-12-14T04:01:20.655904+01:00",
       "expires_at": "2027-01-13T04:01:20.655904+01:00",
       "reason": "below_technical_score"
     },
-    "ECMPA.AS": {
-      "rejected_at": "2026-12-13T08:45:16.792327+01:00",
-      "expires_at": "2026-12-14T08:45:16.792327+01:00",
-      "reason": "below_technical_score"
-    },
-    "ECONB.BR": {
-      "rejected_at": "2026-12-13T08:45:16.796155+01:00",
-      "expires_at": "2026-12-14T08:45:16.796155+01:00",
-      "reason": "below_technical_score"
-    },
-    "EDEN.PA": {
-      "rejected_at": "2026-12-13T08:45:16.803346+01:00",
-      "expires_at": "2026-12-14T08:45:16.803346+01:00",
-      "reason": "below_probability_or_lower_bound"
-    },
-    "EDP.LS": {
-      "rejected_at": "2026-12-13T08:45:16.810645+01:00",
-      "expires_at": "2026-12-14T08:45:16.810645+01:00",
-      "reason": "below_probability_or_lower_bound"
-    },
-    "EDPR.LS": {
-      "rejected_at": "2026-12-13T08:45:16.817986+01:00",
-      "expires_at": "2026-12-14T08:45:16.817986+01:00",
-      "reason": "below_probability_or_lower_bound"
-    },
-    "EGL.LS": {
-      "rejected_at": "2026-12-13T08:45:16.825292+01:00",
-      "expires_at": "2026-12-14T08:45:16.825292+01:00",
-      "reason": "below_probability_or_lower_bound"
-    },
-    "EKI.PA": {
-      "rejected_at": "2026-12-13T08:45:16.832616+01:00",
-      "expires_at": "2026-12-14T08:45:16.832616+01:00",
-      "reason": "below_probability_or_lower_bound"
-    },
-    "EKOP.BR": {
-      "rejected_at": "2026-12-13T08:45:16.836724+01:00",
-      "expires_at": "2026-12-14T08:45:16.836724+01:00",
-      "reason": "below_technical_score"
-    },
-    "ELEC.PA": {
-      "rejected_at": "2026-12-13T08:45:16.840676+01:00",
-      "expires_at": "2026-12-14T08:45:16.840676+01:00",
-      "reason": "below_technical_score"
-    },
-    "ELI.BR": {
-      "rejected_at": "2026-12-13T08:45:16.844555+01:00",
-      "expires_at": "2026-12-14T08:45:16.844555+01:00",
-      "reason": "below_technical_score"
-    },
-    "ELIOR.PA": {
-      "rejected_at": "2026-12-13T08:45:16.848749+01:00",
-      "expires_at": "2026-12-14T08:45:16.848749+01:00",
-      "reason": "below_technical_score"
-    },
-    "ELIS.PA": {
-      "rejected_at": "2026-12-13T08:45:16.852910+01:00",
-      "expires_at": "2026-12-14T08:45:16.852910+01:00",
-      "reason": "below_technical_score"
-    },
     "ELISA.HE": {
       "rejected_at": "2026-12-14T04:01:20.661462+01:00",
       "expires_at": "2027-01-13T04:01:20.661462+01:00",
-      "reason": "below_technical_score"
-    },
-    "EMEIS.PA": {
-      "rejected_at": "2026-12-13T08:45:16.861250+01:00",
-      "expires_at": "2026-12-14T08:45:16.861250+01:00",
-      "reason": "below_technical_score"
-    },
-    "EN.PA": {
-      "rejected_at": "2026-12-13T08:45:17.027479+01:00",
-      "expires_at": "2026-12-14T08:45:17.027479+01:00",
       "reason": "below_technical_score"
     },
     "ENC.MC": {
@@ -768,39 +158,14 @@
       "expires_at": "2027-01-13T04:01:20.683085+01:00",
       "reason": "below_technical_score"
     },
-    "ENRGY.BR": {
-      "rejected_at": "2026-12-13T08:45:17.049751+01:00",
-      "expires_at": "2026-12-14T08:45:17.049751+01:00",
-      "reason": "below_probability_or_lower_bound"
-    },
-    "ENVI.AS": {
-      "rejected_at": "2026-12-13T08:45:17.053878+01:00",
-      "expires_at": "2026-12-14T08:45:17.053878+01:00",
-      "reason": "below_technical_score"
-    },
     "EQV1V.HE": {
       "rejected_at": "2026-12-14T04:01:20.688795+01:00",
       "expires_at": "2027-01-13T04:01:20.688795+01:00",
       "reason": "below_technical_score"
     },
-    "ERA.PA": {
-      "rejected_at": "2026-12-13T08:45:17.061869+01:00",
-      "expires_at": "2026-12-14T08:45:17.061869+01:00",
-      "reason": "below_technical_score"
-    },
-    "ERF.PA": {
-      "rejected_at": "2026-12-13T08:45:17.069399+01:00",
-      "expires_at": "2026-12-14T08:45:17.069399+01:00",
-      "reason": "below_probability_or_lower_bound"
-    },
     "ESENSE.HE": {
       "rejected_at": "2026-12-14T04:01:20.694410+01:00",
       "expires_at": "2027-01-13T04:01:20.694410+01:00",
-      "reason": "below_technical_score"
-    },
-    "ETL.PA": {
-      "rejected_at": "2026-12-13T08:45:17.077465+01:00",
-      "expires_at": "2026-12-14T08:45:17.077465+01:00",
       "reason": "below_technical_score"
     },
     "ETTE.HE": {
@@ -813,110 +178,25 @@
       "expires_at": "2027-01-13T04:01:20.705869+01:00",
       "reason": "below_technical_score"
     },
-    "EXA.PA": {
-      "rejected_at": "2026-12-13T08:45:17.089307+01:00",
-      "expires_at": "2026-12-14T08:45:17.089307+01:00",
-      "reason": "below_technical_score"
-    },
-    "EXE.PA": {
-      "rejected_at": "2026-12-13T08:45:17.096767+01:00",
-      "expires_at": "2026-12-14T08:45:17.096767+01:00",
-      "reason": "below_probability_or_lower_bound"
-    },
     "EXEL.HE": {
       "rejected_at": "2026-12-14T08:01:17.025590+01:00",
       "expires_at": "2027-01-13T08:01:17.025590+01:00",
       "reason": "below_probability_or_lower_bound"
-    },
-    "EXENS.PA": {
-      "rejected_at": "2026-12-13T08:45:17.108168+01:00",
-      "expires_at": "2026-12-14T08:45:17.108168+01:00",
-      "reason": "below_technical_score"
-    },
-    "EXM.BR": {
-      "rejected_at": "2026-12-13T08:45:17.115666+01:00",
-      "expires_at": "2026-12-14T08:45:17.115666+01:00",
-      "reason": "below_probability_or_lower_bound"
-    },
-    "EXO.AS": {
-      "rejected_at": "2026-12-13T08:45:17.123386+01:00",
-      "expires_at": "2026-12-14T08:45:17.123386+01:00",
-      "reason": "below_probability_or_lower_bound"
-    },
-    "FAST.AS": {
-      "rejected_at": "2026-12-13T08:45:17.127669+01:00",
-      "expires_at": "2026-12-14T08:45:17.127669+01:00",
-      "reason": "below_technical_score"
-    },
-    "FDE.PA": {
-      "rejected_at": "2026-12-13T08:45:17.131428+01:00",
-      "expires_at": "2026-12-14T08:45:17.131428+01:00",
-      "reason": "below_technical_score"
-    },
-    "FDJU.PA": {
-      "rejected_at": "2026-12-13T08:45:17.135141+01:00",
-      "expires_at": "2026-12-14T08:45:17.135141+01:00",
-      "reason": "below_technical_score"
-    },
-    "FERGR.AS": {
-      "rejected_at": "2026-12-13T08:45:17.142038+01:00",
-      "expires_at": "2026-12-14T08:45:17.142038+01:00",
-      "reason": "below_probability_or_lower_bound"
-    },
-    "FFARM.AS": {
-      "rejected_at": "2026-12-13T08:45:17.149361+01:00",
-      "expires_at": "2026-12-14T08:45:17.149361+01:00",
-      "reason": "below_probability_or_lower_bound"
-    },
-    "FGR.PA": {
-      "rejected_at": "2026-12-13T08:45:17.153324+01:00",
-      "expires_at": "2026-12-14T08:45:17.153324+01:00",
-      "reason": "below_technical_score"
     },
     "FIA1S.HE": {
       "rejected_at": "2026-12-14T04:01:20.725811+01:00",
       "expires_at": "2027-01-13T04:01:20.725811+01:00",
       "reason": "below_probability_or_lower_bound"
     },
-    "FLOB.BR": {
-      "rejected_at": "2026-12-13T08:45:17.164448+01:00",
-      "expires_at": "2026-12-14T08:45:17.164448+01:00",
-      "reason": "below_technical_score"
-    },
-    "FLOW.AS": {
-      "rejected_at": "2026-12-13T08:45:17.168334+01:00",
-      "expires_at": "2026-12-14T08:45:17.168334+01:00",
-      "reason": "below_technical_score"
-    },
-    "FLUX.BR": {
-      "rejected_at": "2026-12-13T08:45:17.175596+01:00",
-      "expires_at": "2026-12-14T08:45:17.175596+01:00",
-      "reason": "below_probability_or_lower_bound"
-    },
-    "FNAC.PA": {
-      "rejected_at": "2026-12-13T08:45:17.179725+01:00",
-      "expires_at": "2026-12-14T08:45:17.179725+01:00",
-      "reason": "below_technical_score"
-    },
     "FORTUM.HE": {
       "rejected_at": "2026-12-14T08:01:17.031257+01:00",
       "expires_at": "2027-01-13T08:01:17.031257+01:00",
       "reason": "below_probability_or_lower_bound"
     },
-    "FR.PA": {
-      "rejected_at": "2026-12-13T08:45:17.190837+01:00",
-      "expires_at": "2026-12-14T08:45:17.190837+01:00",
-      "reason": "below_technical_score"
-    },
     "FRAMERY.HE": {
       "rejected_at": "2026-12-14T08:01:17.036942+01:00",
       "expires_at": "2027-01-13T08:01:17.036942+01:00",
       "reason": "below_probability_or_lower_bound"
-    },
-    "FRVIA.PA": {
-      "rejected_at": "2026-12-13T08:45:17.202081+01:00",
-      "expires_at": "2026-12-14T08:45:17.202081+01:00",
-      "reason": "below_technical_score"
     },
     "FSECURE.HE": {
       "rejected_at": "2026-12-14T04:01:20.751393+01:00",
@@ -928,75 +208,10 @@
       "expires_at": "2027-01-13T04:01:20.761307+01:00",
       "reason": "below_probability_or_lower_bound"
     },
-    "FUR.AS": {
-      "rejected_at": "2026-12-13T08:45:17.216870+01:00",
-      "expires_at": "2026-12-14T08:45:17.216870+01:00",
-      "reason": "below_technical_score"
-    },
-    "GALP.LS": {
-      "rejected_at": "2026-12-13T08:45:17.220745+01:00",
-      "expires_at": "2026-12-14T08:45:17.220745+01:00",
-      "reason": "below_technical_score"
-    },
-    "GAM.PA": {
-      "rejected_at": "2026-12-13T08:45:17.228217+01:00",
-      "expires_at": "2026-12-14T08:45:17.228217+01:00",
-      "reason": "below_probability_or_lower_bound"
-    },
-    "GBLB.BR": {
-      "rejected_at": "2026-12-13T08:45:17.235851+01:00",
-      "expires_at": "2026-12-14T08:45:17.235851+01:00",
-      "reason": "below_probability_or_lower_bound"
-    },
-    "GBT.PA": {
-      "rejected_at": "2026-12-13T08:45:17.240018+01:00",
-      "expires_at": "2026-12-14T08:45:17.240018+01:00",
-      "reason": "below_technical_score"
-    },
-    "GEA.PA": {
-      "rejected_at": "2026-12-13T08:45:17.243981+01:00",
-      "expires_at": "2026-12-14T08:45:17.243981+01:00",
-      "reason": "below_technical_score"
-    },
-    "GET.PA": {
-      "rejected_at": "2026-12-13T08:45:17.251392+01:00",
-      "expires_at": "2026-12-14T08:45:17.251392+01:00",
-      "reason": "below_probability_or_lower_bound"
-    },
-    "GFC.PA": {
-      "rejected_at": "2026-12-13T08:45:17.255371+01:00",
-      "expires_at": "2026-12-14T08:45:17.255371+01:00",
-      "reason": "below_technical_score"
-    },
-    "GIMB.BR": {
-      "rejected_at": "2026-12-13T08:45:17.262662+01:00",
-      "expires_at": "2026-12-14T08:45:17.262662+01:00",
-      "reason": "below_probability_or_lower_bound"
-    },
-    "GLINT.LS": {
-      "rejected_at": "2026-12-13T08:45:17.266606+01:00",
-      "expires_at": "2026-12-14T08:45:17.266606+01:00",
-      "reason": "below_technical_score"
-    },
-    "GLO.PA": {
-      "rejected_at": "2026-12-13T08:45:17.270448+01:00",
-      "expires_at": "2026-12-14T08:45:17.270448+01:00",
-      "reason": "below_technical_score"
-    },
-    "GNFT.PA": {
-      "rejected_at": "2026-12-13T08:45:17.277635+01:00",
-      "expires_at": "2026-12-14T08:45:17.277635+01:00",
-      "reason": "below_probability_or_lower_bound"
-    },
     "GOFORE.HE": {
       "rejected_at": "2026-12-14T04:01:20.771372+01:00",
       "expires_at": "2027-01-13T04:01:20.771372+01:00",
       "reason": "below_probability_or_lower_bound"
-    },
-    "GPE.PA": {
-      "rejected_at": "2026-12-13T08:45:17.288619+01:00",
-      "expires_at": "2026-12-14T08:45:17.288619+01:00",
-      "reason": "below_technical_score"
     },
     "GRK.HE": {
       "rejected_at": "2026-12-14T08:01:17.040066+01:00",
@@ -1008,50 +223,10 @@
       "expires_at": "2027-01-13T04:01:20.782968+01:00",
       "reason": "below_technical_score"
     },
-    "GTT.PA": {
-      "rejected_at": "2026-12-13T08:45:17.463831+01:00",
-      "expires_at": "2026-12-14T08:45:17.463831+01:00",
-      "reason": "below_probability_or_lower_bound"
-    },
-    "GUI.PA": {
-      "rejected_at": "2026-12-13T08:45:17.467815+01:00",
-      "expires_at": "2026-12-14T08:45:17.467815+01:00",
-      "reason": "below_technical_score"
-    },
-    "HAL.AS": {
-      "rejected_at": "2026-12-13T08:45:17.475043+01:00",
-      "expires_at": "2026-12-14T08:45:17.475043+01:00",
-      "reason": "below_probability_or_lower_bound"
-    },
     "HARVIA.HE": {
       "rejected_at": "2026-12-14T08:01:17.042963+01:00",
       "expires_at": "2027-01-13T08:01:17.042963+01:00",
       "reason": "below_technical_score"
-    },
-    "HAVAS.AS": {
-      "rejected_at": "2026-12-13T08:45:17.486507+01:00",
-      "expires_at": "2026-12-14T08:45:17.486507+01:00",
-      "reason": "below_probability_or_lower_bound"
-    },
-    "HCO.PA": {
-      "rejected_at": "2026-12-13T08:45:17.494369+01:00",
-      "expires_at": "2026-12-14T08:45:17.494369+01:00",
-      "reason": "below_probability_or_lower_bound"
-    },
-    "HEIA.AS": {
-      "rejected_at": "2026-12-13T08:45:17.502389+01:00",
-      "expires_at": "2026-12-14T08:45:17.502389+01:00",
-      "reason": "below_probability_or_lower_bound"
-    },
-    "HEIJM.AS": {
-      "rejected_at": "2026-12-13T08:45:17.506759+01:00",
-      "expires_at": "2026-12-14T08:45:17.506759+01:00",
-      "reason": "below_technical_score"
-    },
-    "HEIO.AS": {
-      "rejected_at": "2026-12-13T08:45:17.514397+01:00",
-      "expires_at": "2026-12-14T08:45:17.514397+01:00",
-      "reason": "below_probability_or_lower_bound"
     },
     "HIAB.HE": {
       "rejected_at": "2026-12-14T04:01:20.794400+01:00",
@@ -1063,65 +238,25 @@
       "expires_at": "2027-01-13T04:01:20.804295+01:00",
       "reason": "below_probability_or_lower_bound"
     },
-    "HOLCO.AS": {
-      "rejected_at": "2026-12-13T08:45:17.530044+01:00",
-      "expires_at": "2026-12-14T08:45:17.530044+01:00",
-      "reason": "below_technical_score"
-    },
-    "HOMI.BR": {
-      "rejected_at": "2026-12-13T08:45:17.534235+01:00",
-      "expires_at": "2026-12-14T08:45:17.534235+01:00",
-      "reason": "below_technical_score"
-    },
     "HUH1V.HE": {
       "rejected_at": "2026-12-14T04:01:20.810007+01:00",
       "expires_at": "2027-01-13T04:01:20.810007+01:00",
       "reason": "below_technical_score"
-    },
-    "HYL.BR": {
-      "rejected_at": "2026-12-13T08:45:17.542418+01:00",
-      "expires_at": "2026-12-14T08:45:17.542418+01:00",
-      "reason": "below_technical_score"
-    },
-    "HYSG.BR": {
-      "rejected_at": "2026-12-13T08:45:17.550279+01:00",
-      "expires_at": "2026-12-14T08:45:17.550279+01:00",
-      "reason": "below_probability_or_lower_bound"
     },
     "IAG.MC": {
       "rejected_at": "2026-12-14T04:01:20.820274+01:00",
       "expires_at": "2027-01-13T04:01:20.820274+01:00",
       "reason": "below_probability_or_lower_bound"
     },
-    "IBAB.BR": {
-      "rejected_at": "2026-12-13T08:45:17.563927+01:00",
-      "expires_at": "2026-12-14T08:45:17.563927+01:00",
-      "reason": "below_technical_score"
-    },
     "IBE.MC": {
       "rejected_at": "2026-12-14T04:01:20.830749+01:00",
       "expires_at": "2027-01-13T04:01:20.830749+01:00",
       "reason": "below_probability_or_lower_bound"
     },
-    "IBS.LS": {
-      "rejected_at": "2026-12-13T08:45:17.578931+01:00",
-      "expires_at": "2026-12-14T08:45:17.578931+01:00",
-      "reason": "below_technical_score"
-    },
-    "ICAD.PA": {
-      "rejected_at": "2026-12-13T08:45:17.583932+01:00",
-      "expires_at": "2026-12-14T08:45:17.583932+01:00",
-      "reason": "below_technical_score"
-    },
     "ICP1V.HE": {
       "rejected_at": "2026-12-14T04:01:21.050063+01:00",
       "expires_at": "2027-01-13T04:01:21.050063+01:00",
       "reason": "below_probability_or_lower_bound"
-    },
-    "IDIP.PA": {
-      "rejected_at": "2026-12-13T08:45:17.595702+01:00",
-      "expires_at": "2026-12-14T08:45:17.595702+01:00",
-      "reason": "below_technical_score"
     },
     "IDR.MC": {
       "rejected_at": "2026-12-14T04:01:21.056045+01:00",
@@ -1133,79 +268,9 @@
       "expires_at": "2027-01-13T08:01:17.045765+01:00",
       "reason": "below_technical_score"
     },
-    "IMCD.AS": {
-      "rejected_at": "2026-12-13T08:45:17.610828+01:00",
-      "expires_at": "2026-12-14T08:45:17.610828+01:00",
-      "reason": "below_probability_or_lower_bound"
-    },
-    "IMDA.PA": {
-      "rejected_at": "2026-12-13T08:45:17.615025+01:00",
-      "expires_at": "2026-12-14T08:45:17.615025+01:00",
-      "reason": "below_technical_score"
-    },
-    "IMMO.BR": {
-      "rejected_at": "2026-12-13T08:45:17.619038+01:00",
-      "expires_at": "2026-12-14T08:45:17.619038+01:00",
-      "reason": "below_technical_score"
-    },
-    "INCLU.BR": {
-      "rejected_at": "2026-12-13T08:45:17.627082+01:00",
-      "expires_at": "2026-12-14T08:45:17.627082+01:00",
-      "reason": "below_probability_or_lower_bound"
-    },
-    "INEA.PA": {
-      "rejected_at": "2026-12-13T08:45:17.635151+01:00",
-      "expires_at": "2026-12-14T08:45:17.635151+01:00",
-      "reason": "below_probability_or_lower_bound"
-    },
-    "INF.PA": {
-      "rejected_at": "2026-12-13T08:45:17.639407+01:00",
-      "expires_at": "2026-12-14T08:45:17.639407+01:00",
-      "reason": "below_technical_score"
-    },
-    "INGA.AS": {
-      "rejected_at": "2026-12-13T08:45:17.647020+01:00",
-      "expires_at": "2026-12-14T08:45:17.647020+01:00",
-      "reason": "below_probability_or_lower_bound"
-    },
-    "IPN.PA": {
-      "rejected_at": "2026-12-13T08:45:17.654594+01:00",
-      "expires_at": "2026-12-14T08:45:17.654594+01:00",
-      "reason": "below_probability_or_lower_bound"
-    },
-    "IPS.PA": {
-      "rejected_at": "2026-12-13T08:45:17.658818+01:00",
-      "expires_at": "2026-12-14T08:45:17.658818+01:00",
-      "reason": "below_technical_score"
-    },
-    "ITP.PA": {
-      "rejected_at": "2026-12-13T08:45:17.666025+01:00",
-      "expires_at": "2026-12-14T08:45:17.666025+01:00",
-      "reason": "below_probability_or_lower_bound"
-    },
     "ITX.MC": {
       "rejected_at": "2026-12-14T04:01:21.072199+01:00",
       "expires_at": "2027-01-13T04:01:21.072199+01:00",
-      "reason": "below_probability_or_lower_bound"
-    },
-    "JBOG.PA": {
-      "rejected_at": "2026-12-13T08:45:17.677287+01:00",
-      "expires_at": "2026-12-14T08:45:17.677287+01:00",
-      "reason": "below_technical_score"
-    },
-    "JCQ.PA": {
-      "rejected_at": "2026-12-13T08:45:17.681173+01:00",
-      "expires_at": "2026-12-14T08:45:17.681173+01:00",
-      "reason": "below_technical_score"
-    },
-    "JEN.BR": {
-      "rejected_at": "2026-12-13T08:45:17.685019+01:00",
-      "expires_at": "2026-12-14T08:45:17.685019+01:00",
-      "reason": "below_technical_score"
-    },
-    "JMT.LS": {
-      "rejected_at": "2026-12-13T08:45:17.693250+01:00",
-      "expires_at": "2026-12-14T08:45:17.693250+01:00",
       "reason": "below_probability_or_lower_bound"
     },
     "KALMAR.HE": {
@@ -1217,11 +282,6 @@
       "rejected_at": "2026-12-14T04:01:21.088129+01:00",
       "expires_at": "2027-01-13T04:01:21.088129+01:00",
       "reason": "below_technical_score"
-    },
-    "KBCA.BR": {
-      "rejected_at": "2026-12-13T08:45:17.711586+01:00",
-      "expires_at": "2026-12-14T08:45:17.711586+01:00",
-      "reason": "below_probability_or_lower_bound"
     },
     "KCR.HE": {
       "rejected_at": "2026-12-14T04:01:21.098185+01:00",
@@ -1238,16 +298,6 @@
       "expires_at": "2027-01-13T04:01:21.109695+01:00",
       "reason": "below_technical_score"
     },
-    "KENDR.AS": {
-      "rejected_at": "2026-12-13T08:45:17.730424+01:00",
-      "expires_at": "2026-12-14T08:45:17.730424+01:00",
-      "reason": "below_technical_score"
-    },
-    "KER.PA": {
-      "rejected_at": "2026-12-13T08:45:17.734465+01:00",
-      "expires_at": "2026-12-14T08:45:17.734465+01:00",
-      "reason": "below_technical_score"
-    },
     "KESKOA.HE": {
       "rejected_at": "2026-12-14T08:01:17.051132+01:00",
       "expires_at": "2027-01-13T08:01:17.051132+01:00",
@@ -1258,24 +308,9 @@
       "expires_at": "2027-01-13T08:01:17.056450+01:00",
       "reason": "below_probability_or_lower_bound"
     },
-    "KIN.BR": {
-      "rejected_at": "2026-12-13T08:45:17.931221+01:00",
-      "expires_at": "2026-12-14T08:45:17.931221+01:00",
-      "reason": "below_probability_or_lower_bound"
-    },
     "KNEBV.HE": {
       "rejected_at": "2026-12-14T04:01:21.139996+01:00",
       "expires_at": "2027-01-13T04:01:21.139996+01:00",
-      "reason": "below_probability_or_lower_bound"
-    },
-    "KOF.PA": {
-      "rejected_at": "2026-12-13T08:45:17.942314+01:00",
-      "expires_at": "2026-12-14T08:45:17.942314+01:00",
-      "reason": "below_technical_score"
-    },
-    "KPN.AS": {
-      "rejected_at": "2026-12-13T08:45:17.949795+01:00",
-      "expires_at": "2026-12-14T08:45:17.949795+01:00",
       "reason": "below_probability_or_lower_bound"
     },
     "KREATE.HE": {
@@ -1293,74 +328,14 @@
       "expires_at": "2027-01-13T04:01:21.161321+01:00",
       "reason": "below_probability_or_lower_bound"
     },
-    "LACR.PA": {
-      "rejected_at": "2026-12-13T08:45:17.969146+01:00",
-      "expires_at": "2026-12-14T08:45:17.969146+01:00",
-      "reason": "below_technical_score"
-    },
     "LASTIK.HE": {
       "rejected_at": "2026-12-14T04:01:21.166858+01:00",
       "expires_at": "2027-01-13T04:01:21.166858+01:00",
       "reason": "below_technical_score"
     },
-    "LBIRD.PA": {
-      "rejected_at": "2026-12-13T08:45:17.980806+01:00",
-      "expires_at": "2026-12-14T08:45:17.980806+01:00",
-      "reason": "below_probability_or_lower_bound"
-    },
-    "LDA.MC": {
-      "rejected_at": "2026-12-13T08:45:17.990868+01:00",
-      "expires_at": "2026-12-14T08:45:17.990868+01:00",
-      "reason": "below_probability_or_lower_bound"
-    },
-    "LIGHT.AS": {
-      "rejected_at": "2026-12-13T08:45:17.995021+01:00",
-      "expires_at": "2026-12-14T08:45:17.995021+01:00",
-      "reason": "below_technical_score"
-    },
-    "LIN.PA": {
-      "rejected_at": "2026-12-13T08:45:18.002549+01:00",
-      "expires_at": "2026-12-14T08:45:18.002549+01:00",
-      "reason": "below_probability_or_lower_bound"
-    },
     "LINDEX.HE": {
       "rejected_at": "2026-12-14T04:01:21.176950+01:00",
       "expires_at": "2027-01-13T04:01:21.176950+01:00",
-      "reason": "below_probability_or_lower_bound"
-    },
-    "LNA.PA": {
-      "rejected_at": "2026-12-13T08:45:18.014152+01:00",
-      "expires_at": "2026-12-14T08:45:18.014152+01:00",
-      "reason": "below_technical_score"
-    },
-    "LOCAL.PA": {
-      "rejected_at": "2026-12-13T08:45:18.018056+01:00",
-      "expires_at": "2026-12-14T08:45:18.018056+01:00",
-      "reason": "below_technical_score"
-    },
-    "LOUP.PA": {
-      "rejected_at": "2026-12-13T08:45:18.025302+01:00",
-      "expires_at": "2026-12-14T08:45:18.025302+01:00",
-      "reason": "below_probability_or_lower_bound"
-    },
-    "LPE.PA": {
-      "rejected_at": "2026-12-13T08:45:18.029208+01:00",
-      "expires_at": "2026-12-14T08:45:18.029208+01:00",
-      "reason": "below_technical_score"
-    },
-    "LR.PA": {
-      "rejected_at": "2026-12-13T08:45:18.033156+01:00",
-      "expires_at": "2026-12-14T08:45:18.033156+01:00",
-      "reason": "below_technical_score"
-    },
-    "LSS.PA": {
-      "rejected_at": "2026-12-13T08:45:18.043398+01:00",
-      "expires_at": "2026-12-14T08:45:18.043398+01:00",
-      "reason": "below_probability_or_lower_bound"
-    },
-    "LTA.PA": {
-      "rejected_at": "2026-12-13T08:45:18.051560+01:00",
-      "expires_at": "2026-12-14T08:45:18.051560+01:00",
       "reason": "below_probability_or_lower_bound"
     },
     "LUMO.HE": {
@@ -1378,49 +353,14 @@
       "expires_at": "2027-01-13T04:01:21.198605+01:00",
       "reason": "below_technical_score"
     },
-    "MAR.LS": {
-      "rejected_at": "2026-12-13T08:45:18.071852+01:00",
-      "expires_at": "2026-12-14T08:45:18.071852+01:00",
-      "reason": "below_technical_score"
-    },
-    "MAU.PA": {
-      "rejected_at": "2026-12-13T08:45:18.076133+01:00",
-      "expires_at": "2026-12-14T08:45:18.076133+01:00",
-      "reason": "below_technical_score"
-    },
-    "MBWS.PA": {
-      "rejected_at": "2026-12-13T08:45:18.080312+01:00",
-      "expires_at": "2026-12-14T08:45:18.080312+01:00",
-      "reason": "below_technical_score"
-    },
     "MCM.MC": {
       "rejected_at": "2026-12-14T04:01:21.204436+01:00",
       "expires_at": "2027-01-13T04:01:21.204436+01:00",
       "reason": "below_technical_score"
     },
-    "MEDCL.PA": {
-      "rejected_at": "2026-12-13T08:45:18.092323+01:00",
-      "expires_at": "2026-12-14T08:45:18.092323+01:00",
-      "reason": "below_probability_or_lower_bound"
-    },
     "MEKKO.HE": {
       "rejected_at": "2026-12-14T04:01:21.210275+01:00",
       "expires_at": "2027-01-13T04:01:21.210275+01:00",
-      "reason": "below_technical_score"
-    },
-    "MELE.BR": {
-      "rejected_at": "2026-12-13T08:45:18.100733+01:00",
-      "expires_at": "2026-12-14T08:45:18.100733+01:00",
-      "reason": "below_technical_score"
-    },
-    "MEMS.PA": {
-      "rejected_at": "2026-12-13T08:45:18.108183+01:00",
-      "expires_at": "2026-12-14T08:45:18.108183+01:00",
-      "reason": "below_probability_or_lower_bound"
-    },
-    "MERY.PA": {
-      "rejected_at": "2026-12-13T08:45:18.112277+01:00",
-      "expires_at": "2026-12-14T08:45:18.112277+01:00",
       "reason": "below_technical_score"
     },
     "METSA.HE": {
@@ -1438,64 +378,14 @@
       "expires_at": "2027-01-13T04:01:21.231489+01:00",
       "reason": "below_probability_or_lower_bound"
     },
-    "MF.PA": {
-      "rejected_at": "2026-12-13T08:45:18.134849+01:00",
-      "expires_at": "2026-12-14T08:45:18.134849+01:00",
-      "reason": "below_probability_or_lower_bound"
-    },
-    "MICC.AS": {
-      "rejected_at": "2026-12-13T08:45:18.142064+01:00",
-      "expires_at": "2026-12-14T08:45:18.142064+01:00",
-      "reason": "below_probability_or_lower_bound"
-    },
-    "MIKO.BR": {
-      "rejected_at": "2026-12-13T08:45:18.149820+01:00",
-      "expires_at": "2026-12-14T08:45:18.149820+01:00",
-      "reason": "below_probability_or_lower_bound"
-    },
-    "MMB.PA": {
-      "rejected_at": "2026-12-13T08:45:18.157398+01:00",
-      "expires_at": "2026-12-14T08:45:18.157398+01:00",
-      "reason": "below_probability_or_lower_bound"
-    },
-    "MRN.PA": {
-      "rejected_at": "2026-12-13T08:45:18.164991+01:00",
-      "expires_at": "2026-12-14T08:45:18.164991+01:00",
-      "reason": "below_probability_or_lower_bound"
-    },
-    "MT.AS": {
-      "rejected_at": "2026-12-13T08:45:18.172338+01:00",
-      "expires_at": "2026-12-14T08:45:18.172338+01:00",
-      "reason": "below_probability_or_lower_bound"
-    },
     "MTLN.L": {
       "rejected_at": "2026-12-14T08:01:17.059187+01:00",
       "expires_at": "2027-01-13T08:01:17.059187+01:00",
       "reason": "below_technical_score"
     },
-    "MTLS.BR": {
-      "rejected_at": "2026-12-13T08:45:18.180098+01:00",
-      "expires_at": "2026-12-14T08:45:18.180098+01:00",
-      "reason": "below_technical_score"
-    },
-    "MTU.PA": {
-      "rejected_at": "2026-12-13T08:45:18.187310+01:00",
-      "expires_at": "2026-12-14T08:45:18.187310+01:00",
-      "reason": "below_probability_or_lower_bound"
-    },
     "MUSTI.HE": {
       "rejected_at": "2026-12-14T04:01:21.242948+01:00",
       "expires_at": "2027-01-13T04:01:21.242948+01:00",
-      "reason": "below_technical_score"
-    },
-    "NAE.PA": {
-      "rejected_at": "2026-12-13T08:45:18.198611+01:00",
-      "expires_at": "2026-12-14T08:45:18.198611+01:00",
-      "reason": "below_probability_or_lower_bound"
-    },
-    "NANO.PA": {
-      "rejected_at": "2026-12-13T08:45:18.202597+01:00",
-      "expires_at": "2026-12-14T08:45:18.202597+01:00",
       "reason": "below_technical_score"
     },
     "NDA-FI.HE": {
@@ -1503,35 +393,10 @@
       "expires_at": "2027-01-13T08:01:17.061899+01:00",
       "reason": "below_technical_score"
     },
-    "NEDAP.AS": {
-      "rejected_at": "2026-12-13T08:45:18.371068+01:00",
-      "expires_at": "2026-12-14T08:45:18.371068+01:00",
-      "reason": "below_technical_score"
-    },
     "NESTE.HE": {
       "rejected_at": "2026-12-14T04:01:21.254289+01:00",
       "expires_at": "2027-01-13T04:01:21.254289+01:00",
       "reason": "below_technical_score"
-    },
-    "NEX.PA": {
-      "rejected_at": "2026-12-13T08:45:18.378933+01:00",
-      "expires_at": "2026-12-14T08:45:18.378933+01:00",
-      "reason": "below_technical_score"
-    },
-    "NEXTA.BR": {
-      "rejected_at": "2026-12-13T08:45:18.386431+01:00",
-      "expires_at": "2026-12-14T08:45:18.386431+01:00",
-      "reason": "below_probability_or_lower_bound"
-    },
-    "NK.PA": {
-      "rejected_at": "2026-12-13T08:45:18.393914+01:00",
-      "expires_at": "2026-12-14T08:45:18.393914+01:00",
-      "reason": "below_probability_or_lower_bound"
-    },
-    "NN.AS": {
-      "rejected_at": "2026-12-13T08:45:18.401375+01:00",
-      "expires_at": "2026-12-14T08:45:18.401375+01:00",
-      "reason": "below_probability_or_lower_bound"
     },
     "NOHO.HE": {
       "rejected_at": "2026-12-14T04:01:21.259940+01:00",
@@ -1543,26 +408,6 @@
       "expires_at": "2027-01-13T04:01:21.265603+01:00",
       "reason": "below_technical_score"
     },
-    "NRG.PA": {
-      "rejected_at": "2026-12-13T08:45:18.412941+01:00",
-      "expires_at": "2026-12-14T08:45:18.412941+01:00",
-      "reason": "below_technical_score"
-    },
-    "NRO.PA": {
-      "rejected_at": "2026-12-13T08:45:18.420216+01:00",
-      "expires_at": "2026-12-14T08:45:18.420216+01:00",
-      "reason": "below_probability_or_lower_bound"
-    },
-    "NRP.AS": {
-      "rejected_at": "2026-12-13T08:45:18.427696+01:00",
-      "expires_at": "2026-12-14T08:45:18.427696+01:00",
-      "reason": "below_probability_or_lower_bound"
-    },
-    "NSI.AS": {
-      "rejected_at": "2026-12-13T08:45:18.435223+01:00",
-      "expires_at": "2026-12-14T08:45:18.435223+01:00",
-      "reason": "below_probability_or_lower_bound"
-    },
     "NTGY.MC": {
       "rejected_at": "2026-12-14T04:01:21.271428+01:00",
       "expires_at": "2027-01-13T04:01:21.271428+01:00",
@@ -1571,26 +416,6 @@
     "NTH.MC": {
       "rejected_at": "2026-12-14T04:01:21.281891+01:00",
       "expires_at": "2027-01-13T04:01:21.281891+01:00",
-      "reason": "below_probability_or_lower_bound"
-    },
-    "NVG.LS": {
-      "rejected_at": "2026-12-13T08:45:18.450750+01:00",
-      "expires_at": "2026-12-14T08:45:18.450750+01:00",
-      "reason": "below_technical_score"
-    },
-    "NXFIL.AS": {
-      "rejected_at": "2026-12-13T08:45:18.454642+01:00",
-      "expires_at": "2026-12-14T08:45:18.454642+01:00",
-      "reason": "below_technical_score"
-    },
-    "NXI.PA": {
-      "rejected_at": "2026-12-13T08:45:18.461983+01:00",
-      "expires_at": "2026-12-14T08:45:18.461983+01:00",
-      "reason": "below_probability_or_lower_bound"
-    },
-    "OBEL.BR": {
-      "rejected_at": "2026-12-13T08:45:18.469401+01:00",
-      "expires_at": "2026-12-14T08:45:18.469401+01:00",
       "reason": "below_probability_or_lower_bound"
     },
     "OLVAS.HE": {
@@ -1603,24 +428,9 @@
       "expires_at": "2027-01-13T04:01:21.297685+01:00",
       "reason": "below_probability_or_lower_bound"
     },
-    "ONTEX.BR": {
-      "rejected_at": "2026-12-13T08:45:18.484432+01:00",
-      "expires_at": "2026-12-14T08:45:18.484432+01:00",
-      "reason": "below_technical_score"
-    },
-    "OPM.PA": {
-      "rejected_at": "2026-12-13T08:45:18.488356+01:00",
-      "expires_at": "2026-12-14T08:45:18.488356+01:00",
-      "reason": "below_technical_score"
-    },
     "OPTOMED.HE": {
       "rejected_at": "2026-12-14T08:01:17.064594+01:00",
       "expires_at": "2027-01-13T08:01:17.064594+01:00",
-      "reason": "below_technical_score"
-    },
-    "ORA.PA": {
-      "rejected_at": "2026-12-13T08:45:18.496037+01:00",
-      "expires_at": "2026-12-14T08:45:18.496037+01:00",
       "reason": "below_technical_score"
     },
     "ORNAV.HE": {
@@ -1638,11 +448,6 @@
       "expires_at": "2027-01-13T04:01:21.333472+01:00",
       "reason": "below_probability_or_lower_bound"
     },
-    "OSE.PA": {
-      "rejected_at": "2026-12-13T08:45:18.521620+01:00",
-      "expires_at": "2026-12-14T08:45:18.521620+01:00",
-      "reason": "below_technical_score"
-    },
     "OUT1V.HE": {
       "rejected_at": "2026-12-14T04:01:21.339244+01:00",
       "expires_at": "2027-01-13T04:01:21.339244+01:00",
@@ -1653,60 +458,15 @@
       "expires_at": "2027-01-13T04:01:21.349203+01:00",
       "reason": "below_probability_or_lower_bound"
     },
-    "OVH.PA": {
-      "rejected_at": "2026-12-13T08:45:18.539859+01:00",
-      "expires_at": "2026-12-14T08:45:18.539859+01:00",
-      "reason": "below_probability_or_lower_bound"
-    },
     "PAMPALO.HE": {
       "rejected_at": "2026-12-14T08:01:17.072666+01:00",
       "expires_at": "2027-01-13T08:01:17.072666+01:00",
-      "reason": "below_technical_score"
-    },
-    "PARP.PA": {
-      "rejected_at": "2026-12-13T08:45:18.547739+01:00",
-      "expires_at": "2026-12-14T08:45:18.547739+01:00",
-      "reason": "below_technical_score"
-    },
-    "PARRO.PA": {
-      "rejected_at": "2026-12-13T08:45:18.551607+01:00",
-      "expires_at": "2026-12-14T08:45:18.551607+01:00",
-      "reason": "below_technical_score"
-    },
-    "PAT.PA": {
-      "rejected_at": "2026-12-13T08:45:18.555508+01:00",
-      "expires_at": "2026-12-14T08:45:18.555508+01:00",
-      "reason": "below_technical_score"
-    },
-    "PHARM.AS": {
-      "rejected_at": "2026-12-13T08:45:18.559371+01:00",
-      "expires_at": "2026-12-14T08:45:18.559371+01:00",
-      "reason": "below_technical_score"
-    },
-    "PHIA.AS": {
-      "rejected_at": "2026-12-13T08:45:18.566705+01:00",
-      "expires_at": "2026-12-14T08:45:18.566705+01:00",
-      "reason": "below_probability_or_lower_bound"
-    },
-    "PIG.PA": {
-      "rejected_at": "2026-12-13T08:45:18.570882+01:00",
-      "expires_at": "2026-12-14T08:45:18.570882+01:00",
       "reason": "below_technical_score"
     },
     "PIHLIS.HE": {
       "rejected_at": "2026-12-14T04:01:21.365510+01:00",
       "expires_at": "2027-01-13T04:01:21.365510+01:00",
       "reason": "below_probability_or_lower_bound"
-    },
-    "PLNW.PA": {
-      "rejected_at": "2026-12-13T08:45:18.586663+01:00",
-      "expires_at": "2026-12-14T08:45:18.586663+01:00",
-      "reason": "below_probability_or_lower_bound"
-    },
-    "PLX.PA": {
-      "rejected_at": "2026-12-13T08:45:18.590671+01:00",
-      "expires_at": "2026-12-14T08:45:18.590671+01:00",
-      "reason": "below_technical_score"
     },
     "PON1V.HE": {
       "rejected_at": "2026-12-14T08:01:17.075346+01:00",
@@ -1718,39 +478,14 @@
       "expires_at": "2027-01-13T08:01:17.078162+01:00",
       "reason": "below_technical_score"
     },
-    "PRC.PA": {
-      "rejected_at": "2026-12-13T08:45:18.607303+01:00",
-      "expires_at": "2026-12-14T08:45:18.607303+01:00",
-      "reason": "below_probability_or_lower_bound"
-    },
     "PRM.MC": {
       "rejected_at": "2026-12-14T04:01:21.382859+01:00",
       "expires_at": "2027-01-13T04:01:21.382859+01:00",
       "reason": "below_technical_score"
     },
-    "PROX.BR": {
-      "rejected_at": "2026-12-13T08:45:18.616084+01:00",
-      "expires_at": "2026-12-14T08:45:18.616084+01:00",
-      "reason": "below_technical_score"
-    },
-    "PRX.AS": {
-      "rejected_at": "2026-12-13T08:45:18.623589+01:00",
-      "expires_at": "2026-12-14T08:45:18.623589+01:00",
-      "reason": "below_probability_or_lower_bound"
-    },
-    "PUB.PA": {
-      "rejected_at": "2026-12-13T08:45:18.631510+01:00",
-      "expires_at": "2026-12-14T08:45:18.631510+01:00",
-      "reason": "below_probability_or_lower_bound"
-    },
     "PUUILO.HE": {
       "rejected_at": "2026-12-14T08:01:17.083537+01:00",
       "expires_at": "2027-01-13T08:01:17.083537+01:00",
-      "reason": "below_probability_or_lower_bound"
-    },
-    "QDT.PA": {
-      "rejected_at": "2026-12-13T08:45:18.818729+01:00",
-      "expires_at": "2026-12-14T08:45:18.818729+01:00",
       "reason": "below_probability_or_lower_bound"
     },
     "QTCOM.HE": {
@@ -1773,34 +508,9 @@
       "expires_at": "2027-01-13T04:01:21.567515+01:00",
       "reason": "below_technical_score"
     },
-    "RAM.LS": {
-      "rejected_at": "2026-12-13T08:45:18.854540+01:00",
-      "expires_at": "2026-12-14T08:45:18.854540+01:00",
-      "reason": "below_probability_or_lower_bound"
-    },
-    "RAND.AS": {
-      "rejected_at": "2026-12-13T08:45:18.862586+01:00",
-      "expires_at": "2026-12-14T08:45:18.862586+01:00",
-      "reason": "below_probability_or_lower_bound"
-    },
     "RAUTE.HE": {
       "rejected_at": "2026-12-14T04:01:21.578104+01:00",
       "expires_at": "2027-01-13T04:01:21.578104+01:00",
-      "reason": "below_probability_or_lower_bound"
-    },
-    "RBO.PA": {
-      "rejected_at": "2026-12-13T08:45:18.878889+01:00",
-      "expires_at": "2026-12-14T08:45:18.878889+01:00",
-      "reason": "below_probability_or_lower_bound"
-    },
-    "RCO.PA": {
-      "rejected_at": "2026-12-13T08:45:18.888037+01:00",
-      "expires_at": "2026-12-14T08:45:18.888037+01:00",
-      "reason": "below_probability_or_lower_bound"
-    },
-    "RECT.BR": {
-      "rejected_at": "2026-12-13T08:45:18.896929+01:00",
-      "expires_at": "2026-12-14T08:45:18.896929+01:00",
       "reason": "below_probability_or_lower_bound"
     },
     "RED.MC": {
@@ -1813,11 +523,6 @@
       "expires_at": "2027-01-13T04:01:21.594118+01:00",
       "reason": "below_probability_or_lower_bound"
     },
-    "REINA.AS": {
-      "rejected_at": "2026-12-13T08:45:18.916286+01:00",
-      "expires_at": "2026-12-14T08:45:18.916286+01:00",
-      "reason": "below_probability_or_lower_bound"
-    },
     "RELAIS.HE": {
       "rejected_at": "2026-12-14T08:01:17.086371+01:00",
       "expires_at": "2027-01-13T08:01:17.086371+01:00",
@@ -1828,55 +533,15 @@
       "expires_at": "2027-01-13T04:01:21.609723+01:00",
       "reason": "below_probability_or_lower_bound"
     },
-    "REN.AS": {
-      "rejected_at": "2026-12-13T08:45:18.934438+01:00",
-      "expires_at": "2026-12-14T08:45:18.934438+01:00",
-      "reason": "below_probability_or_lower_bound"
-    },
-    "RENE.LS": {
-      "rejected_at": "2026-12-13T08:45:18.942386+01:00",
-      "expires_at": "2026-12-14T08:45:18.942386+01:00",
-      "reason": "below_probability_or_lower_bound"
-    },
     "REP.MC": {
       "rejected_at": "2026-12-14T04:01:21.620140+01:00",
       "expires_at": "2027-01-13T04:01:21.620140+01:00",
       "reason": "below_probability_or_lower_bound"
     },
-    "RF.PA": {
-      "rejected_at": "2026-12-13T08:45:18.956969+01:00",
-      "expires_at": "2026-12-14T08:45:18.956969+01:00",
-      "reason": "below_probability_or_lower_bound"
-    },
-    "RI.PA": {
-      "rejected_at": "2026-12-13T08:45:18.960909+01:00",
-      "expires_at": "2026-12-14T08:45:18.960909+01:00",
-      "reason": "below_technical_score"
-    },
     "RJF.MC": {
       "rejected_at": "2026-12-14T04:01:21.630583+01:00",
       "expires_at": "2027-01-13T04:01:21.630583+01:00",
       "reason": "below_probability_or_lower_bound"
-    },
-    "RNO.PA": {
-      "rejected_at": "2026-12-13T08:45:18.972165+01:00",
-      "expires_at": "2026-12-14T08:45:18.972165+01:00",
-      "reason": "below_technical_score"
-    },
-    "ROBIT.HE": {
-      "rejected_at": "2026-12-13T08:45:18.976023+01:00",
-      "expires_at": "2026-12-14T08:45:18.976023+01:00",
-      "reason": "below_technical_score"
-    },
-    "RUI.PA": {
-      "rejected_at": "2026-12-13T08:45:18.984125+01:00",
-      "expires_at": "2026-12-14T08:45:18.984125+01:00",
-      "reason": "below_probability_or_lower_bound"
-    },
-    "RXL.PA": {
-      "rejected_at": "2026-12-13T08:45:18.988327+01:00",
-      "expires_at": "2026-12-14T08:45:18.988327+01:00",
-      "reason": "below_technical_score"
     },
     "SAB.MC": {
       "rejected_at": "2026-12-14T04:01:21.640983+01:00",
@@ -1893,164 +558,29 @@
       "expires_at": "2027-01-13T04:01:21.661025+01:00",
       "reason": "below_probability_or_lower_bound"
     },
-    "SAMS.PA": {
-      "rejected_at": "2026-12-13T08:45:19.014382+01:00",
-      "expires_at": "2026-12-14T08:45:19.014382+01:00",
-      "reason": "below_technical_score"
-    },
     "SAN.MC": {
       "rejected_at": "2026-12-14T04:01:21.666976+01:00",
       "expires_at": "2027-01-13T04:01:21.666976+01:00",
       "reason": "below_technical_score"
-    },
-    "SAN.PA": {
-      "rejected_at": "2026-12-13T08:45:19.025726+01:00",
-      "expires_at": "2026-12-14T08:45:19.025726+01:00",
-      "reason": "below_probability_or_lower_bound"
     },
     "SANOMA.HE": {
       "rejected_at": "2026-12-14T04:01:21.672656+01:00",
       "expires_at": "2027-01-13T04:01:21.672656+01:00",
       "reason": "below_technical_score"
     },
-    "SAVE.PA": {
-      "rejected_at": "2026-12-13T08:45:19.038479+01:00",
-      "expires_at": "2026-12-14T08:45:19.038479+01:00",
-      "reason": "below_probability_or_lower_bound"
-    },
-    "SBMO.AS": {
-      "rejected_at": "2026-12-13T08:45:19.042731+01:00",
-      "expires_at": "2026-12-14T08:45:19.042731+01:00",
-      "reason": "below_technical_score"
-    },
-    "SBT.PA": {
-      "rejected_at": "2026-12-13T08:45:19.050157+01:00",
-      "expires_at": "2026-12-14T08:45:19.050157+01:00",
-      "reason": "below_probability_or_lower_bound"
-    },
     "SCANFL.HE": {
       "rejected_at": "2026-12-14T04:01:21.682611+01:00",
       "expires_at": "2027-01-13T04:01:21.682611+01:00",
       "reason": "below_probability_or_lower_bound"
-    },
-    "SCHP.PA": {
-      "rejected_at": "2026-12-13T08:45:19.061446+01:00",
-      "expires_at": "2026-12-14T08:45:19.061446+01:00",
-      "reason": "below_technical_score"
-    },
-    "SCR.PA": {
-      "rejected_at": "2026-12-13T08:45:19.068859+01:00",
-      "expires_at": "2026-12-14T08:45:19.068859+01:00",
-      "reason": "below_probability_or_lower_bound"
-    },
-    "SDG.PA": {
-      "rejected_at": "2026-12-13T08:45:19.076480+01:00",
-      "expires_at": "2026-12-14T08:45:19.076480+01:00",
-      "reason": "below_probability_or_lower_bound"
-    },
-    "SEM.LS": {
-      "rejected_at": "2026-12-13T08:45:19.083941+01:00",
-      "expires_at": "2026-12-14T08:45:19.083941+01:00",
-      "reason": "below_probability_or_lower_bound"
-    },
-    "SFPI.PA": {
-      "rejected_at": "2026-12-13T08:45:19.091500+01:00",
-      "expires_at": "2026-12-14T08:45:19.091500+01:00",
-      "reason": "below_probability_or_lower_bound"
-    },
-    "SHELL.AS": {
-      "rejected_at": "2026-12-13T08:45:19.098987+01:00",
-      "expires_at": "2026-12-14T08:45:19.098987+01:00",
-      "reason": "below_probability_or_lower_bound"
-    },
-    "SHUR.BR": {
-      "rejected_at": "2026-12-13T08:45:19.103022+01:00",
-      "expires_at": "2026-12-14T08:45:19.103022+01:00",
-      "reason": "below_technical_score"
-    },
-    "SIFG.AS": {
-      "rejected_at": "2026-12-13T08:45:19.106979+01:00",
-      "expires_at": "2026-12-14T08:45:19.106979+01:00",
-      "reason": "below_technical_score"
     },
     "SIILI.HE": {
       "rejected_at": "2026-12-14T04:01:21.688285+01:00",
       "expires_at": "2027-01-13T04:01:21.688285+01:00",
       "reason": "below_technical_score"
     },
-    "SIP.BR": {
-      "rejected_at": "2026-12-13T08:45:19.118011+01:00",
-      "expires_at": "2026-12-14T08:45:19.118011+01:00",
-      "reason": "below_probability_or_lower_bound"
-    },
     "SITOWS.HE": {
       "rejected_at": "2026-12-14T08:01:17.094456+01:00",
       "expires_at": "2027-01-13T08:01:17.094456+01:00",
-      "reason": "below_technical_score"
-    },
-    "SK.PA": {
-      "rejected_at": "2026-12-13T08:45:19.129575+01:00",
-      "expires_at": "2026-12-14T08:45:19.129575+01:00",
-      "reason": "below_probability_or_lower_bound"
-    },
-    "SLBEN.LS": {
-      "rejected_at": "2026-12-13T08:45:19.134467+01:00",
-      "expires_at": "2026-12-14T08:45:19.134467+01:00",
-      "reason": "below_technical_score"
-    },
-    "SLIGR.AS": {
-      "rejected_at": "2026-12-13T08:45:19.299532+01:00",
-      "expires_at": "2026-12-14T08:45:19.299532+01:00",
-      "reason": "below_technical_score"
-    },
-    "SMCP.PA": {
-      "rejected_at": "2026-12-13T08:45:19.303509+01:00",
-      "expires_at": "2026-12-14T08:45:19.303509+01:00",
-      "reason": "below_technical_score"
-    },
-    "SNC.LS": {
-      "rejected_at": "2026-12-13T08:45:19.307424+01:00",
-      "expires_at": "2026-12-14T08:45:19.307424+01:00",
-      "reason": "below_technical_score"
-    },
-    "SOI.PA": {
-      "rejected_at": "2026-12-13T08:45:19.311301+01:00",
-      "expires_at": "2026-12-14T08:45:19.311301+01:00",
-      "reason": "below_technical_score"
-    },
-    "SOLB.BR": {
-      "rejected_at": "2026-12-13T08:45:19.315191+01:00",
-      "expires_at": "2026-12-14T08:45:19.315191+01:00",
-      "reason": "below_technical_score"
-    },
-    "SOLV.BR": {
-      "rejected_at": "2026-12-13T08:45:19.319115+01:00",
-      "expires_at": "2026-12-14T08:45:19.319115+01:00",
-      "reason": "below_technical_score"
-    },
-    "SON.LS": {
-      "rejected_at": "2026-12-13T08:45:19.326996+01:00",
-      "expires_at": "2026-12-14T08:45:19.326996+01:00",
-      "reason": "below_min_net_gain"
-    },
-    "SOP.PA": {
-      "rejected_at": "2026-12-13T08:45:19.335644+01:00",
-      "expires_at": "2026-12-14T08:45:19.335644+01:00",
-      "reason": "below_probability_or_lower_bound"
-    },
-    "SPIE.PA": {
-      "rejected_at": "2026-12-13T08:45:19.344068+01:00",
-      "expires_at": "2026-12-14T08:45:19.344068+01:00",
-      "reason": "below_probability_or_lower_bound"
-    },
-    "SRV1V.HE": {
-      "rejected_at": "2026-12-13T08:45:19.351279+01:00",
-      "expires_at": "2026-12-14T08:45:19.351279+01:00",
-      "reason": "below_probability_or_lower_bound"
-    },
-    "SSH1V.HE": {
-      "rejected_at": "2026-12-13T08:45:19.355154+01:00",
-      "expires_at": "2026-12-14T08:45:19.355154+01:00",
       "reason": "below_technical_score"
     },
     "STEAV.HE": {
@@ -2063,49 +593,9 @@
       "expires_at": "2027-01-13T04:01:21.705163+01:00",
       "reason": "below_technical_score"
     },
-    "STF.PA": {
-      "rejected_at": "2026-12-13T08:45:19.370066+01:00",
-      "expires_at": "2026-12-14T08:45:19.370066+01:00",
-      "reason": "below_probability_or_lower_bound"
-    },
-    "STLAP.PA": {
-      "rejected_at": "2026-12-13T08:45:19.373975+01:00",
-      "expires_at": "2026-12-14T08:45:19.373975+01:00",
-      "reason": "below_technical_score"
-    },
-    "STMPA.PA": {
-      "rejected_at": "2026-12-13T08:45:19.377855+01:00",
-      "expires_at": "2026-12-14T08:45:19.377855+01:00",
-      "reason": "below_technical_score"
-    },
-    "SU.PA": {
-      "rejected_at": "2026-12-13T08:45:19.381897+01:00",
-      "expires_at": "2026-12-14T08:45:19.381897+01:00",
-      "reason": "below_technical_score"
-    },
-    "SW.PA": {
-      "rejected_at": "2026-12-13T08:45:19.389244+01:00",
-      "expires_at": "2026-12-14T08:45:19.389244+01:00",
-      "reason": "below_probability_or_lower_bound"
-    },
-    "SWP.PA": {
-      "rejected_at": "2026-12-13T08:45:19.396580+01:00",
-      "expires_at": "2026-12-14T08:45:19.396580+01:00",
-      "reason": "below_probability_or_lower_bound"
-    },
-    "SYENS.BR": {
-      "rejected_at": "2026-12-13T08:45:19.403847+01:00",
-      "expires_at": "2026-12-14T08:45:19.403847+01:00",
-      "reason": "below_probability_or_lower_bound"
-    },
     "TAALA.HE": {
       "rejected_at": "2026-12-14T04:01:21.715069+01:00",
       "expires_at": "2027-01-13T04:01:21.715069+01:00",
-      "reason": "below_probability_or_lower_bound"
-    },
-    "TE.PA": {
-      "rejected_at": "2026-12-13T08:45:19.418308+01:00",
-      "expires_at": "2026-12-14T08:45:19.418308+01:00",
       "reason": "below_probability_or_lower_bound"
     },
     "TEF.MC": {
@@ -2118,59 +608,9 @@
       "expires_at": "2027-01-13T04:01:21.726777+01:00",
       "reason": "below_technical_score"
     },
-    "TEP.PA": {
-      "rejected_at": "2026-12-13T08:45:19.429929+01:00",
-      "expires_at": "2026-12-14T08:45:19.429929+01:00",
-      "reason": "below_technical_score"
-    },
-    "TESB.BR": {
-      "rejected_at": "2026-12-13T08:45:19.433776+01:00",
-      "expires_at": "2026-12-14T08:45:19.433776+01:00",
-      "reason": "below_technical_score"
-    },
-    "TEXF.BR": {
-      "rejected_at": "2026-12-13T08:45:19.437659+01:00",
-      "expires_at": "2026-12-14T08:45:19.437659+01:00",
-      "reason": "below_technical_score"
-    },
-    "TFF.PA": {
-      "rejected_at": "2026-12-13T08:45:19.441542+01:00",
-      "expires_at": "2026-12-14T08:45:19.441542+01:00",
-      "reason": "below_technical_score"
-    },
-    "THEON.AS": {
-      "rejected_at": "2026-12-13T08:45:19.445428+01:00",
-      "expires_at": "2026-12-14T08:45:19.445428+01:00",
-      "reason": "below_technical_score"
-    },
-    "THEP.PA": {
-      "rejected_at": "2026-12-13T08:45:19.452698+01:00",
-      "expires_at": "2026-12-14T08:45:19.452698+01:00",
-      "reason": "below_probability_or_lower_bound"
-    },
     "TIETO.HE": {
       "rejected_at": "2026-12-14T04:01:21.732364+01:00",
       "expires_at": "2027-01-13T04:01:21.732364+01:00",
-      "reason": "below_technical_score"
-    },
-    "TINC.BR": {
-      "rejected_at": "2026-12-13T08:45:19.460343+01:00",
-      "expires_at": "2026-12-14T08:45:19.460343+01:00",
-      "reason": "below_technical_score"
-    },
-    "TITC.BR": {
-      "rejected_at": "2026-12-13T08:45:19.464196+01:00",
-      "expires_at": "2026-12-14T08:45:19.464196+01:00",
-      "reason": "below_technical_score"
-    },
-    "TKO.PA": {
-      "rejected_at": "2026-12-13T08:45:19.468082+01:00",
-      "expires_at": "2026-12-14T08:45:19.468082+01:00",
-      "reason": "below_technical_score"
-    },
-    "TLT1V.HE": {
-      "rejected_at": "2026-12-13T08:45:19.471763+01:00",
-      "expires_at": "2026-12-14T08:45:19.471763+01:00",
       "reason": "below_technical_score"
     },
     "TOKMAN.HE": {
@@ -2178,59 +618,14 @@
       "expires_at": "2027-01-13T04:01:21.738009+01:00",
       "reason": "below_technical_score"
     },
-    "TOM2.AS": {
-      "rejected_at": "2026-12-13T08:45:19.479424+01:00",
-      "expires_at": "2026-12-14T08:45:19.479424+01:00",
-      "reason": "below_technical_score"
-    },
-    "TRI.PA": {
-      "rejected_at": "2026-12-13T08:45:19.486718+01:00",
-      "expires_at": "2026-12-14T08:45:19.486718+01:00",
-      "reason": "below_probability_or_lower_bound"
-    },
-    "TRIO.AS": {
-      "rejected_at": "2026-12-13T08:45:19.493741+01:00",
-      "expires_at": "2026-12-14T08:45:19.493741+01:00",
-      "reason": "below_probability_or_lower_bound"
-    },
     "TTALO.HE": {
       "rejected_at": "2026-12-14T04:01:21.743633+01:00",
       "expires_at": "2027-01-13T04:01:21.743633+01:00",
       "reason": "below_technical_score"
     },
-    "TUB.BR": {
-      "rejected_at": "2026-12-13T08:45:19.505034+01:00",
-      "expires_at": "2026-12-14T08:45:19.505034+01:00",
-      "reason": "below_probability_or_lower_bound"
-    },
-    "TWEKA.AS": {
-      "rejected_at": "2026-12-13T08:45:19.512286+01:00",
-      "expires_at": "2026-12-14T08:45:19.512286+01:00",
-      "reason": "below_probability_or_lower_bound"
-    },
     "TYRES.HE": {
       "rejected_at": "2026-12-14T08:01:17.099750+01:00",
       "expires_at": "2027-01-13T08:01:17.099750+01:00",
-      "reason": "below_probability_or_lower_bound"
-    },
-    "UBI.PA": {
-      "rejected_at": "2026-12-13T08:45:19.527428+01:00",
-      "expires_at": "2026-12-14T08:45:19.527428+01:00",
-      "reason": "below_probability_or_lower_bound"
-    },
-    "UMG.AS": {
-      "rejected_at": "2026-12-13T08:45:19.535421+01:00",
-      "expires_at": "2026-12-14T08:45:19.535421+01:00",
-      "reason": "below_probability_or_lower_bound"
-    },
-    "UMI.BR": {
-      "rejected_at": "2026-12-13T08:45:19.539411+01:00",
-      "expires_at": "2026-12-14T08:45:19.539411+01:00",
-      "reason": "below_technical_score"
-    },
-    "UNA.AS": {
-      "rejected_at": "2026-12-13T08:45:19.546691+01:00",
-      "expires_at": "2026-12-14T08:45:19.546691+01:00",
       "reason": "below_probability_or_lower_bound"
     },
     "UNI.MC": {
@@ -2243,16 +638,6 @@
       "expires_at": "2027-01-13T08:01:17.105095+01:00",
       "reason": "below_probability_or_lower_bound"
     },
-    "URW.PA": {
-      "rejected_at": "2026-12-13T08:45:19.565048+01:00",
-      "expires_at": "2026-12-14T08:45:19.565048+01:00",
-      "reason": "below_technical_score"
-    },
-    "VAC.PA": {
-      "rejected_at": "2026-12-13T08:45:19.657519+01:00",
-      "expires_at": "2026-12-14T08:45:19.657519+01:00",
-      "reason": "below_technical_score"
-    },
     "VAIAS.HE": {
       "rejected_at": "2026-12-14T04:01:21.784261+01:00",
       "expires_at": "2027-01-13T04:01:21.784261+01:00",
@@ -2263,105 +648,10 @@
       "expires_at": "2027-01-13T04:01:21.794322+01:00",
       "reason": "below_probability_or_lower_bound"
     },
-    "VAN.BR": {
-      "rejected_at": "2026-12-13T08:45:19.679045+01:00",
-      "expires_at": "2026-12-14T08:45:19.679045+01:00",
-      "reason": "below_probability_or_lower_bound"
-    },
-    "VCT.PA": {
-      "rejected_at": "2026-12-13T08:45:19.682950+01:00",
-      "expires_at": "2026-12-14T08:45:19.682950+01:00",
-      "reason": "below_technical_score"
-    },
     "VERK.HE": {
       "rejected_at": "2026-12-14T08:01:17.110468+01:00",
       "expires_at": "2027-01-13T08:01:17.110468+01:00",
       "reason": "below_probability_or_lower_bound"
-    },
-    "VETO.PA": {
-      "rejected_at": "2026-12-13T08:45:19.697330+01:00",
-      "expires_at": "2026-12-14T08:45:19.697330+01:00",
-      "reason": "below_probability_or_lower_bound"
-    },
-    "VIE.PA": {
-      "rejected_at": "2026-12-13T08:45:19.701328+01:00",
-      "expires_at": "2026-12-14T08:45:19.701328+01:00",
-      "reason": "below_technical_score"
-    },
-    "VIO.BR": {
-      "rejected_at": "2026-12-13T08:45:19.705169+01:00",
-      "expires_at": "2026-12-14T08:45:19.705169+01:00",
-      "reason": "below_technical_score"
-    },
-    "VIV.PA": {
-      "rejected_at": "2026-12-13T08:45:19.708978+01:00",
-      "expires_at": "2026-12-14T08:45:19.708978+01:00",
-      "reason": "below_technical_score"
-    },
-    "VK.PA": {
-      "rejected_at": "2026-12-13T08:45:19.712797+01:00",
-      "expires_at": "2026-12-14T08:45:19.712797+01:00",
-      "reason": "below_technical_score"
-    },
-    "VLA.PA": {
-      "rejected_at": "2026-12-13T08:45:19.716623+01:00",
-      "expires_at": "2026-12-14T08:45:19.716623+01:00",
-      "reason": "below_technical_score"
-    },
-    "VLK.AS": {
-      "rejected_at": "2026-12-13T08:45:19.720484+01:00",
-      "expires_at": "2026-12-14T08:45:19.720484+01:00",
-      "reason": "below_technical_score"
-    },
-    "VLTSA.PA": {
-      "rejected_at": "2026-12-13T08:45:19.724372+01:00",
-      "expires_at": "2026-12-14T08:45:19.724372+01:00",
-      "reason": "below_technical_score"
-    },
-    "VPK.AS": {
-      "rejected_at": "2026-12-13T08:45:19.728248+01:00",
-      "expires_at": "2026-12-14T08:45:19.728248+01:00",
-      "reason": "below_technical_score"
-    },
-    "VTA.AS": {
-      "rejected_at": "2026-12-13T08:45:19.736193+01:00",
-      "expires_at": "2026-12-14T08:45:19.736193+01:00",
-      "reason": "below_probability_or_lower_bound"
-    },
-    "VU.PA": {
-      "rejected_at": "2026-12-13T08:45:19.740616+01:00",
-      "expires_at": "2026-12-14T08:45:19.740616+01:00",
-      "reason": "below_technical_score"
-    },
-    "WAGA.PA": {
-      "rejected_at": "2026-12-13T08:45:19.744562+01:00",
-      "expires_at": "2026-12-14T08:45:19.744562+01:00",
-      "reason": "below_technical_score"
-    },
-    "WAVE.PA": {
-      "rejected_at": "2026-12-13T08:45:19.748586+01:00",
-      "expires_at": "2026-12-14T08:45:19.748586+01:00",
-      "reason": "below_technical_score"
-    },
-    "WEB.BR": {
-      "rejected_at": "2026-12-13T08:45:19.752597+01:00",
-      "expires_at": "2026-12-14T08:45:19.752597+01:00",
-      "reason": "below_technical_score"
-    },
-    "WEHB.BR": {
-      "rejected_at": "2026-12-13T08:45:19.760033+01:00",
-      "expires_at": "2026-12-14T08:45:19.760033+01:00",
-      "reason": "below_probability_or_lower_bound"
-    },
-    "WHA.AS": {
-      "rejected_at": "2026-12-13T08:45:19.764057+01:00",
-      "expires_at": "2026-12-14T08:45:19.764057+01:00",
-      "reason": "below_technical_score"
-    },
-    "WKL.AS": {
-      "rejected_at": "2026-12-13T08:45:19.767917+01:00",
-      "expires_at": "2026-12-14T08:45:19.767917+01:00",
-      "reason": "below_technical_score"
     },
     "WRT1V.HE": {
       "rejected_at": "2026-12-14T04:01:21.809892+01:00",
@@ -2373,25 +663,10 @@
       "expires_at": "2027-01-13T04:01:21.819741+01:00",
       "reason": "below_probability_or_lower_bound"
     },
-    "XFAB.PA": {
-      "rejected_at": "2026-12-13T08:45:19.782608+01:00",
-      "expires_at": "2026-12-14T08:45:19.782608+01:00",
-      "reason": "below_technical_score"
-    },
-    "XIOR.BR": {
-      "rejected_at": "2026-12-13T08:45:19.789832+01:00",
-      "expires_at": "2026-12-14T08:45:19.789832+01:00",
-      "reason": "below_probability_or_lower_bound"
-    },
     "YIT.HE": {
       "rejected_at": "2026-12-14T04:01:21.829856+01:00",
       "expires_at": "2027-01-13T04:01:21.829856+01:00",
       "reason": "below_probability_or_lower_bound"
-    },
-    "BGO.PA": {
-      "rejected_at": "2026-12-13T08:45:16.264593+01:00",
-      "expires_at": "2026-12-14T08:45:16.264593+01:00",
-      "reason": "below_technical_score"
     }
   }
 }
