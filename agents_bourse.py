@@ -35,6 +35,7 @@ logging.basicConfig(level=os.getenv("LOG_LEVEL", "INFO").upper(), format="%(asct
 
 MEMORY_FILE = ROOT / "memoire_alertes.json"
 STATE_FILE = ROOT / f"etat_scan_progression_shard{os.getenv('SHARD', '0')}.json"
+STATUS_FILE = ROOT / "derniere_execution.json"
 CACHE_FILE = ROOT / "cache_bourse.sqlite3"
 try:
     CACHE_TTL_HOURS = max(1, min(48, int(os.getenv("CACHE_TTL_HEURES", "48"))))
@@ -149,6 +150,7 @@ def cache_connection():
     return conn
 
 HISTORY_REFRESH_HOURS = env_float("HISTORY_REFRESH_HOURS", 3.0, 0.25)
+HISTORY_MAX_AGE_DAYS = env_int("HISTORY_MAX_AGE_DAYS", 14, 1)
 
 def _parquet_cache_key(tickers, period, start):
     key_src = "|".join(sorted(tickers)) + f"|{period}|{start}"
@@ -276,6 +278,18 @@ def get_cached_isin_source(ticker):
     try:
         row = conn.execute("SELECT source FROM isin_registry WHERE ticker=?", (ticker.upper(),)).fetchone()
         return str(row[0]) if row else ""
+    finally:
+        conn.close()
+
+def _save_fundamental_cache(ticker, info):
+    """Réécrit les fondamentaux en SQLite (utilisé après enrichissement par Aandelenpagina)."""
+    conn = cache_connection()
+    try:
+        payload = json.dumps(info, ensure_ascii=False, default=str)
+        conn.execute("INSERT INTO fundamentals(ticker, fetched_at, payload) VALUES(?, ?, ?) ON CONFLICT(ticker) DO UPDATE SET fetched_at=excluded.fetched_at, payload=excluded.payload", (ticker, time.time(), payload))
+        conn.commit()
+    except (TypeError, ValueError, sqlite3.Error) as exc:
+        LOG.debug("Cache fondamentaux KO %s : %s", ticker, type(exc).__name__)
     finally:
         conn.close()
 
@@ -639,6 +653,35 @@ def clean_history(frame):
     h = h[~h.index.duplicated(keep="last")].sort_index()
     return h
 
+def _detect_split(cached_frame, delta):
+    """Détecte une discontinuité de prix qui ressemble à un split."""
+    if cached_frame is None or delta is None or cached_frame.empty or delta.empty:
+        return False
+    try:
+        last_cached = float(cached_frame["Close"].iloc[-1])
+        first_new = float(delta["Close"].iloc[0])
+        if last_cached <= 0 or first_new <= 0:
+            return False
+        ratio = last_cached / first_new
+        return ratio > 1.7 or ratio < 0.6
+    except Exception:
+        return False
+
+def _history_is_stale(frame, max_age_days=None):
+    """Vrai si la dernière barre est plus vieille que max_age_days (jours)."""
+    if max_age_days is None:
+        max_age_days = HISTORY_MAX_AGE_DAYS
+    if frame is None or frame.empty:
+        return True
+    try:
+        last_idx = pd.Timestamp(frame.index[-1])
+        if last_idx.tzinfo is not None:
+            last_idx = last_idx.tz_localize(None)
+        age = pd.Timestamp.now() - last_idx
+        return age.days > max_age_days
+    except Exception:
+        return False
+
 def indicators(h):
     h = clean_history(h)
     if len(h) < 210:
@@ -727,6 +770,9 @@ def pea_eligible(info):
 POSITIVE_NEWS = {"upgrade", "upgraded", "raises guidance", "record revenue", "record profit", "beats estimates", "beat estimates", "contract win", "new contract", "approval", "approved", "partnership", "acquisition", "buyback", "dividend increase", "hausse", "relèvement", "relève", "contrat", "gagne", "approbation", "bénéfice record", "résultats supérieurs", "croissance", "partenariat"}
 NEGATIVE_NEWS = {"downgrade", "downgraded", "cuts guidance", "misses estimates", "missed estimates", "profit warning", "warning", "investigation", "lawsuit", "fine", "recall", "bankruptcy", "default", "debt restructuring", "dilution", "layoffs", "baisse", "abaissement", "avertissement", "enquête", "amende", "rappel", "faillite", "défaut", "perte", "retrait", "licenciement"}
 
+def _term_in_text(term, text):
+    return re.search(rf"(?<!\w){re.escape(term)}(?!\w)", text) is not None
+
 def news_sentiment(articles):
     now_ts = time.time()
     weighted = total = 0.0
@@ -741,8 +787,8 @@ def news_sentiment(articles):
             continue
         seen.add(key)
         text = (title + " " + str(article.get("summary") or "")).lower()
-        pos = sum(1 for term in POSITIVE_NEWS if term in text)
-        neg = sum(1 for term in NEGATIVE_NEWS if term in text)
+        pos = sum(1 for term in POSITIVE_NEWS if _term_in_text(term, text))
+        neg = sum(1 for term in NEGATIVE_NEWS if _term_in_text(term, text))
         raw = (pos - neg) / max(1, pos + neg)
         if raw == 0:
             continue
@@ -1144,19 +1190,17 @@ def download_histories(tickers):
                                 start_date = (min(starts) - pd.Timedelta(days=8)).date().isoformat()
                             else:
                                 period_or_start = "1mo"
-                        
                         cached_raw = _load_parquet_cache(batch, period_or_start, start_date)
                         if cached_raw is not None:
                             raw = cached_raw
                             count("parquet_cache_hits")
                         else:
                             if mode == "initial" or period_or_start == "1mo":
-                                raw = yf.download(batch, period=period_or_start, interval="1d", auto_adjust=True, group_by="ticker", threads=True, progress=False)
+                                raw = yf.download(batch, period=period_or_start, interval="1d", auto_adjust=True, group_by="ticker", threads=CFG.yahoo_max_workers, progress=False)
                             else:
-                                raw = yf.download(batch, start=start_date, interval="1d", auto_adjust=True, group_by="ticker", threads=True, progress=False)
+                                raw = yf.download(batch, start=start_date, interval="1d", auto_adjust=True, group_by="ticker", threads=CFG.yahoo_max_workers, progress=False)
                             if raw is not None and not raw.empty:
                                 _save_parquet_cache(batch, period_or_start, start_date, raw)
-                        
                         if raw is not None and not raw.empty:
                             break
                         last_error_type = "réponse vide"
@@ -1169,12 +1213,10 @@ def download_histories(tickers):
                             open_yahoo_circuit(f"historiques: {last_error_type}: {exc}")
                             break
                         LOG.warning("Échec Yahoo historique %s lot %d/%d (tentative %d/%d) : %s", mode, batch_index + 1, len(batches), attempt + 1, max_retries, last_error_type)
-                
                 if raw is None or raw.empty:
                     LOG.warning("Historiques %s lot %d/%d définitivement échoués après %d tentatives (%s). Passage au lot suivant.", mode, batch_index + 1, len(batches), max_retries, last_error_type)
                     missing.extend(batch)
                     continue
-                
                 attempted += len(batch)
                 for ticker in batch:
                     try:
@@ -1190,6 +1232,24 @@ def download_histories(tickers):
                             result[ticker] = cached_frames[ticker]
                             missing.append(ticker)
                             count("history_incremental_empty")
+                            continue
+                        if ticker in cached_frames and _detect_split(cached_frames[ticker], delta):
+                            LOG.warning("%s : split détecté (cached=%.2f, new=%.2f), re-téléchargement complet", ticker, float(cached_frames[ticker]["Close"].iloc[-1]), float(delta["Close"].iloc[0]))
+                            try:
+                                wait_for_yahoo_request(f"historiques split {ticker}")
+                                raw_full = yf.download(ticker, period="2y", interval="1d", auto_adjust=True, threads=CFG.yahoo_max_workers, progress=False)
+                                if raw_full is not None and not raw_full.empty:
+                                    part_full = raw_full[ticker] if isinstance(raw_full.columns, pd.MultiIndex) else raw_full
+                                    full = clean_history(part_full)
+                                    if len(full) >= 210:
+                                        result[ticker] = full
+                                        save_cached_history(conn, ticker, full)
+                                        cached_frames[ticker] = full
+                                        count("history_split_redownload")
+                                        continue
+                            except Exception:
+                                LOG.exception("%s : re-téléchargement complet après split impossible", ticker)
+                            missing.append(ticker)
                             continue
                         if ticker in cached_frames:
                             merged = pd.concat([cached_frames[ticker], delta]).sort_index()
@@ -1224,12 +1284,17 @@ def get_short_description(summary):
 
 def format_alerts(alerts):
     lines = []
+    today = now().strftime("%Y-%m-%d")
     for a in alerts:
         name_isin = f"Pépite : {a['name']}"
         if a['isin']:
             name_isin += f" ({a['isin']})"
         lines.append(name_isin)
+        lines.append(f"Ticker : {a['ticker']} | Date : {today}")
         lines.append(f"Prix d'entrée : {a['price']:.2f} € | Prix max d'entrée : {a['max_entry']:.2f} € | Sortie à : {a['exit_price']:.2f} €")
+        stop_price = a['price'] * (1 - a['stop_pct'] / 100)
+        stop_loss_eur = a['price'] * quantity_for(a['price']) * (a['stop_pct'] / 100)
+        lines.append(f"Stop : {stop_price:.2f} € (-{a['stop_pct']:.1f}%) | Perte max ~{stop_loss_eur:.2f} €")
         lines.append(f"Gain après taxe/impôt : {a['net_gain']:.2f} € ({a['net_pct']:.1f}%)")
         lines.append(f"Score : {a['score']}/100 | Chance d'atteindre la cible : {a['p_win']*100:.1f}%")
         news_score = float(a.get("news_score", 0.0))
@@ -1348,7 +1413,6 @@ def parse_args():
     return p.parse_args()
 
 def _safe_symbol(symbol):
-    """Doit rester identique à collect_market_data.safe_symbol et suivi._safe_symbol."""
     return re.sub(r"[^A-Za-z0-9._=^+-]", "_", symbol)
 
 def _shard_filter(tickers, shard, total_shards):
@@ -1423,9 +1487,7 @@ def run_scan(args):
             if cursor >= len(candidates):
                 cursor = 0
             remaining_candidates = candidates[cursor:]
-            
             remaining_candidates = _shard_filter(remaining_candidates, args.shard, args.total_shards)
-            
             total_available = len(remaining_candidates)
             run_limit = args.limit if args.limit is not None else total_available
             run_limit = max(1, run_limit)
@@ -1483,7 +1545,14 @@ def run_scan(args):
                 LOG.warning("Deadline atteinte pendant l'analyse du lot %d/%d", batch_no, total_batches)
                 retry_all.extend(t for t, _ in history_items[history_index:])
                 break
+            if ticker.upper() in rejection_memory:
+                count("rejection_memory_skipped")
+                continue
             analysed_tickers.add(ticker)
+            if _history_is_stale(h):
+                count("history_stale")
+                remember_rejection(rejected_this_run, ticker, "history_stale")
+                continue
             ind = indicators(h)
             if not ind:
                 count("no_indicators")
@@ -1570,7 +1639,21 @@ def run_scan(args):
                 try:
                     from suivi import enregistrer_alerte
                     for c in top_alerts:
-                        enregistrer_alerte({"ticker": c["ticker"], "nom": c["name"], "isin": c["isin"] or "Inconnu", "date_alerte": sent_at, "prix_actuel": c["price"], "prix_cible": c["exit_price"], "prix_stop": c["price"] * (1 - c["stop_pct"] / 100), "prix_achat_max": c["max_entry"], "horizon": CFG.horizon, "strategie": "explosif", "duree_estimee_seances": 15})
+                        enregistrer_alerte({
+                            "ticker": c["ticker"],
+                            "nom": c["name"],
+                            "isin": c["isin"] or "Inconnu",
+                            "date_alerte": sent_at,
+                            "prix_actuel": c["price"],
+                            "prix_cible": c["exit_price"],
+                            "prix_stop": c["price"] * (1 - c["stop_pct"] / 100),
+                            "prix_achat_max": c["max_entry"],
+                            "horizon": CFG.horizon,
+                            "strategie": "explosif",
+                            "duree_estimee_seances": 15,
+                            "p_win": c["p_win"],
+                            "p_low": c["p_low"],
+                        })
                 except Exception as exc:
                     LOG.exception("Alerte envoyée mais suivi non enregistré : %s", type(exc).__name__)
             else:
