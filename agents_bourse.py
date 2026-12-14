@@ -342,7 +342,7 @@ class Config:
     target_min_pct: float = env_float("CIBLE_MIN_PCT", 5.0, 0)
     tickers_per_run: int = env_int("TICKERS_PAR_RUN", 100000, 1)
     batch_size: int = min(500, env_int("TAILLE_LOT_TELECHARGEMENT", 25, 10))
-    runtime_minutes: int = env_int("DUREE_MAX_MINUTES", 60, 1)
+    runtime_minutes: int = env_int("DUREE_MAX_MINUTES", 170, 1)
     safety_seconds: int = env_int("MARGE_SECURITE_SECONDES", 90, 0)
     screener_workers: int = 1
     yahoo_max_workers: int = env_int("YAHOO_MAX_WORKERS", 10, 1)
@@ -1131,15 +1131,18 @@ def download_histories(tickers):
                         start_date = None
                         if mode == "incremental":
                             starts = [pd.Timestamp(cached_frames[t].index[-1]).tz_localize(None) for t in batch if t in cached_frames and len(cached_frames[t])]
-                            start_date = (min(starts) - pd.Timedelta(days=8)).date().isoformat()
+                            if starts:
+                                start_date = (min(starts) - pd.Timedelta(days=8)).date().isoformat()
+                            else:
+                                period_or_start = "1mo"
                         
                         cached_raw = _load_parquet_cache(batch, period_or_start, start_date)
                         if cached_raw is not None:
                             raw = cached_raw
                             count("parquet_cache_hits")
                         else:
-                            if mode == "initial":
-                                raw = yf.download(batch, period="2y", interval="1d", auto_adjust=True, group_by="ticker", threads=True, max_workers=CFG.yahoo_max_workers, progress=False)
+                            if mode == "initial" or period_or_start == "1mo":
+                                raw = yf.download(batch, period=period_or_start, interval="1d", auto_adjust=True, group_by="ticker", threads=True, max_workers=CFG.yahoo_max_workers, progress=False)
                             else:
                                 raw = yf.download(batch, start=start_date, interval="1d", auto_adjust=True, group_by="ticker", threads=True, max_workers=CFG.yahoo_max_workers, progress=False)
                             if raw is not None and not raw.empty:
@@ -1157,13 +1160,12 @@ def download_histories(tickers):
                             open_yahoo_circuit(f"historiques: {last_error_type}: {exc}")
                             break
                         LOG.warning("Échec Yahoo historique %s lot %d/%d (tentative %d/%d) : %s", mode, batch_index + 1, len(batches), attempt + 1, max_retries, last_error_type)
+                
                 if raw is None or raw.empty:
-                    if not rate_limited:
-                        YAHOO_CIRCUIT_OPEN = True
-                    LOG.warning("Historiques %s lot %d/%d définitivement échoués après %d tentatives (%s)", mode, batch_index + 1, len(batches), max_retries, last_error_type)
+                    LOG.warning("Historiques %s lot %d/%d définitivement échoués après %d tentatives (%s). Passage au lot suivant.", mode, batch_index + 1, len(batches), max_retries, last_error_type)
                     missing.extend(batch)
-                    missing.extend(t for later in batches[batch_index + 1:] for t in later)
-                    break
+                    continue  # <--- CORRECTION CRITIQUE : on continue au lieu d'arrêter le shard
+                
                 attempted += len(batch)
                 for ticker in batch:
                     try:
