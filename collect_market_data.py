@@ -116,6 +116,7 @@ def verify_review_tickers(symbols, limit):
     promoted = []
     unresolved = []
     rejected = {}
+    incomplete = set()
     isin_updates = {}
     isin_lookup_updates = {}
     registry, lookup_cache = bp._load_isin_memory()
@@ -146,14 +147,17 @@ def verify_review_tickers(symbols, limit):
                 continue
             if not quote_type or not currency:
                 unresolved.append(symbol)
+                incomplete.add(symbol)
                 continue
             try:
                 price = float(info.get("currentPrice") or info.get("regularMarketPrice") or info.get("regularMarketPreviousClose"))
             except (TypeError, ValueError):
                 unresolved.append(symbol)
+                incomplete.add(symbol)
                 continue
             if not math.isfinite(price):
                 unresolved.append(symbol)
+                incomplete.add(symbol)
                 continue
             if not (bp.CFG.price_min <= price <= bp.CFG.price_max):
                 rejected[symbol] = ("prix_hors_plage", "")
@@ -161,6 +165,7 @@ def verify_review_tickers(symbols, limit):
             daily_value = bp._quote_daily_value_eur(info)
             if daily_value is None:
                 unresolved.append(symbol)
+                incomplete.add(symbol)
                 continue
             if daily_value < bp.CFG.prefilter_daily_value:
                 rejected[symbol] = ("liquidite_sous_seuil", "")
@@ -171,15 +176,16 @@ def verify_review_tickers(symbols, limit):
                 market_cap = None
             if market_cap is None or not math.isfinite(market_cap):
                 unresolved.append(symbol)
+                incomplete.add(symbol)
                 continue
             if market_cap < bp.CFG.min_market_cap:
                 rejected[symbol] = ("capitalisation_sous_seuil", "")
                 continue
             spread = bp._quote_spread_pct(info)
             if spread is None:
-                unresolved.append(symbol)
-                continue
-            if spread > bp.CFG.max_spread_pct:
+                # Option B : le spread inconnu ne bloque plus. On continue.
+                bp.count("spread_unknown_in_review")
+            elif spread > bp.CFG.max_spread_pct:
                 rejected[symbol] = ("spread_trop_eleve", "")
                 continue
             isin, source = bp._isin_for_quote(info, symbol, registry, lookup_cache)
@@ -190,6 +196,7 @@ def verify_review_tickers(symbols, limit):
                     isin_lookup_updates[(symbol, exchange)] = ("", "confirmed_missing", 30 * 86400)
                 else:
                     unresolved.append(symbol)
+                    incomplete.add(symbol)
                     status = source.replace("referentiel_", "")
                     isin_lookup_updates[(symbol, exchange)] = ("", status, 6 * 3600)
                 continue
@@ -205,7 +212,7 @@ def verify_review_tickers(symbols, limit):
     bp._record_trash_many(rejected)
     bp._save_isin_many(isin_updates)
     bp._save_isin_lookup_many(isin_lookup_updates)
-    return list(dict.fromkeys(promoted)), list(dict.fromkeys(unresolved)), checked, len(rejected)
+    return list(dict.fromkeys(promoted)), list(dict.fromkeys(unresolved)), checked, len(rejected), incomplete
 
 def export_cumulative_cache(output):
     primary_dir = output / "histories"
@@ -475,17 +482,21 @@ def main():
     review_queue = _shard_filter(review_queue, args.shard, args.total_shards)
     review_limit = max(1, int(os.getenv("VERIFICATION_MAX_PAR_RUN", "500")))
     review_batch = review_queue[:review_limit]
-    review_promoted, review_unresolved, review_checked, review_rejected = verify_review_tickers(review_batch, review_limit)
+    review_promoted, review_unresolved, review_checked, review_rejected, review_incomplete = verify_review_tickers(review_batch, review_limit)
     review_attempts = state.get("review_attempts", {}) if isinstance(state.get("review_attempts"), dict) else {}
     new_unresolved = []
     extra_trash = {}
     for sym in review_unresolved:
-        cnt = int(review_attempts.get(sym, 0)) + 1
-        if cnt >= 3:
-            extra_trash[sym] = ("donnees_introuvables_3_tentatives", "")
-            LOG.info("Titre %s rejeté définitivement après 3 tentatives de vérification", sym)
+        if sym in review_incomplete:
+            cnt = int(review_attempts.get(sym, 0)) + 1
+            if cnt >= 3:
+                extra_trash[sym] = ("donnees_introuvables_3_tentatives", "")
+                LOG.info("Titre %s rejeté définitivement après 3 réponses incomplètes", sym)
+            else:
+                review_attempts[sym] = cnt
+                new_unresolved.append(sym)
         else:
-            review_attempts[sym] = cnt
+            # Panne Yahoo ou timeout : on ne compte pas de tentative
             new_unresolved.append(sym)
     if extra_trash:
         bp._record_trash_many(extra_trash)
@@ -493,7 +504,7 @@ def main():
     state["a_verifier"] = list(dict.fromkeys(review_queue[review_limit:] + new_unresolved))
     if review_promoted:
         state["candidats"] = list(dict.fromkeys([str(x).upper() for x in state.get("candidats", [])] + review_promoted))
-    state["verification_stats"] = {"dans_file_au_debut": len(review_queue), "verifies_ce_run": review_checked, "promus_ce_run": len(review_promoted), "rejetes_confirmes_ce_run": review_rejected + len(extra_trash), "restants": len(state["a_verifier"])}
+    state["verification_stats"] = {"dans_file_au_debut": len(review_queue), "verifies_ce_run": review_checked, "promus_ce_run": len(review_promoted), "rejetes_confirmes_ce_run": review_rejected + len(extra_trash), "restants": len(state["a_verifier"]), "incomplete_responses": len(review_incomplete)}
     LOG.info("Vérification des titres inconnus : %d dans la file, %d contrôlés, %d promus, %d rejets (dont %d après 3 tentatives), %d encore en attente", len(review_queue), review_checked, len(review_promoted), review_rejected + len(extra_trash), len(extra_trash), len(state["a_verifier"]))
     if phase == "primary" and next_cursor >= len(primary) and not failed and secondary and time.monotonic() < bp.DEADLINE and not bp.yahoo_circuit_is_open():
         phase = "secondary"
