@@ -1,0 +1,27 @@
+{
+  "run_at": "2026-12-16T00:06:11.231740+01:00",
+  "heure_paris": "2026-12-16T00:06:11.231758+01:00",
+  "duration_s": 9.54,
+  "n_candidates": 483,
+  "n_histories": 483,
+  "historiques_recus": 483,
+  "n_scored": 0,
+  "n_alerts": 0,
+  "stats": {
+    "below_technical_score": 258,
+    "below_probability_or_lower_bound": 225
+  },
+  "errors": {},
+  "alerts": [],
+  "config": {
+    "tax_rate": 0.19,
+    "commission_rate": 0.0034999999999999996,
+    "horizon": 30,
+    "simulations": 5000,
+    "block_size": 5,
+    "target_pct": 0.0,
+    "stop_atr": 2.0,
+    "probability_min": 0.0,
+    "lower_bound_min": 0.4
+  }
+}
