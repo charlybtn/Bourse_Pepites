@@ -1,7 +1,7 @@
 {
   "version": 3,
   "cree_le": "2026-12-15T23:03:29.092755+01:00",
-  "curseur": 25,
+  "curseur": 44,
   "candidats": [
     "A3M.MC",
     "AD.AS",
@@ -40784,5 +40784,5 @@
     "duplicate_isin": 0,
     "spread_unknown_promoted": 774
   },
-  "mis_a_jour": "2026-12-15T23:05:10.491187+01:00"
+  "mis_a_jour": "2026-12-15T23:07:18.775820+01:00"
 }
