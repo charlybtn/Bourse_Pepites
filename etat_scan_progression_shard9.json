@@ -1,7 +1,7 @@
 {
   "version": 3,
   "cree_le": "2026-12-15T23:24:20.847715+01:00",
-  "curseur": 25,
+  "curseur": 37,
   "candidats": [
     "ABN.AS",
     "ACKB.BR",
@@ -41,7 +41,9 @@
     "VAIAS.HE",
     "YIT.HE"
   ],
-  "a_reessayer": [],
+  "a_reessayer": [
+    "SENSO.HE"
+  ],
   "a_verifier": [
     "0007H.PA",
     "0093N.PA",
@@ -41316,5 +41318,5 @@
     "duplicate_isin": 0,
     "spread_unknown_promoted": 819
   },
-  "mis_a_jour": "2026-12-15T23:27:45.791930+01:00"
+  "mis_a_jour": "2026-12-15T23:29:09.657982+01:00"
 }
