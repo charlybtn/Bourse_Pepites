@@ -117,7 +117,7 @@ def test_memory_workflow_is_manual_and_not_github_scheduled():
     assert "timeout-minutes: 185" in source
     assert "--max-runtime 170" in source
     assert "matrix:" in source
-    assert "shard: [0, 1, 2, 3, 4, 5, 6, 7]" in source
+    assert "shard: [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11]" in source
     assert "SHARD:" in source
 
 
