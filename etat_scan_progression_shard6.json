@@ -1,7 +1,7 @@
 {
   "version": 3,
   "cree_le": "2026-12-15T23:03:05.852000+01:00",
-  "curseur": 25,
+  "curseur": 38,
   "candidats": [
     "ABNX.PA",
     "ACOMO.AS",
@@ -3504,7 +3504,7 @@
     "duplicate_isin": 0,
     "spread_unknown_promoted": 760
   },
-  "mis_a_jour": "2026-12-16T00:05:51.575157+01:00",
+  "mis_a_jour": "2026-12-16T00:05:53.063088+01:00",
   "review_attempts": {
     "0007H.PA": 1,
     "013A.SG": 1,
