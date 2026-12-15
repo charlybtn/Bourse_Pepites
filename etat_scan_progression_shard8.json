@@ -1,7 +1,7 @@
 {
   "version": 3,
   "cree_le": "2026-12-15T23:23:45.380247+01:00",
-  "curseur": 58,
+  "curseur": 25,
   "candidats": [
     "ALBBV.HE",
     "ALM.MC",
@@ -52,7 +52,6 @@
     "SCYR.MC",
     "SHUR.BR",
     "TYRES.HE",
-    "VALUE.AS",
     "VCT.PA",
     "VERK.HE",
     "VID.MC",
@@ -3553,7 +3552,7 @@
     "duplicate_isin": 0,
     "spread_unknown_promoted": 806
   },
-  "mis_a_jour": "2026-12-16T00:04:57.410948+01:00",
+  "mis_a_jour": "2026-12-16T00:05:53.130919+01:00",
   "review_attempts": {
     "00XJ.HM": 1,
     "0AAL.IL": 1,
