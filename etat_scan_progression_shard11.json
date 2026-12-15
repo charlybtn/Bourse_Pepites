@@ -1,7 +1,7 @@
 {
   "version": 3,
   "cree_le": "2026-12-15T23:23:44.493620+01:00",
-  "curseur": 25,
+  "curseur": 50,
   "candidats": [
     "74SW.PA",
     "AALB.AS",
@@ -62,7 +62,9 @@
     "VIV.PA",
     "VTA.AS"
   ],
-  "a_reessayer": [],
+  "a_reessayer": [
+    "IQMX.HE"
+  ],
   "a_verifier": [
     "0007H.PA",
     "0093N.PA",
@@ -42168,5 +42170,5 @@
     "duplicate_isin": 0,
     "spread_unknown_promoted": 806
   },
-  "mis_a_jour": "2026-12-15T23:26:05.042392+01:00"
+  "mis_a_jour": "2026-12-15T23:27:45.172900+01:00"
 }
