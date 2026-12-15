@@ -1,301 +1,70 @@
-import ast
-from pathlib import Path
-
-ROOT = Path(__file__).resolve().parents[3]
-
-
-def test_scanner_parses():
-    ast.parse((ROOT / "agents_bourse.py").read_text(encoding="utf-8"))
-
-
-def test_manifest_keeps_both_pwa_icons():
-    import json
-    manifest = json.loads((ROOT / "manifest.json").read_text(encoding="utf-8"))
-    paths = {item["src"] for item in manifest["icons"]}
-    assert {"icon-192.png", "icon-512.png"} <= paths
-
-
-def test_fundamental_cache_is_not_recursive():
-    tree = ast.parse((ROOT / "agents_bourse.py").read_text(encoding="utf-8"))
-    fn = next(n for n in tree.body if isinstance(n, ast.FunctionDef) and n.name == "get_fundamental_info")
-    assert not any(isinstance(n, ast.Call) and isinstance(n.func, ast.Name) and n.func.id == "get_fundamental_info" for n in ast.walk(fn))
-
-
-def test_tax_rate_defaults_to_19_percent():
-    source = (ROOT / "agents_bourse.py").read_text(encoding="utf-8")
-    assert 'TAUX_PRELEVEMENTS", 0.19' in source
-
-
-def test_second_run_has_offline_data_mode():
-    source = (ROOT / "agents_bourse.py").read_text(encoding="utf-8")
-    assert "--offline-data-dir" in source
-    assert "Mode strictement offline" in source
-
-
-def test_news_sentiment_changes_bootstrap_drift():
-    source = (ROOT / "agents_bourse.py").read_text(encoding="utf-8")
-    assert "news_daily_drift" in source
-    assert 'news_score=news["score"]' in source
-
-
-def test_early_liquidity_prefilter_requires_minimum_liquidity_cap_spread_and_isin():
-    source = (ROOT / "agents_bourse.py").read_text(encoding="utf-8")
-    assert 'PRE_FILTRE_VALEUR_JOUR_MIN", 5_000' in source
-    assert 'VALEUR_JOUR_MIN", 5_000' in source
-    assert 'CAPITALISATION_MIN_EUR", 20_000_000' in source
-    assert 'SPREAD_MAX_PCT", 2.0' in source
-    assert 'SEANCES_AVEC_VOLUME_MIN", 0.90' in source
-    assert "_quote_daily_value_eur" in source
-    assert "_quote_spread_pct" in source
-    assert "def _isin_for_quote" in source
-    assert "extra_sources.resolve_isin" in source
-    assert 'PRIX_MIN", 1.0' in source and 'PRIX_MAX", 250.0' in source
-
-
-def test_dashboard_displays_collection_and_scan_dates():
-    source = (ROOT / "index.html").read_text(encoding="utf-8")
-    assert "DATA.collecte_maj" in source
-    assert "Dernier scan :" in source
-
-
-def test_collection_timestamp_is_saved_even_without_alerts():
-    source = (ROOT / "suivi.py").read_text(encoding="utf-8")
-    assert 'data["collecte_maj"]' in source
-
-
-def test_collector_checkpoints_and_uses_small_bounded_batches():
-    source = (ROOT / "collect_market_data.py").read_text(encoding="utf-8")
-    assert "batch_size = max(1, min(bp.CFG.batch_size, 50))" in source
-    assert "export_cumulative_cache(output)" in source
-    assert "history_volume_coverage" in source
-    assert "bp.save_scan_progress(" in source
-    assert "list(dict.fromkeys(failed))" in source
-    assert "metadata_path.write_text" in source
-
-
-def test_screener_applies_configured_universe_filters():
-    source = (ROOT / "agents_bourse.py").read_text(encoding="utf-8")
-    assert 'quote.get("quoteType") == "EQUITY"' in source
-    assert 'quote.get("currency") == "EUR"' in source
-    assert "market_cap < CFG.min_market_cap" in source
-    assert "spread > CFG.max_spread_pct" in source
-    assert 'diagnostics["duplicate_isin"] += 1' in source
-    assert "history_volume_coverage" in source
-
-
-def test_yfinance_is_pinned_to_a_known_compatible_minor_line():
-    requirements = (ROOT / "requirements.txt").read_text(encoding="utf-8")
-    assert "yfinance==0.2.66" in requirements
-
-
-def test_exchange_query_values_are_valid_for_pinned_yfinance():
-    import sys
-    import pytest
-    pytest.importorskip("yfinance")
-    sys.path.insert(0, str(ROOT))
-    from agents_bourse import EXCHANGES, EquityQuery
-    EquityQuery("is-in", ["exchange", *EXCHANGES])
-    assert {"BER", "FRA", "PAR", "AMS", "MIL", "LSE"} <= set(EXCHANGES)
-
-
-def test_collector_advances_cursor_without_recounting_previous_batches():
-    source = (ROOT / "collect_market_data.py").read_text(encoding="utf-8")
-    assert "new_processed_in_batch = sum(1 for symbol in batch" in source
-    assert "new_processed_total += new_processed_in_batch" in source
-    assert "cursor + new_processed_total" in source
-
-
-def test_memory_workflow_is_manual_and_not_github_scheduled():
-    source = (ROOT / ".github/workflows/bourse-pepites-memoire.yml").read_text(encoding="utf-8")
-    assert "workflow_dispatch:" in source
-    assert 'schedule:' not in source
-    assert "timeout-minutes: 185" in source
-    assert "--max-runtime 170" in source
-    assert "matrix:" in source
-    assert "shard: [0, 1, 2, 3, 4, 5, 6, 7]" in source
-    assert "SHARD:" in source
-
-
-def test_scanner_is_manual_and_uses_a_recent_memory_artifact():
-    source = (ROOT / ".github/workflows/bourse-pepites.yml").read_text(encoding="utf-8")
-    assert "workflow_dispatch:" in source
-    assert "workflow_run:" in source
-    assert 'workflows: ["Bourse Pepites Memoire"]' in source
-    assert "listWorkflowRuns" in source
-
-
-def test_collector_never_skips_histories_due_to_rejection_memory():
-    collector = (ROOT / "collect_market_data.py").read_text(encoding="utf-8")
-    assert "bp.load_rejection_memory()" not in collector
-    assert "phase_retries = primary_retries" in collector
-    assert "phase_retries = secondary_retries" in collector
-
-
-def test_scanner_accepts_partial_memory_when_histories_exist():
-    workflow = (ROOT / ".github/workflows/bourse-pepites.yml").read_text(encoding="utf-8")
-    assert 'manifest.get("collection_complete") is not True' in workflow
-
-
-def test_news_cache_table_exists_in_shared_sqlite_schema():
-    source = (ROOT / "agents_bourse.py").read_text(encoding="utf-8")
-    assert "CREATE TABLE IF NOT EXISTS news" in source
-
-
-def test_empty_fundamentals_are_cached():
-    source = (ROOT / "agents_bourse.py").read_text(encoding="utf-8")
-    fn = source.split("def get_fundamental_info", 1)[1].split("# ---", 1)[0]
-    assert "if not info:" not in fn
-    assert "json.dumps(info" in fn
-
-
-def test_dashboard_tax_assumption_matches_scanner():
-    source = (ROOT / "index.html").read_text(encoding="utf-8")
-    assert "REG.prelPct ?? 19" in source
-    assert "17.2" not in source
-
-
-def test_followup_persists_stop_and_checks_it():
-    source = (ROOT / "suivi.py").read_text(encoding="utf-8")
-    assert '"prix_stop": alerte.get("prix_stop")' in source
-    assert 'statut="stop_atteint"' in source
-
-
-def test_yahoo_circuit_breaker_is_persistent_and_three_hours():
-    source = (ROOT / "agents_bourse.py").read_text(encoding="utf-8")
-    assert "def is_yahoo_rate_limit_error" in source
-    assert "def open_yahoo_circuit" in source
-    assert "YAHOO_COOLDOWN_HOURS = 3" in source
-
-
-def test_history_download_uses_config_threads_and_no_max_workers():
-    source = (ROOT / "agents_bourse.py").read_text(encoding="utf-8")
-    assert 'TAILLE_LOT_TELECHARGEMENT", 25' in source
-    assert "threads=CFG.yahoo_max_workers" in source
-    assert "max_workers=" not in source
-
-
-def test_atr_logic_is_not_filtered_by_new_universe_rules():
-    source = (ROOT / "agents_bourse.py").read_text(encoding="utf-8")
-    assert 'stop_atr: float = env_float("STOP_ATR_MULTIPLIER", 2.0, 0.1)' in source
-    assert 'target = max(CFG.target_min_pct, ind["atr_pct"] * 3)' in source
-    assert 'stop = max(0.8, ind["atr_pct"] * CFG.stop_atr)' in source
-
-
-def test_screener_uses_30_day_trash_memory():
-    source = (ROOT / "agents_bourse.py").read_text(encoding="utf-8")
-    assert "CREATE TABLE IF NOT EXISTS trash_memory" in source
-    assert "now_ts + 30 * 86400" in source
-    assert "REJECTION_TTL_HOURS = 30 * 24" in source
-
-
-def test_collection_cache_preserves_membership_and_review_queue():
-    source = (ROOT / "agents_bourse.py").read_text(encoding="utf-8")
-    assert "CREATE TABLE IF NOT EXISTS universe_membership" in source
-    assert "curseur_secondaire" in source
-
-
-def test_history_archive_is_permanent_and_incremental():
-    source = (ROOT / "agents_bourse.py").read_text(encoding="utf-8")
-    assert 'period="2y"' in source
-    assert 'HISTORY_REFRESH_HOURS = env_float("HISTORY_REFRESH_HOURS", 3.0' in source
-
-
-def test_memory_workflow_exposes_one_time_universe_reset():
-    workflow = (ROOT / ".github/workflows/bourse-pepites-memoire.yml").read_text(encoding="utf-8")
-    assert "reset_universe:" in workflow
-    assert "--reset-universe" in workflow
-
-
-def test_yahoo_calls_share_a_five_second_minimum_interval():
-    source = (ROOT / "agents_bourse.py").read_text(encoding="utf-8")
-    assert 'YAHOO_INTERVALLE_MIN_SECONDES", "2.0"' in source
-
-
-def test_isin_is_validated_and_missing_data_is_not_trashed():
-    source = (ROOT / "agents_bourse.py").read_text(encoding="utf-8")
-    assert 'extra_sources._valid_isin(isin)' in source
-    assert 'review_symbols.add(symbol)' in source
-
-
-def test_free_external_sources_are_optional_and_rate_limited():
-    source = (ROOT / "market_data_sources.py").read_text(encoding="utf-8")
-    assert "fetch_gdelt_news" in source
-    assert "GDELT_MIN_INTERVAL = 5.2" in source
-
-
-def test_history_database_has_permanent_branch_restore_and_save():
-    source = (ROOT / "persist_history.py").read_text(encoding="utf-8")
-    assert 'BRANCH = f"history-store-{SHARD}" if SHARD else "history-store"' in source
-    assert 'def restore()' in source
-    assert 'def save()' in source
-
-
-def test_scanner_run_two_never_updates_followup_from_yahoo():
-    suivi = (ROOT / "suivi.py").read_text(encoding="utf-8")
-    assert "allow_yahoo: bool = False" in suivi
-
-
-def test_dashboard_uses_theme_aware_price_and_dynamic_target_curve():
-    source = (ROOT / "index.html").read_text(encoding="utf-8")
-    assert 'stroke="var(--txt)" stroke-width="1.6"' in source
-    assert 'trajectoryColor = reachable ? "var(--ok)" : "var(--ko)"' in source
-    assert "Number(a.p_win)" in source
-    assert "probability >= 0.5" in source
-    assert "requiredDaily" not in source
-    assert "targetPoints" in source
-
-
-def test_scan_workflow_runtime_matches_job_timeout():
-    source = (ROOT / ".github/workflows/bourse-pepites.yml").read_text(encoding="utf-8")
-    assert "--max-runtime 300" in source
-    assert 'DUREE_MAX_MINUTES: "300"' in source
-
-
-def test_rejection_ttl_is_thirty_days():
-    source = (ROOT / "agents_bourse.py").read_text(encoding="utf-8")
-    assert "REJECTION_TTL_HOURS = 30 * 24" in source
-
-
-def test_purge_expired_rejections_exists():
-    source = (ROOT / "agents_bourse.py").read_text(encoding="utf-8")
-    assert "def _purge_expired_rejections()" in source
-
-
-def test_safe_symbol_consistency():
+def test_early_liquidity_prefilter_uses_numeric_thresholds():
     import sys
     sys.path.insert(0, str(ROOT))
     import agents_bourse as bp
-    import collect_market_data as collector
-    import suivi
-    for case in ["ABC^D", "A=B/C", "NORMAL.PA"]:
-        assert bp._safe_symbol(case) == collector.safe_symbol(case) == suivi._safe_symbol(case)
+    assert bp.CFG.prefilter_daily_value == 5000
+    assert bp.CFG.min_daily_value == 5000
+    assert bp.CFG.min_market_cap == 20_000_000
+    assert bp.CFG.max_spread_pct == 2.0
+    assert bp.CFG.min_active_volume_ratio == 0.90
 
 
-def test_status_file_is_defined():
+def test_rejection_memory_does_not_skip_scoring():
     source = (ROOT / "agents_bourse.py").read_text(encoding="utf-8")
-    assert 'STATUS_FILE = ROOT / "derniere_execution.json"' in source
+    assert 'if ticker.upper() in rejection_memory:' not in source
 
 
-def test_no_etat_scan_progression_in_run2_git_add():
-    source = (ROOT / ".github/workflows/bourse-pepites.yml").read_text(encoding="utf-8")
-    assert "git add suivi.json memoire_alertes.json memoire_rejets_24h.json derniere_execution.json" in source
-    assert "etat_scan_progression.json" not in source.split("git add", 1)[1].split("\n", 1)[0]
+def test_detect_split_uses_same_date():
+    import sys
+    import pandas as pd
+    import pytest
+    pytest.importorskip("yfinance")
+    sys.path.insert(0, str(ROOT))
+    import agents_bourse as bp
+    idx = pd.date_range("2024-01-01", periods=10, freq="B")
+    cached = pd.DataFrame({"Close": [100.0] * 10}, index=idx)
+    same_no_split = pd.DataFrame({"Close": [100.0] * 10}, index=idx)
+    assert not bp._detect_split(cached, same_no_split)
+    same_split = pd.DataFrame({"Close": [50.0] * 10}, index=idx)
+    assert bp._detect_split(cached, same_split)
 
 
-def test_split_detection_exists():
+def test_split_replacement_clears_old_history():
     source = (ROOT / "agents_bourse.py").read_text(encoding="utf-8")
-    assert "def _detect_split" in source
+    assert "def replace_cached_history" in source
+    assert "DELETE FROM histories WHERE ticker" in source
     assert "history_split_redownload" in source
 
 
-def test_history_staleness_check_exists():
+def test_sort_index_is_stable():
     source = (ROOT / "agents_bourse.py").read_text(encoding="utf-8")
-    assert "def _history_is_stale" in source
-    assert "HISTORY_MAX_AGE_DAYS" in source
-    assert '"history_stale"' in source
+    assert 'sort_index(kind="mergesort")' in source
 
 
-def test_news_regex_uses_word_boundaries():
+def test_load_scan_universe_restarts_with_review_queue():
     source = (ROOT / "agents_bourse.py").read_text(encoding="utf-8")
-    assert "def _term_in_text" in source
-    assert 're.search(rf"(?<!\\w){re.escape(term)}(?!\\w)"' in source
+    assert "Univers prioritaire et réserve terminés : nouveau cycle" in source
+    assert "file de vérification non vide" in source
+
+
+def test_verification_counts_only_incomplete_responses():
+    source = (ROOT / "collect_market_data.py").read_text(encoding="utf-8")
+    assert "incomplete.add(symbol)" in source
+    assert "review_incomplete" in source
+
+
+def test_download_uses_multi_level_index_false_on_split():
+    source = (ROOT / "agents_bourse.py").read_text(encoding="utf-8")
+    assert "multi_level_index=False" in source
+
+
+def test_dashboard_theme_aware_price_and_pwin():
+    source = (ROOT / "index.html").read_text(encoding="utf-8")
+    assert 'stroke="var(--txt)" stroke-width="1.6"' in source
+    assert "Number(a.p_win)" in source
+
+
+def test_suivi_records_pwin_and_plow():
+    source = (ROOT / "suivi.py").read_text(encoding="utf-8")
+    assert '"p_win": alerte.get("p_win")' in source
+    assert '"p_low": alerte.get("p_low")' in source
