@@ -392,7 +392,12 @@ CFG = Config()
 if CFG.price_min >= CFG.price_max:
     raise ValueError("PRIX_MIN doit être inférieur à PRIX_MAX")
 
-EXCHANGES = ["BER", "DUS", "FRA", "HAM", "GER", "MUN", "STU", "VIE", "BRU", "TAL", "MCE", "HEL", "PAR", "AQS", "IOB", "LSE", "ATH", "ISE", "MIL", "LIT", "RIS", "AMS", "LIS"]
+EXCHANGES = [
+    "BER", "DUS", "FRA", "HAM", "GER", "MUN", "STU",
+    "VIE", "BRU", "TAL", "MCE", "HEL", "PAR",
+    "AQS", "IOB", "LSE", "ATH", "ISE", "MIL", "LIT", "RIS", "AMS", "LIS",
+    "BUD", "BVB", "CPH", "EBS", "OSL", "PRA", "STO", "WSE", "ZAG",
+]
 PEA_COUNTRIES = {"france", "germany", "netherlands", "italy", "spain", "belgium", "portugal", "ireland", "luxembourg", "finland", "austria", "greece", "sweden", "denmark", "poland", "czech republic", "czechia", "hungary", "romania", "bulgaria", "croatia", "slovakia", "slovenia", "estonia", "latvia", "lithuania", "malta", "cyprus", "norway", "iceland", "liechtenstein"}
 
 def atomic_json(path, data):
