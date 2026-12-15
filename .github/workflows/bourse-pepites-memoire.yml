@@ -23,7 +23,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        shard: [0, 1, 2, 3, 4, 5, 6, 7]
+        shard: [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11]
     env:
       SHARD: ${{ matrix.shard }}
     steps:
@@ -64,13 +64,13 @@ jobs:
         continue-on-error: true
         run: pytest -q .github/workflows/tests
 
-      - name: Collecter (shard ${{ matrix.shard }}/8)
+      - name: Collecter (shard ${{ matrix.shard }}/12)
         run: |
           args=()
           if [ "$RESET_UNIVERSE" = "true" ]; then
             args+=(--reset-universe)
           fi
-          python collect_market_data.py --output-dir pipeline_data --max-runtime 170 --shard ${{ matrix.shard }} --total-shards 8 "${args[@]}"
+          python collect_market_data.py --output-dir pipeline_data --max-runtime 170 --shard ${{ matrix.shard }} --total-shards 12 "${args[@]}"
         env:
           RESET_UNIVERSE: ${{ inputs.reset_universe || 'false' }}
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
@@ -179,7 +179,7 @@ jobs:
         with:
           python-version: "3.12"
 
-      - name: Telecharger les 8 shards
+      - name: Telecharger les 12 shards
         uses: actions/download-artifact@v4
         with:
           pattern: bourse-pepites-shard-*
@@ -208,7 +208,7 @@ jobs:
           merged_metadata = {}
           all_manifests = []
           total_secondary = 0
-          primary_files = []  # (csv_file, isin, rank)
+          primary_files = []
 
           for shard_dir in sorted(SHARDS_ROOT.glob("bourse-pepites-shard-*")):
               manifest_path = shard_dir / "manifest.json"
@@ -223,7 +223,6 @@ jobs:
                       shard_metadata = {}
               merged_metadata.update(shard_metadata)
 
-              # Mapping safe_symbol -> (isin, rank) depuis les métadonnées du shard
               safe_to_meta = {}
               for symbol, meta in shard_metadata.items():
                   if not isinstance(meta, dict):
@@ -249,7 +248,7 @@ jobs:
                   shutil.copy2(csv_file, OUT / "histories_secondary" / csv_file.name)
                   total_secondary += 1
 
-          seen_isin = {}  # isin -> (csv_file, rank)
+          seen_isin = {}
           no_isin_files = []
           duplicate_isin_removed = 0
 
@@ -285,7 +284,7 @@ jobs:
           total_processed = sum(int(m.get("tickers_processed", 0)) for m in all_manifests)
           total_requested = sum(int(m.get("tickers_requested", 0)) for m in all_manifests)
           all_complete = (
-              len(all_manifests) == 8
+              len(all_manifests) == 12
               and all(m.get("primary_collection_complete") is True for m in all_manifests)
           )
           total_failed = sum(int(m.get("failed_or_pending", 0)) for m in all_manifests)
