@@ -1,7 +1,7 @@
 {
   "version": 3,
   "cree_le": "2026-12-15T23:23:44.493620+01:00",
-  "curseur": 50,
+  "curseur": 58,
   "candidats": [
     "74SW.PA",
     "AALB.AS",
@@ -42170,5 +42170,5 @@
     "duplicate_isin": 0,
     "spread_unknown_promoted": 806
   },
-  "mis_a_jour": "2026-12-15T23:27:45.172900+01:00"
+  "mis_a_jour": "2026-12-15T23:28:49.711556+01:00"
 }
