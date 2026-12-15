@@ -155,7 +155,11 @@ def _history_for_ticker(ticker, offline_data_dir, cache_db):
     return None
 
 
-def actualiser_suivi(offline_data_dir=None, cache_db=None, allow_yahoo=False):
+def actualiser_suivi(
+    offline_data_dir: Path | None = None,
+    cache_db: Path | None = None,
+    allow_yahoo: bool = False,
+):
     data, sha = _read()
     alertes = data.get("alertes", [])
     if not alertes:
