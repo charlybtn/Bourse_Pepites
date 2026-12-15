@@ -1,7 +1,7 @@
 {
   "version": 3,
   "cree_le": "2026-12-15T23:24:22.493972+01:00",
-  "curseur": 34,
+  "curseur": 25,
   "candidats": [
     "AC.PA",
     "ADOC.PA",
@@ -21,10 +21,8 @@
     "IBS.LS",
     "JMT.LS",
     "KEMPOWR.HE",
-    "MRL.LS",
     "NDA-FI.HE",
     "OPM.PA",
-    "PAR.PA",
     "PLX.PA",
     "PON1V.HE",
     "PRC.PA",
@@ -3557,7 +3555,7 @@
     "duplicate_isin": 0,
     "spread_unknown_promoted": 819
   },
-  "mis_a_jour": "2026-12-16T00:01:12.603145+01:00",
+  "mis_a_jour": "2026-12-16T00:05:55.126509+01:00",
   "review_attempts": {
     "0A00.IL": 1,
     "0ABE.IL": 1,
