@@ -1,7 +1,7 @@
 {
   "version": 3,
   "cree_le": "2026-12-15T23:03:32.054223+01:00",
-  "curseur": 25,
+  "curseur": 32,
   "candidats": [
     "ABO.BR",
     "ARG.PA",
@@ -40767,5 +40767,5 @@
     "duplicate_isin": 0,
     "spread_unknown_promoted": 773
   },
-  "mis_a_jour": "2026-12-15T23:06:49.216625+01:00"
+  "mis_a_jour": "2026-12-15T23:07:43.966229+01:00"
 }
