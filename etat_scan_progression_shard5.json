@@ -1,7 +1,7 @@
 {
   "version": 3,
   "cree_le": "2026-12-15T23:03:23.873787+01:00",
-  "curseur": 25,
+  "curseur": 39,
   "candidats": [
     "ALNT.MC",
     "BESI.AS",
@@ -43,7 +43,9 @@
     "VIO.BR",
     "VLA.PA"
   ],
-  "a_reessayer": [],
+  "a_reessayer": [
+    "REAKTOR.HE"
+  ],
   "a_verifier": [
     "0007H.PA",
     "0093N.PA",
@@ -41612,5 +41614,5 @@
     "duplicate_isin": 0,
     "spread_unknown_promoted": 760
   },
-  "mis_a_jour": "2026-12-15T23:05:49.176954+01:00"
+  "mis_a_jour": "2026-12-15T23:06:26.196055+01:00"
 }
