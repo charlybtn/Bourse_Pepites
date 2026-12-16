@@ -49,9 +49,7 @@
     "TRIO.AS",
     "TTALO.HE"
   ],
-  "a_reessayer": [
-    "AMG.AS"
-  ],
+  "a_reessayer": [],
   "a_verifier": [
     "XS308781283.DU",
     "XS308862003.DU",
@@ -3447,7 +3445,7 @@
     "duplicate_isin": 0,
     "spread_unknown_promoted": 771
   },
-  "mis_a_jour": "2026-12-16T12:01:30.801491+01:00",
+  "mis_a_jour": "2026-12-16T15:01:25.894098+01:00",
   "review_attempts": {
     "00XR.HM": 1,
     "00XT.HM": 1,
