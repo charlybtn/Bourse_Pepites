@@ -36,9 +36,7 @@
     "WEHB.BR",
     "WRT1V.HE"
   ],
-  "a_reessayer": [
-    "BNP.PA"
-  ],
+  "a_reessayer": [],
   "a_verifier": [
     "DE000LB63W77.SG",
     "DE000LB63W85.SG",
@@ -3549,7 +3547,7 @@
     "duplicate_isin": 0,
     "spread_unknown_promoted": 819
   },
-  "mis_a_jour": "2026-12-16T21:02:06.157864+01:00",
+  "mis_a_jour": "2026-12-17T00:01:18.452033+01:00",
   "review_attempts": {
     "0A00.IL": 2,
     "0ABE.IL": 2,
