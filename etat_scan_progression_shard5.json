@@ -1,7 +1,7 @@
 {
   "version": 3,
   "cree_le": "2026-12-15T23:03:23.873787+01:00",
-  "curseur": 39,
+  "curseur": 40,
   "candidats": [
     "ALNT.MC",
     "BESI.AS",
@@ -3514,7 +3514,7 @@
     "duplicate_isin": 0,
     "spread_unknown_promoted": 760
   },
-  "mis_a_jour": "2026-12-16T09:19:48.938697+01:00",
+  "mis_a_jour": "2026-12-16T12:01:38.579251+01:00",
   "review_attempts": {
     "0A1W.L": 1,
     "0DK7.L": 1,
