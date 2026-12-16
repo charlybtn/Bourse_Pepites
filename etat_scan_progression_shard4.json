@@ -1,7 +1,7 @@
 {
   "version": 3,
   "cree_le": "2026-12-15T23:03:41.630644+01:00",
-  "curseur": 36,
+  "curseur": 25,
   "candidats": [
     "ABI.BR",
     "AI.PA",
@@ -3510,7 +3510,7 @@
     "duplicate_isin": 0,
     "spread_unknown_promoted": 763
   },
-  "mis_a_jour": "2026-12-16T12:25:22.412608+01:00",
+  "mis_a_jour": "2026-12-16T15:02:28.599520+01:00",
   "review_attempts": {
     "04Q.MU": 1,
     "08T.F": 1,
