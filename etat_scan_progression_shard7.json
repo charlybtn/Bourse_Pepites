@@ -1,7 +1,7 @@
 {
   "version": 3,
   "cree_le": "2026-12-15T23:03:18.247970+01:00",
-  "curseur": 25,
+  "curseur": 45,
   "candidats": [
     "ABCA.PA",
     "ABEO.PA",
@@ -3445,7 +3445,7 @@
     "duplicate_isin": 0,
     "spread_unknown_promoted": 771
   },
-  "mis_a_jour": "2026-12-16T06:01:20.958367+01:00",
+  "mis_a_jour": "2026-12-16T06:01:22.818337+01:00",
   "review_attempts": {
     "00XR.HM": 1,
     "00XT.HM": 1,
