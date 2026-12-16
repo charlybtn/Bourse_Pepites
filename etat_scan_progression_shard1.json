@@ -1,7 +1,7 @@
 {
   "version": 3,
   "cree_le": "2026-12-15T23:03:30.390150+01:00",
-  "curseur": 37,
+  "curseur": 25,
   "candidats": [
     "ACA.PA",
     "AIR.PA",
@@ -3513,7 +3513,7 @@
     "duplicate_isin": 0,
     "spread_unknown_promoted": 762
   },
-  "mis_a_jour": "2026-12-16T12:19:43.921117+01:00",
+  "mis_a_jour": "2026-12-16T15:01:25.537116+01:00",
   "review_attempts": {
     "0AA3.L": 1,
     "0AA5.IL": 1,
