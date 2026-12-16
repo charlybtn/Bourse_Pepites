@@ -1,7 +1,7 @@
 {
   "version": 3,
   "cree_le": "2026-12-15T23:03:18.247970+01:00",
-  "curseur": 45,
+  "curseur": 25,
   "candidats": [
     "ABCA.PA",
     "ABEO.PA",
@@ -49,7 +49,9 @@
     "TRIO.AS",
     "TTALO.HE"
   ],
-  "a_reessayer": [],
+  "a_reessayer": [
+    "AMG.AS"
+  ],
   "a_verifier": [
     "P3Q807.MI",
     "P3QAC9.MI",
@@ -3445,7 +3447,7 @@
     "duplicate_isin": 0,
     "spread_unknown_promoted": 771
   },
-  "mis_a_jour": "2026-12-16T06:18:46.282560+01:00",
+  "mis_a_jour": "2026-12-16T09:01:24.451522+01:00",
   "review_attempts": {
     "00XR.HM": 1,
     "00XT.HM": 1,
