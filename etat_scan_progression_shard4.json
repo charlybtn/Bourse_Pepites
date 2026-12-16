@@ -40,9 +40,7 @@
     "WEB.BR",
     "WHA.AS"
   ],
-  "a_reessayer": [
-    "KENDR.AS"
-  ],
+  "a_reessayer": [],
   "a_verifier": [
     "S51438.MI",
     "S51481.MI",
@@ -3514,7 +3512,7 @@
     "duplicate_isin": 0,
     "spread_unknown_promoted": 763
   },
-  "mis_a_jour": "2026-12-16T09:01:30.967412+01:00",
+  "mis_a_jour": "2026-12-16T12:01:45.319408+01:00",
   "review_attempts": {
     "04Q.MU": 1,
     "08T.F": 1,
