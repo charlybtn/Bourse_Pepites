@@ -1,7 +1,7 @@
 {
   "version": 3,
   "cree_le": "2026-12-15T23:24:22.493972+01:00",
-  "curseur": 32,
+  "curseur": 25,
   "candidats": [
     "AC.PA",
     "ADOC.PA",
@@ -3553,7 +3553,7 @@
     "duplicate_isin": 0,
     "spread_unknown_promoted": 819
   },
-  "mis_a_jour": "2026-12-16T06:34:52.190903+01:00",
+  "mis_a_jour": "2026-12-16T09:01:13.848003+01:00",
   "review_attempts": {
     "0A00.IL": 1,
     "0ABE.IL": 1,
