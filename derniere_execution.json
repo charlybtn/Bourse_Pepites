@@ -1,15 +1,15 @@
 {
-  "run_at": "2026-12-16T09:36:03.067760+01:00",
-  "heure_paris": "2026-12-16T09:36:03.067780+01:00",
-  "duration_s": 10.24,
-  "n_candidates": 484,
-  "n_histories": 484,
-  "historiques_recus": 484,
+  "run_at": "2026-12-16T12:38:09.030067+01:00",
+  "heure_paris": "2026-12-16T12:38:09.030085+01:00",
+  "duration_s": 8.15,
+  "n_candidates": 485,
+  "n_histories": 485,
+  "historiques_recus": 485,
   "n_scored": 0,
   "n_alerts": 0,
   "stats": {
     "below_technical_score": 261,
-    "below_probability_or_lower_bound": 223
+    "below_probability_or_lower_bound": 224
   },
   "errors": {},
   "alerts": [],
