@@ -1,7 +1,7 @@
 {
   "version": 3,
   "cree_le": "2026-12-15T23:03:18.085064+01:00",
-  "curseur": 33,
+  "curseur": 25,
   "candidats": [
     "ACS.MC",
     "ALFEN.AS",
@@ -3464,7 +3464,7 @@
     "duplicate_isin": 0,
     "spread_unknown_promoted": 760
   },
-  "mis_a_jour": "2026-12-16T21:17:24.608641+01:00",
+  "mis_a_jour": "2026-12-17T00:01:55.590096+01:00",
   "review_attempts": {
     "00XM.HM": 2,
     "09II.IL": 2,
