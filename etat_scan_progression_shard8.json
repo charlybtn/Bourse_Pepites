@@ -1,7 +1,7 @@
 {
   "version": 3,
   "cree_le": "2026-12-15T23:23:45.380247+01:00",
-  "curseur": 57,
+  "curseur": 25,
   "candidats": [
     "ALBBV.HE",
     "ALM.MC",
@@ -3535,7 +3535,7 @@
     "duplicate_isin": 0,
     "spread_unknown_promoted": 806
   },
-  "mis_a_jour": "2026-12-16T12:37:02.418616+01:00",
+  "mis_a_jour": "2026-12-16T15:01:31.064700+01:00",
   "review_attempts": {
     "00XJ.HM": 1,
     "0AAL.IL": 1,
