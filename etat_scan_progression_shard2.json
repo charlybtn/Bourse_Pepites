@@ -128,18 +128,18 @@
     "XOM2.VI"
   ],
   "a_reessayer": [
-    "ALIEV.PA",
-    "LTMC.VI",
-    "SBLK.AT",
-    "V1NC.DE",
-    "ZT8.DE",
     "0V6.DE",
     "49V.DE",
     "ABVX.VI",
     "ACN.VI",
     "HY9.F",
     "SPCX.VI",
-    "SPX.F"
+    "SPX.F",
+    "ALIEV.PA",
+    "LTMC.VI",
+    "SBLK.AT",
+    "V1NC.DE",
+    "ZT8.DE"
   ],
   "a_verifier": [
     "00XN.HM",
@@ -5280,7 +5280,7 @@
   "universe_generation_id": "20261217T150139-f732d6",
   "universe_discovery_status": "complete",
   "memoire_decouverte": "20261217T150139-f732d6",
-  "mis_a_jour": "2026-12-17T21:02:16.566563+01:00",
+  "mis_a_jour": "2026-12-18T00:02:14.819634+01:00",
   "history_retry": {
     "ALIEV.PA": {
       "attempts": 1,
