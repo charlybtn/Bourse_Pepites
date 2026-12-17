@@ -1,7 +1,7 @@
 {
   "version": 4,
   "cree_le": "2026-12-17T16:00:47.395677+01:00",
-  "curseur": 25,
+  "curseur": 50,
   "candidats": [
     "0L91.IL",
     "0RPV.IL",
@@ -107,7 +107,8 @@
     "YATO.MC"
   ],
   "a_reessayer": [
-    "0RTY.IL"
+    "0RTY.IL",
+    "FJK.F"
   ],
   "a_verifier": [
     "0A1W.L",
@@ -3836,5 +3837,5 @@
   "universe_generation_id": "20261217T150139-f732d6",
   "universe_discovery_status": "incomplete",
   "memoire_decouverte": "20261217T150139-f732d6",
-  "mis_a_jour": "2026-12-17T16:02:13.431520+01:00"
+  "mis_a_jour": "2026-12-17T16:03:21.354944+01:00"
 }
