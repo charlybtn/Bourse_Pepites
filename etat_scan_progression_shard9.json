@@ -5452,7 +5452,7 @@
   "universe_generation_id": "20261217T150139-f732d6",
   "universe_discovery_status": "complete",
   "memoire_decouverte": "20261217T150139-f732d6",
-  "mis_a_jour": "2026-12-17T21:02:09.037796+01:00",
+  "mis_a_jour": "2026-12-17T21:02:12.842748+01:00",
   "history_retry": {
     "0YB0.MU": {
       "attempts": 1,
@@ -32674,13 +32674,13 @@
     "YDX.SG": 1
   },
   "verification_stats": {
-    "dans_file_au_debut": 3394,
-    "verifies_ce_run": 1532,
-    "promus_ce_run": 1,
+    "dans_file_au_debut": 3393,
+    "verifies_ce_run": 0,
+    "promus_ce_run": 0,
     "rejetes_confirmes_ce_run": 0,
     "restants": 3393,
-    "incomplete_responses": 1531,
+    "incomplete_responses": 0,
     "reessais_differes": 3393,
-    "en_attente_de_delai": 1862
+    "en_attente_de_delai": 3393
   }
 }
