@@ -5449,7 +5449,7 @@
   "universe_generation_id": "20261217T150139-f732d6",
   "universe_discovery_status": "complete",
   "memoire_decouverte": "20261217T150139-f732d6",
-  "mis_a_jour": "2026-12-17T21:02:29.817514+01:00",
+  "mis_a_jour": "2026-12-17T21:02:33.834752+01:00",
   "history_retry": {
     "2DG.DE": {
       "attempts": 1,
@@ -32754,13 +32754,13 @@
     "XS359744811.DU": 1
   },
   "verification_stats": {
-    "dans_file_au_debut": 3407,
-    "verifies_ce_run": 1540,
-    "promus_ce_run": 1,
+    "dans_file_au_debut": 3406,
+    "verifies_ce_run": 0,
+    "promus_ce_run": 0,
     "rejetes_confirmes_ce_run": 0,
     "restants": 3406,
-    "incomplete_responses": 1539,
+    "incomplete_responses": 0,
     "reessais_differes": 3406,
-    "en_attente_de_delai": 1867
+    "en_attente_de_delai": 3406
   }
 }
