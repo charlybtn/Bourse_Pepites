@@ -1,7 +1,7 @@
 {
   "version": 4,
   "cree_le": "2026-12-17T16:00:52.294327+01:00",
-  "curseur": 50,
+  "curseur": 75,
   "candidats": [
     "0KVR.IL",
     "0QXR.IL",
@@ -3775,5 +3775,5 @@
   "universe_generation_id": "20261217T150139-f732d6",
   "universe_discovery_status": "incomplete",
   "memoire_decouverte": "20261217T150139-f732d6",
-  "mis_a_jour": "2026-12-17T16:02:32.835742+01:00"
+  "mis_a_jour": "2026-12-17T16:03:18.181063+01:00"
 }
