@@ -1,7 +1,7 @@
 {
   "version": 4,
   "cree_le": "2026-12-17T16:00:50.546768+01:00",
-  "curseur": 25,
+  "curseur": 50,
   "candidats": [
     "1AST.DE",
     "4BD0.F",
@@ -3840,5 +3840,5 @@
   "universe_generation_id": "20261217T150139-f732d6",
   "universe_discovery_status": "incomplete",
   "memoire_decouverte": "20261217T150139-f732d6",
-  "mis_a_jour": "2026-12-17T16:02:10.817439+01:00"
+  "mis_a_jour": "2026-12-17T16:02:41.687603+01:00"
 }
