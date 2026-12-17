@@ -2,6 +2,11 @@ name: Bourse Pepites
 
 on:
   workflow_dispatch:
+    inputs:
+      memory_run_id:
+        description: "Identifiant du run mémoire source (vide = dernier run mémoire terminé de la branche, affiché dans les logs)"
+        required: false
+        type: string
   workflow_run:
     workflows: ["Bourse Pepites Memoire"]
     types: [completed]
@@ -42,7 +47,10 @@ jobs:
               ? context.payload.workflow_run.id
               : null;
 
-            let selectedRunId = triggeredRunId;
+            const manualRunId = context.eventName === "workflow_dispatch"
+              ? String((context.payload.inputs || {}).memory_run_id || "").trim()
+              : "";
+            let selectedRunId = triggeredRunId || (manualRunId ? Number(manualRunId) : null);
             if (!selectedRunId) {
               const waitDeadline = Date.now() + 240 * 60 * 1000;
               let latestRun;
@@ -76,6 +84,7 @@ jobs:
               return;
             }
 
+            core.info(`Run memoire source : ${selectedRunId} (${triggeredRunId ? "declencheur workflow_run" : manualRunId ? "choix manuel" : "dernier run memoire termine"}).`);
             const result = await github.rest.actions.listWorkflowRunArtifacts({
               owner: context.repo.owner,
               repo: context.repo.repo,
