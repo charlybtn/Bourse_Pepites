@@ -1,5 +1,24 @@
 # CHANGELOG — Bourse Pépites
 
+## [2026-12-17] — Découverte unique, reprise exacte, mémoire sécurisée, fusion contrôlée
+
+- Nouveau job `discover-universe` : une seule découverte par cycle, génération `universe_generation_id`, statut complet ou incomplet, reprise par tranche de prix, TTL de 30 jours appliqué aux seules générations complètes. Les shards consomment l'artefact (`--universe-file`) et ne lancent plus le screener ; artefact absent ou invalide = échec sans découverte de secours.
+- Règles de données : type ou devise absents, prix, capitalisation ou volume inconnus vont en vérification avec raison précise ; spread inconnu reste promu ; ISIN facultatif.
+- `collect_market_data.py` : plus aucune mise en poubelle après réponses incomplètes ; délais progressifs (6 h à 72 h) pour les vérifications et les reprises d'historique, avec tentatives, dernière erreur et prochaine date.
+- `persist_history.py` réécrit : branche absente distincte d'une erreur Git, restauration vérifiée, sélection intégrité/complétude/fraîcheur avec fusion transactionnelle, sauvegarde vérifiée et publication atomique, snapshot précédent préservé.
+- `merge_shards.py` : compteurs additionnés, provenance du shard, déduplication ISIN prudente, manifest final (attendus, reçus, fusionnés, manquants, incomplets, doublons, écarts de comptage).
+- Workflows : tests bloquants avant collecte, `YAHOO_MAX_WORKERS=2`, `max-parallel: 12` explicite, compteurs Yahoo dans les manifests ; scanner : entrée `memory_run_id` et run source journalisé.
+- Tests fonctionnels ajoutés (`test_pipeline_robustness.py`).
+- Migration : lancer le run 1 avec `reset_universe=true` une première fois ; les états des shards sont reconstruits depuis la première génération commune.
+
+## [2026-12-16] — ISIN facultatif, documentation alignée sur 12 shards
+
+- L'ISIN n'est plus obligatoire : un titre sans ISIN n'est plus rejeté ni mis en vérification (`screener` et `verify_review_tickers`). La déduplication par ISIN ne s'applique qu'aux titres dont l'ISIN est connu.
+- Documentation (README, AGENTS, CHANGELOG) alignée sur 12 shards et `history-store-0` à `history-store-11`.
+- `REJECTION_TTL_HOURS` porté à 30 jours (`30 * 24`) dans `agents_bourse.py`, conformément à AGENTS.md ; test renommé `test_rejection_ttl_is_thirty_days`.
+- `VERIFICATION_MAX_PAR_RUN` porté de 500 à 2 000 par shard. Cadence Yahoo inchangée (2 s minimum entre appels par shard, un runner et une IP par shard) : le débit par IP ne change pas, seule la durée d'utilisation augmente. L'échéance `--max-runtime 170` arrête proprement la vérification, et le coupe-circuit Yahoo de 3 h reste actif.
+- `persist_history.save()` refuse d'écraser une branche dont le snapshot est plus de deux fois plus gros que la base locale (`FORCE_SNAPSHOT_SAVE=1` pour forcer).
+
 ## [2026-12-14] — Parallélisation étendue à 8 shards
 
 ### Changements majeurs
@@ -58,4 +77,4 @@
 5. Aucun `schedule:` dans les workflows.
 6. Règles ATR à conserver telles quelles.
 7. Le funnel final ne doit pas être assoupli.
-8. L'architecture parallèle (8 shards) requiert de conserver `SHARD` dans l'environnement et de ne pas écraser les branches `history-store-*`.
+8. L'architecture parallèle (12 shards) requiert de conserver `SHARD` dans l'environnement et de ne pas écraser les branches `history-store-*`.
