@@ -1,7 +1,7 @@
 {
   "version": 4,
   "cree_le": "2026-12-17T16:01:11.802510+01:00",
-  "curseur": 179,
+  "curseur": 197,
   "candidats": [
     "0LCR.IL",
     "0MSD.IL",
@@ -209,7 +209,9 @@
     "SB.AT",
     "Y6G0.DE",
     "8FR.DE",
-    "E7S.DE"
+    "E7S.DE",
+    "SPX.DE",
+    "X68.DE"
   ],
   "a_verifier": [
     "0080.DU",
@@ -5523,7 +5525,7 @@
   "universe_generation_id": "20261217T150139-f732d6",
   "universe_discovery_status": "complete",
   "memoire_decouverte": "20261217T150139-f732d6",
-  "mis_a_jour": "2026-12-17T18:32:01.311629+01:00",
+  "mis_a_jour": "2026-12-17T18:33:00.317745+01:00",
   "history_retry": {
     "1OQ0.DE": {
       "attempts": 1,
