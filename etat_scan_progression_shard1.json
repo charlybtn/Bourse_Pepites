@@ -137,7 +137,95 @@
     "ALXIL.PA",
     "APG1L.VS",
     "AVAX.AT",
-    "AXA.F"
+    "AXA.F",
+    "BAS.VI",
+    "BEKB.BR",
+    "BIOSK.AT",
+    "BMAG.VI",
+    "BTLS.BR",
+    "BVB.DE",
+    "CABKA.AS",
+    "COK.DE",
+    "COV.PA",
+    "DEQ.DE",
+    "DHER.DE",
+    "DKUPL.PA",
+    "DTE.DE",
+    "EBRO.MC",
+    "EDEN.VI",
+    "ELIOR.PA",
+    "ENG.MC",
+    "ENI.F",
+    "ENL.F",
+    "EVN.VI",
+    "F3C.DE",
+    "F3M.F",
+    "F3M.SG",
+    "FACC.VI",
+    "FAST.AS",
+    "FLOW.AS",
+    "FTK.F",
+    "GALP.LS",
+    "GPE.PA",
+    "GXI.F",
+    "H6D0.DE",
+    "HCO.PA",
+    "IES.DE",
+    "IXD1.DE",
+    "JUN3.F",
+    "KGX.DE",
+    "KHNZ.F",
+    "KI5.MU",
+    "KSL.HE",
+    "KTN.VI",
+    "LI.PA",
+    "LTP.F",
+    "M1Z.MU",
+    "MODU.HE",
+    "MRL.MC",
+    "MT.AS",
+    "MT.VI",
+    "MUM.DE",
+    "NBA.LS",
+    "NEF.F",
+    "NESTE.HE",
+    "NNO2.VI",
+    "NOKI.VI",
+    "NOVAL.AT",
+    "NVG.LS",
+    "NVV1.F",
+    "OBCK.F",
+    "OUT1V.HE",
+    "PAH3.F",
+    "PCZ.DE",
+    "PEUG.PA",
+    "PROF.AT",
+    "PUM.VI",
+    "PYPL.VI",
+    "R3NK.F",
+    "RAIKV.HE",
+    "RE0.F",
+    "REALCONS.AT",
+    "REMEDY.HE",
+    "REP.DE",
+    "SAMPO.HE",
+    "SANOMA.HE",
+    "SAX.DE",
+    "SDG.PA",
+    "STEAV.HE",
+    "TAALA.HE",
+    "TEEN.VI",
+    "TEP.PA",
+    "TEQ.F",
+    "TKO.PA",
+    "TMV.DE",
+    "TPE.DE",
+    "TRESTATES.AT",
+    "V1NC.F",
+    "VOE.VI",
+    "VOS.DE",
+    "WAGA.PA",
+    "WDP.BR"
   ],
   "a_verifier": [
     "0AA5.IL",
@@ -3782,5 +3870,159 @@
   "universe_generation_id": "20261217T150139-f732d6",
   "universe_discovery_status": "incomplete",
   "memoire_decouverte": "20261217T150139-f732d6",
-  "mis_a_jour": "2026-12-17T16:01:16.203887+01:00"
+  "mis_a_jour": "2026-12-17T16:01:18.838948+01:00",
+  "history_retry": {
+    "0H6I.IL": {
+      "attempts": 1,
+      "last_attempt": "2026-12-17T16:01:17.875517+01:00",
+      "last_error": "historique_indisponible",
+      "next_retry": "2026-12-17T22:01:17.875517+01:00",
+      "status": "history_unavailable_retry"
+    },
+    "0HB4.IL": {
+      "attempts": 1,
+      "last_attempt": "2026-12-17T16:01:17.875546+01:00",
+      "last_error": "historique_indisponible",
+      "next_retry": "2026-12-17T22:01:17.875546+01:00",
+      "status": "history_unavailable_retry"
+    },
+    "0MAN.IL": {
+      "attempts": 1,
+      "last_attempt": "2026-12-17T16:01:17.875553+01:00",
+      "last_error": "historique_indisponible",
+      "next_retry": "2026-12-17T22:01:17.875553+01:00",
+      "status": "history_unavailable_retry"
+    },
+    "0P2N.IL": {
+      "attempts": 1,
+      "last_attempt": "2026-12-17T16:01:17.875557+01:00",
+      "last_error": "historique_indisponible",
+      "next_retry": "2026-12-17T22:01:17.875557+01:00",
+      "status": "history_unavailable_retry"
+    },
+    "1SI.DE": {
+      "attempts": 1,
+      "last_attempt": "2026-12-17T16:01:17.875561+01:00",
+      "last_error": "historique_indisponible",
+      "next_retry": "2026-12-17T22:01:17.875561+01:00",
+      "status": "history_unavailable_retry"
+    },
+    "2HP.F": {
+      "attempts": 1,
+      "last_attempt": "2026-12-17T16:01:17.875565+01:00",
+      "last_error": "historique_indisponible",
+      "next_retry": "2026-12-17T22:01:17.875565+01:00",
+      "status": "history_unavailable_retry"
+    },
+    "A00.DE": {
+      "attempts": 1,
+      "last_attempt": "2026-12-17T16:01:17.875569+01:00",
+      "last_error": "historique_indisponible",
+      "next_retry": "2026-12-17T22:01:17.875569+01:00",
+      "status": "history_unavailable_retry"
+    },
+    "ABT.MI": {
+      "attempts": 1,
+      "last_attempt": "2026-12-17T16:01:17.875572+01:00",
+      "last_error": "historique_indisponible",
+      "next_retry": "2026-12-17T22:01:17.875572+01:00",
+      "status": "history_unavailable_retry"
+    },
+    "ACA.PA": {
+      "attempts": 1,
+      "last_attempt": "2026-12-17T16:01:17.875576+01:00",
+      "last_error": "historique_indisponible",
+      "next_retry": "2026-12-17T22:01:17.875576+01:00",
+      "status": "history_unavailable_retry"
+    },
+    "AEM.AT": {
+      "attempts": 1,
+      "last_attempt": "2026-12-17T16:01:17.875579+01:00",
+      "last_error": "historique_indisponible",
+      "next_retry": "2026-12-17T22:01:17.875579+01:00",
+      "status": "history_unavailable_retry"
+    },
+    "AGR.VI": {
+      "attempts": 1,
+      "last_attempt": "2026-12-17T16:01:17.875583+01:00",
+      "last_error": "historique_indisponible",
+      "next_retry": "2026-12-17T22:01:17.875583+01:00",
+      "status": "history_unavailable_retry"
+    },
+    "ALHOP.PA": {
+      "attempts": 1,
+      "last_attempt": "2026-12-17T16:01:17.875588+01:00",
+      "last_error": "historique_indisponible",
+      "next_retry": "2026-12-17T22:01:17.875588+01:00",
+      "status": "history_unavailable_retry"
+    },
+    "ALI1.F": {
+      "attempts": 1,
+      "last_attempt": "2026-12-17T16:01:17.875592+01:00",
+      "last_error": "historique_indisponible",
+      "next_retry": "2026-12-17T22:01:17.875592+01:00",
+      "status": "history_unavailable_retry"
+    },
+    "ALMRB.PA": {
+      "attempts": 1,
+      "last_attempt": "2026-12-17T16:01:17.875617+01:00",
+      "last_error": "historique_indisponible",
+      "next_retry": "2026-12-17T22:01:17.875617+01:00",
+      "status": "history_unavailable_retry"
+    },
+    "ALXIL.PA": {
+      "attempts": 1,
+      "last_attempt": "2026-12-17T16:01:17.875624+01:00",
+      "last_error": "historique_indisponible",
+      "next_retry": "2026-12-17T22:01:17.875624+01:00",
+      "status": "history_unavailable_retry"
+    },
+    "APG1L.VS": {
+      "attempts": 1,
+      "last_attempt": "2026-12-17T16:01:17.875628+01:00",
+      "last_error": "historique_indisponible",
+      "next_retry": "2026-12-17T22:01:17.875628+01:00",
+      "status": "history_unavailable_retry"
+    },
+    "ATTICA.AT": {
+      "attempts": 1,
+      "last_attempt": "2026-12-17T16:01:17.875632+01:00",
+      "last_error": "historique_indisponible",
+      "next_retry": "2026-12-17T22:01:17.875632+01:00",
+      "status": "history_unavailable_retry"
+    },
+    "AVAX.AT": {
+      "attempts": 1,
+      "last_attempt": "2026-12-17T16:01:17.875636+01:00",
+      "last_error": "historique_indisponible",
+      "next_retry": "2026-12-17T22:01:17.875636+01:00",
+      "status": "history_unavailable_retry"
+    },
+    "AXA.F": {
+      "attempts": 1,
+      "last_attempt": "2026-12-17T16:01:17.875640+01:00",
+      "last_error": "historique_indisponible",
+      "next_retry": "2026-12-17T22:01:17.875640+01:00",
+      "status": "history_unavailable_retry"
+    },
+    "AYJ.F": {
+      "attempts": 1,
+      "last_attempt": "2026-12-17T16:01:17.875644+01:00",
+      "last_error": "historique_indisponible",
+      "next_retry": "2026-12-17T22:01:17.875644+01:00",
+      "status": "history_unavailable_retry"
+    }
+  },
+  "review_retry": {},
+  "review_attempts": {},
+  "verification_stats": {
+    "dans_file_au_debut": 1808,
+    "verifies_ce_run": 0,
+    "promus_ce_run": 0,
+    "rejetes_confirmes_ce_run": 0,
+    "restants": 1808,
+    "incomplete_responses": 0,
+    "reessais_differes": 0,
+    "en_attente_de_delai": 0
+  }
 }
