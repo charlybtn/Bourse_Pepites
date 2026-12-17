@@ -1,7 +1,7 @@
 {
   "version": 4,
   "cree_le": "2026-12-17T16:01:11.802510+01:00",
-  "curseur": 75,
+  "curseur": 100,
   "candidats": [
     "0LCR.IL",
     "0MSD.IL",
@@ -153,7 +153,9 @@
   ],
   "a_reessayer": [
     "1OQ0.DE",
-    "82W.DE"
+    "82W.DE",
+    "IPHB.F",
+    "IQMX.HE"
   ],
   "a_verifier": [
     "0080.DU",
@@ -3886,5 +3888,5 @@
   "universe_generation_id": "20261217T150139-f732d6",
   "universe_discovery_status": "incomplete",
   "memoire_decouverte": "20261217T150139-f732d6",
-  "mis_a_jour": "2026-12-17T16:05:13.191926+01:00"
+  "mis_a_jour": "2026-12-17T16:06:32.288625+01:00"
 }
