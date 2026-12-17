@@ -1,17 +1,6 @@
-Fichiers à remplacer — correction des runs 38 et 78
-Remplacer uniquement les fichiers suivants dans main :
-agents_bourse.py
-collect_market_data.py
-.github/workflows/bourse-pepites.yml
-.github/workflows/tests/test_scanner_static.py
-etat_scan_progression.json
-RAPPORT_CORRECTIONS.md
-Le workflow bourse-pepites-memoire.yml n'a pas besoin d'être modifié pour ces causes précises : il bloquait sur le test défaillant, et ce test est corrigé dans le moteur et la suite de tests.
-Ordre de déploiement
-Copier les cinq fichiers fonctionnels et l'état de progression.
-Copier le rapport si tu souhaites conserver le diagnostic dans le dépôt.
-Ne pas activer reset_universe : le fichier d'état fourni restaure les 19 431 titres à vérifier.
-Lancer manuellement Bourse Pepites Memoire.
-Résultat attendu dans le journal
-Le run doit afficher le nombre de titres présents dans a_verifier, puis les nombres contrôlés, promus, rejetés de façon confirmée et restant en attente. Les titres qui ne satisfont pas les critères restent en vérification ou sont rejetés uniquement lorsqu'un critère est effectivement confirmé.
-Le run 2 vérifie l'artefact du run mémoire qui vient de finir. S'il existe et contient des historiques exploitables, le scan hors ligne démarre, même si la collecte mémoire a été partielle. S'il n'existe pas, le run 2 est ignoré proprement au lieu d'échouer sur un téléchargement impossible.
+Notes de déploiement (état actuel)
+Fichiers modifiés par cette série de corrections : agents_bourse.py, collect_market_data.py, persist_history.py, merge_shards.py (nouveau), .github/workflows/bourse-pepites-memoire.yml, .github/workflows/bourse-pepites.yml, .github/workflows/tests/test_scanner_static.py, .github/workflows/tests/test_pipeline_robustness.py (nouveau), README.md, AGENTS.md, CHANGELOG.md, GUIDE_COMPLET_DEPOT.md.
+Les fichiers d'état de progression actuels sont etat_scan_progression_shard0.json à etat_scan_progression_shard11.json (un par shard). Il n'existe plus de fichier etat_scan_progression.json unique.
+Premier run après déploiement : lancer manuellement Bourse Pepites Memoire, avec reset_universe=true pour constituer une première génération d'univers commune. Les shards reconstruisent alors leur état à partir de cette génération ; l'historique SQLite permanent est conservé.
+Résultat attendu dans le journal : une seule découverte (job discover-universe), puis pour chaque shard le nombre de titres prioritaires et à vérifier, les titres contrôlés, promus, rejetés de façon confirmée et en attente de délai.
+Le run 2 utilise exactement les artefacts du run mémoire qui l'a déclenché et refuse un artefact absent, illisible ou sans historique.
