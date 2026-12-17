@@ -180,16 +180,16 @@
     "XPH.DE"
   ],
   "a_reessayer": [
+    "8FR.DE",
+    "E7S.DE",
+    "SPX.DE",
+    "X68.DE",
     "1OQ0.DE",
     "82W.DE",
     "IPHB.F",
     "IQMX.HE",
     "SB.AT",
-    "Y6G0.DE",
-    "8FR.DE",
-    "E7S.DE",
-    "SPX.DE",
-    "X68.DE"
+    "Y6G0.DE"
   ],
   "a_verifier": [
     "0080.DU",
@@ -5503,7 +5503,7 @@
   "universe_generation_id": "20261217T150139-f732d6",
   "universe_discovery_status": "complete",
   "memoire_decouverte": "20261217T150139-f732d6",
-  "mis_a_jour": "2026-12-17T21:02:09.991977+01:00",
+  "mis_a_jour": "2026-12-18T00:02:34.957667+01:00",
   "history_retry": {
     "1OQ0.DE": {
       "attempts": 1,
