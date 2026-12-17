@@ -136,14 +136,14 @@
     "WDP.F"
   ],
   "a_reessayer": [
+    "ANT.VI",
     "ALHYF.PA",
     "ALN4.PA",
     "CMFC.AT",
     "I1V.DE",
     "INW.VI",
     "LC0A.SG",
-    "MIGA.DE",
-    "ANT.VI"
+    "MIGA.DE"
   ],
   "a_verifier": [
     "00XS.HM",
@@ -5217,7 +5217,7 @@
   "universe_generation_id": "20261217T150139-f732d6",
   "universe_discovery_status": "complete",
   "memoire_decouverte": "20261217T150139-f732d6",
-  "mis_a_jour": "2026-12-17T21:02:07.846245+01:00",
+  "mis_a_jour": "2026-12-18T00:02:39.666330+01:00",
   "history_retry": {
     "ALHYF.PA": {
       "attempts": 1,
