@@ -1,7 +1,7 @@
 {
   "version": 4,
   "cree_le": "2026-12-17T16:00:52.294327+01:00",
-  "curseur": 110,
+  "curseur": 133,
   "candidats": [
     "0QXR.IL",
     "3ZU0.DE",
@@ -143,7 +143,9 @@
     "9B60.F",
     "AB2.DE",
     "1170.DE",
-    "1ANT.DE"
+    "1ANT.DE",
+    "PFS0.DE",
+    "PFS0.F"
   ],
   "a_verifier": [
     "00XM.HM",
@@ -5252,7 +5254,7 @@
   "universe_generation_id": "20261217T150139-f732d6",
   "universe_discovery_status": "complete",
   "memoire_decouverte": "20261217T150139-f732d6",
-  "mis_a_jour": "2026-12-17T18:31:11.075548+01:00",
+  "mis_a_jour": "2026-12-17T18:32:08.727874+01:00",
   "history_retry": {
     "0QXR.IL": {
       "attempts": 1,
