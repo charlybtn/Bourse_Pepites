@@ -1,7 +1,7 @@
 {
   "version": 4,
   "cree_le": "2026-12-17T16:00:47.395677+01:00",
-  "curseur": 124,
+  "curseur": 117,
   "candidats": [
     "0L91.IL",
     "0RTY.IL",
@@ -106,25 +106,17 @@
     "CCEP.AS",
     "COIN.VI",
     "CRTO.PA",
-    "CY2.F",
     "DIE.BR",
     "EBS.VI",
     "EIN.DE",
     "EXA.PA",
-    "EYWN.F",
     "G24.DE",
-    "G24.F",
     "HOOD.VI",
-    "HYB.F",
     "IC1H.DE",
     "INF1T.TL",
     "KBX.DE",
     "KER.PA",
-    "KMY.F",
-    "MMF.F",
-    "PPX.F",
     "SII.DE",
-    "SIKA.F",
     "THEP.PA",
     "XPH.F",
     "PUB.PA"
@@ -5339,7 +5331,7 @@
   "universe_generation_id": "20261217T150139-f732d6",
   "universe_discovery_status": "complete",
   "memoire_decouverte": "20261217T150139-f732d6",
-  "mis_a_jour": "2026-12-17T18:46:26.329090+01:00",
+  "mis_a_jour": "2026-12-17T21:02:05.674584+01:00",
   "history_retry": {
     "0RTY.IL": {
       "attempts": 1,
