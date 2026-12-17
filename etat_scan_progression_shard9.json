@@ -1,7 +1,7 @@
 {
   "version": 4,
   "cree_le": "2026-12-17T16:00:53.726617+01:00",
-  "curseur": 134,
+  "curseur": 159,
   "candidats": [
     "0A36.IL",
     "0AB7.IL",
@@ -175,7 +175,9 @@
     "CPK.F",
     "SENSO.HE",
     "TKCC.DE",
-    "V71.DE"
+    "V71.DE",
+    "NXZ.DE",
+    "SNDK.VI"
   ],
   "a_verifier": [
     "04Q.DU",
@@ -5463,7 +5465,7 @@
   "universe_generation_id": "20261217T150139-f732d6",
   "universe_discovery_status": "complete",
   "memoire_decouverte": "20261217T150139-f732d6",
-  "mis_a_jour": "2026-12-17T18:32:07.675360+01:00",
+  "mis_a_jour": "2026-12-17T18:33:43.001445+01:00",
   "history_retry": {
     "0YB0.MU": {
       "attempts": 1,
