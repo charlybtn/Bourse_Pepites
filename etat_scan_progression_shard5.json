@@ -1,7 +1,7 @@
 {
   "version": 4,
   "cree_le": "2026-12-17T16:00:47.395677+01:00",
-  "curseur": 115,
+  "curseur": 124,
   "candidats": [
     "0L91.IL",
     "0RTY.IL",
@@ -5339,7 +5339,7 @@
   "universe_generation_id": "20261217T150139-f732d6",
   "universe_discovery_status": "complete",
   "memoire_decouverte": "20261217T150139-f732d6",
-  "mis_a_jour": "2026-12-17T18:31:16.985447+01:00",
+  "mis_a_jour": "2026-12-17T18:31:37.872335+01:00",
   "history_retry": {
     "0RTY.IL": {
       "attempts": 1,
