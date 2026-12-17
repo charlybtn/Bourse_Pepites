@@ -59,6 +59,10 @@ SCREENER_REVIEW_SYMBOLS: list[str] = []
 SCREENER_SECONDARY_SYMBOLS: list[str] = []
 SCREENER_SECONDARY_REASONS: dict[str, list[str]] = {}
 SCREENER_INCOMPLETE = False
+SCREENER_LAST_SYMBOLS: dict[str, dict] = {}
+SCREENER_REVIEW_REASONS: dict[str, str] = {}
+SCREENER_BAND_REPORT: dict = {"completed": [], "incomplete": [], "quotes": {}}
+UNIVERSE_TTL_DAYS = 30
 SIM_SEED = 7
 OFFLINE_DATA_DIR: Path | None = None
 OFFLINE_METADATA: dict[str, Any] = {}
@@ -103,6 +107,10 @@ def wait_for_yahoo_request(label="appel Yahoo"):
             LOG.debug("Temporisation Yahoo %.1f s avant %s", remaining, label)
             time.sleep(remaining)
         _YAHOO_LAST_REQUEST_MONOTONIC = time.monotonic()
+        count("yahoo_requests")
+        if remaining > 0:
+            count("yahoo_pauses")
+            STATS["yahoo_wait_seconds"] = round(STATS.get("yahoo_wait_seconds", 0) + remaining, 2)
 
 def is_yahoo_rate_limit_error(exc):
     status = getattr(getattr(exc, "response", None), "status_code", None)
@@ -146,6 +154,7 @@ def cache_connection():
     conn.execute("CREATE TABLE IF NOT EXISTS universe_membership (ticker TEXT PRIMARY KEY, tier TEXT NOT NULL, reason TEXT NOT NULL DEFAULT '', updated_at REAL NOT NULL)")
     conn.execute("CREATE TABLE IF NOT EXISTS trash_memory (ticker TEXT PRIMARY KEY, rejected_at REAL NOT NULL, expires_at REAL NOT NULL, reason TEXT NOT NULL, isin TEXT NOT NULL DEFAULT '')")
     conn.execute("CREATE TABLE IF NOT EXISTS isin_registry (ticker TEXT PRIMARY KEY, isin TEXT NOT NULL, source TEXT NOT NULL, verified_at REAL NOT NULL)")
+    conn.execute("CREATE TABLE IF NOT EXISTS discovery_state (key TEXT PRIMARY KEY, payload TEXT NOT NULL, updated_at REAL NOT NULL)")
     conn.execute("CREATE TABLE IF NOT EXISTS isin_lookup_cache (ticker TEXT NOT NULL, exchange TEXT NOT NULL, isin TEXT NOT NULL DEFAULT '', status TEXT NOT NULL, expires_at REAL NOT NULL, PRIMARY KEY(ticker, exchange))")
     return conn
 
@@ -380,7 +389,7 @@ class Config:
     runtime_minutes: int = env_int("DUREE_MAX_MINUTES", 170, 1)
     safety_seconds: int = env_int("MARGE_SECURITE_SECONDES", 90, 0)
     screener_workers: int = 1
-    yahoo_max_workers: int = env_int("YAHOO_MAX_WORKERS", 10, 1)
+    yahoo_max_workers: int = env_int("YAHOO_MAX_WORKERS", 2, 1)
     fundamental_local: bool = env_bool("FONDAMENTAL_LOCAL", True)
     anti_spam_days: int = env_int("DELAI_ANTI_SPAM_JOURS", 30, 0)
     commission_rate: float = env_float("FRAIS_POURCENT", 0.35, 0) / 100
@@ -494,7 +503,7 @@ def save_memory(memory):
         atomic_json(MEMORY_FILE, cleaned)
 
 REJECTION_FILE = ROOT / "memoire_rejets_24h.json"
-REJECTION_TTL_HOURS = 24
+REJECTION_TTL_HOURS = 30 * 24
 
 def load_rejection_memory():
     raw, _ = github_read(REJECTION_FILE.name)
@@ -959,20 +968,72 @@ def _isin_for_quote(quote, symbol, isin_registry, lookup_cache):
     candidate, status = extra_sources.resolve_isin(symbol, exchange, name)
     return candidate, f"referentiel_{status}"
 
-def screener():
-    global SCREENER_DIAGNOSTICS, SCREENER_REVIEW_SYMBOLS, SCREENER_SECONDARY_SYMBOLS, SCREENER_SECONDARY_REASONS, SCREENER_INCOMPLETE
+def screener_bands():
+    return [(a, b) for a, b in [(CFG.price_min, 5), (5, 15), (15, 30), (30, 60), (60, 120), (120, CFG.price_max)] if a < b]
+
+def _dedupe_by_isin(symbols, diagnostics=None):
+    by_isin = {}
+    kept = []
+    duplicates = 0
+    for symbol, data in symbols.items():
+        isin = data["isin"]
+        if not isin:
+            kept.append(symbol)
+            continue
+        previous = by_isin.get(isin)
+        if previous is None:
+            by_isin[isin] = (symbol, tuple(data["rank"]))
+        else:
+            duplicates += 1
+            if tuple(data["rank"]) > previous[1]:
+                by_isin[isin] = (symbol, tuple(data["rank"]))
+    kept.extend(symbol for symbol, _ in by_isin.values())
+    if diagnostics is not None:
+        diagnostics["duplicate_isin"] = duplicates
+    return kept
+
+def retry_delay_hours(attempts):
+    return min(72, 6 * 2 ** max(0, int(attempts) - 1))
+
+def retry_is_due(info, current=None):
+    if not isinstance(info, dict) or not info.get("next_retry"):
+        return True
+    try:
+        due = datetime.fromisoformat(str(info["next_retry"]))
+    except ValueError:
+        return True
+    if due.tzinfo is None:
+        due = due.replace(tzinfo=PARIS)
+    return due <= (current or now())
+
+def retry_register(retry_map, symbol, reason, current=None):
+    current = current or now()
+    attempts = int((retry_map.get(symbol) or {}).get("attempts", 0)) + 1
+    retry_map[symbol] = {"attempts": attempts, "last_attempt": current.isoformat(), "last_error": reason, "next_retry": (current + timedelta(hours=retry_delay_hours(attempts))).isoformat(), "status": "history_unavailable_retry"}
+    return attempts
+
+def screener(bands=None):
+    global SCREENER_DIAGNOSTICS, SCREENER_REVIEW_SYMBOLS, SCREENER_SECONDARY_SYMBOLS, SCREENER_SECONDARY_REASONS, SCREENER_INCOMPLETE, SCREENER_LAST_SYMBOLS, SCREENER_REVIEW_REASONS, SCREENER_BAND_REPORT
     SCREENER_INCOMPLETE = False
     symbols = {}
     review_symbols = set()
+    review_reasons = {}
+    band_report = {"completed": [], "incomplete": [], "quotes": {}}
+    overall_incomplete = False
     trash = _active_trash_tickers()
     isin_registry, isin_lookup_cache = _load_isin_memory()
     trash_updates = {}
     isin_updates = {}
     isin_lookup_updates = {}
     diagnostics = {"received": 0, "trash_skipped": 0, "rejected_price": 0, "rejected_liquidity": 0, "unknown_liquidity": 0, "rejected_market_cap": 0, "unknown_market_cap": 0, "rejected_spread": 0, "unknown_spread": 0, "missing_isin": 0, "confirmed_missing_isin": 0, "unknown_isin": 0, "duplicate_isin": 0, "spread_unknown_promoted": 0}
-    for low, high in [(a, b) for a, b in [(CFG.price_min, 5), (5, 15), (15, 30), (30, 60), (60, 120), (120, CFG.price_max)] if a < b]:
+    selected_bands = [tuple(b) for b in bands] if bands is not None else screener_bands()
+    for band_position, (low, high) in enumerate(selected_bands):
         if yahoo_circuit_is_open() or (DEADLINE and time.monotonic() >= DEADLINE):
+            band_report["incomplete"].extend([list(b) for b in selected_bands[band_position:]])
+            overall_incomplete = True
             break
+        SCREENER_INCOMPLETE = False
+        received_before = diagnostics["received"]
         for quote in _list_band(low, high):
             if DEADLINE and time.monotonic() >= DEADLINE:
                 SCREENER_INCOMPLETE = True
@@ -984,17 +1045,26 @@ def screener():
             if symbol in trash:
                 diagnostics["trash_skipped"] += 1
                 continue
-            if not (quote.get("quoteType") == "EQUITY" and quote.get("currency") == "EUR"):
+            quote_type_value = str(quote.get("quoteType") or "").upper()
+            currency_value = str(quote.get("currency") or "").upper()
+            if not quote_type_value or not currency_value:
+                review_symbols.add(symbol)
+                review_reasons[symbol] = "type_ou_devise_inconnu"
+                diagnostics["unknown_type_or_currency"] = diagnostics.get("unknown_type_or_currency", 0) + 1
+                continue
+            if not (quote_type_value == "EQUITY" and currency_value == "EUR"):
                 trash_updates[symbol] = ("instrument_non_action_ou_devise_non_eur", "")
                 continue
             try:
                 price = float(quote.get("regularMarketPrice") or quote.get("intradayprice"))
             except (TypeError, ValueError):
                 review_symbols.add(symbol)
+                review_reasons[symbol] = "prix_inconnu"
                 diagnostics["unknown_liquidity"] += 1
                 continue
             if not math.isfinite(price):
                 review_symbols.add(symbol)
+                review_reasons[symbol] = "prix_non_fini"
                 continue
             if not (CFG.price_min <= price <= CFG.price_max):
                 diagnostics["rejected_price"] += 1
@@ -1004,6 +1074,7 @@ def screener():
             if daily_value is None:
                 diagnostics["unknown_liquidity"] += 1
                 review_symbols.add(symbol)
+                review_reasons[symbol] = "liquidite_inconnue"
                 continue
             if daily_value < CFG.prefilter_daily_value:
                 diagnostics["rejected_liquidity"] += 1
@@ -1016,6 +1087,7 @@ def screener():
             if market_cap is None or not math.isfinite(market_cap):
                 diagnostics["unknown_market_cap"] += 1
                 review_symbols.add(symbol)
+                review_reasons[symbol] = "capitalisation_inconnue"
                 continue
             if market_cap < CFG.min_market_cap:
                 diagnostics["rejected_market_cap"] += 1
@@ -1035,17 +1107,26 @@ def screener():
                 diagnostics["missing_isin"] += 1
                 if isin_source == "referentiel_confirmed_missing":
                     diagnostics["confirmed_missing_isin"] += 1
-                    trash_updates[symbol] = ("isin_absent_confirme", "")
                     isin_lookup_updates[(symbol, exchange_key)] = ("", "confirmed_missing", 30 * 86400)
                 else:
                     diagnostics["unknown_isin"] += 1
-                    review_symbols.add(symbol)
                     status = isin_source.replace("referentiel_", "")
                     isin_lookup_updates[(symbol, exchange_key)] = ("", status, 6 * 3600)
-                continue
-            isin_updates[symbol] = (isin, isin_source)
+            else:
+                isin_updates[symbol] = (isin, isin_source)
             rank = (1 if quote.get("isPrimaryListing") is True else 0, daily_value, market_cap)
             symbols[symbol] = {"isin": isin, "rank": rank, "isin_source": isin_source}
+        band_ok = not SCREENER_INCOMPLETE and not yahoo_circuit_is_open() and not (DEADLINE and time.monotonic() >= DEADLINE)
+        band_report["quotes"][f"{low}-{high}"] = diagnostics["received"] - received_before
+        if band_ok:
+            band_report["completed"].append([low, high])
+        else:
+            band_report["incomplete"].append([low, high])
+            overall_incomplete = True
+    SCREENER_INCOMPLETE = overall_incomplete
+    SCREENER_LAST_SYMBOLS = {symbol: dict(data) for symbol, data in symbols.items()}
+    SCREENER_REVIEW_REASONS = dict(review_reasons)
+    SCREENER_BAND_REPORT = band_report
     _record_trash_many(trash_updates)
     _save_isin_many(isin_updates)
     _save_isin_lookup_many(isin_lookup_updates)
@@ -1057,24 +1138,188 @@ def screener():
         SCREENER_REVIEW_SYMBOLS = sorted(review_symbols)
         SCREENER_SECONDARY_SYMBOLS = []
         SCREENER_SECONDARY_REASONS = {}
-    by_isin = {}
-    kept = []
-    for symbol, data in symbols.items():
-        isin = data["isin"]
-        previous = by_isin.get(isin)
-        if previous is None:
-            by_isin[isin] = (symbol, data["rank"])
-        else:
-            diagnostics["duplicate_isin"] += 1
-            if data["rank"] > previous[1]:
-                by_isin[isin] = (symbol, data["rank"])
-    kept.extend(symbol for symbol, _ in by_isin.values())
+    kept = _dedupe_by_isin(symbols, diagnostics)
     SCREENER_DIAGNOSTICS = diagnostics
     SCREENER_REVIEW_SYMBOLS = sorted(review_symbols)
     SCREENER_SECONDARY_SYMBOLS = []
     SCREENER_SECONDARY_REASONS = {}
-    LOG.info("Screener : %d titres retenus | poubelle active ignorée=%d | liquidité < %.0f €=%d | capi < %.0f €=%d | spread > %.1f%%=%d | spread inconnu (promu)=%d | ISIN absent confirmé=%d | ISIN à vérifier=%d", len(kept), diagnostics["trash_skipped"], CFG.prefilter_daily_value, diagnostics["rejected_liquidity"], CFG.min_market_cap, diagnostics["rejected_market_cap"], CFG.max_spread_pct, diagnostics["spread_unknown_promoted"], diagnostics["confirmed_missing_isin"], diagnostics["unknown_isin"])
+    LOG.info("Screener : %d titres retenus | poubelle active ignorée=%d | liquidité < %.0f €=%d | capi < %.0f €=%d | spread > %.1f%%=%d | spread inconnu (promu)=%d | ISIN absent confirmé=%d | ISIN à vérifier=%d", len(kept), diagnostics["trash_skipped"], CFG.prefilter_daily_value, diagnostics["rejected_liquidity"], CFG.min_market_cap, diagnostics["rejected_market_cap"], CFG.max_spread_pct, diagnostics["rejected_spread"], diagnostics["spread_unknown_promoted"], diagnostics["confirmed_missing_isin"], diagnostics["unknown_isin"])
     return sorted(set(kept))
+
+def _load_discovery_state():
+    conn = cache_connection()
+    try:
+        row = conn.execute("SELECT payload FROM discovery_state WHERE key='universe'").fetchone()
+        return json.loads(row[0]) if row else None
+    except (sqlite3.Error, TypeError, ValueError):
+        return None
+    finally:
+        conn.close()
+
+def _save_discovery_state(state):
+    conn = cache_connection()
+    try:
+        conn.execute("INSERT INTO discovery_state(key,payload,updated_at) VALUES('universe',?,?) ON CONFLICT(key) DO UPDATE SET payload=excluded.payload, updated_at=excluded.updated_at", (json.dumps(state, ensure_ascii=False, default=str), time.time()))
+        conn.commit()
+    finally:
+        conn.close()
+
+def _normalise_symbol_record(data):
+    return {"isin": str((data or {}).get("isin") or ""), "rank": tuple((data or {}).get("rank") or (0, 0.0, 0.0)), "isin_source": str((data or {}).get("isin_source") or "")}
+
+def discover_universe(force_reset=False):
+    """Découverte commune de l'univers : une génération, complète ou incomplète, avec reprise par tranche."""
+    current = now()
+    state = None if force_reset else _load_discovery_state()
+    bands = [list(b) for b in screener_bands()]
+    if isinstance(state, dict) and state.get("discovery_status") == "complete" and state.get("generation_id"):
+        try:
+            created = datetime.fromisoformat(state.get("completed_at") or state["created_at"])
+            if created.tzinfo is None:
+                created = created.replace(tzinfo=PARIS)
+            if timedelta(0) <= current - created < timedelta(days=UNIVERSE_TTL_DAYS):
+                LOG.info("Génération d'univers %s complète et encore valide : réutilisation sans appel Yahoo", state["generation_id"])
+                state["reused"] = True
+                return state
+        except (KeyError, TypeError, ValueError):
+            pass
+        state = None
+    if isinstance(state, dict) and state.get("discovery_status") == "incomplete" and state.get("generation_id"):
+        generation = state
+        generation["resume_count"] = int(generation.get("resume_count", 0)) + 1
+        LOG.warning("Reprise de la génération incomplète %s (reprise n°%d) : tranches terminées conservées", generation["generation_id"], generation["resume_count"])
+    else:
+        generation = {"version": 1, "generation_id": f"{current.strftime('%Y%m%dT%H%M%S')}-{os.urandom(3).hex()}", "created_at": current.isoformat(), "started_ts": time.time(), "completed_bands": [], "symbols": {}, "review": {}, "diagnostics": {}, "resume_count": 0}
+    generation["reused"] = False
+    done = {tuple(b) for b in generation.get("completed_bands", [])}
+    remaining = [tuple(b) for b in bands if tuple(b) not in done]
+    symbols = {sym: _normalise_symbol_record(d) for sym, d in (generation.get("symbols") or {}).items()}
+    review = dict(generation.get("review") or {})
+    diagnostics = dict(generation.get("diagnostics") or {})
+    report = {"completed": [], "incomplete": [list(b) for b in remaining], "quotes": {}}
+    if remaining and not yahoo_circuit_is_open():
+        screener(bands=remaining)
+        report = dict(SCREENER_BAND_REPORT)
+        for sym, d in SCREENER_LAST_SYMBOLS.items():
+            symbols[sym] = _normalise_symbol_record(d)
+        review.update(SCREENER_REVIEW_REASONS)
+        for key, value in (SCREENER_DIAGNOSTICS or {}).items():
+            if isinstance(value, (int, float)):
+                diagnostics[key] = diagnostics.get(key, 0) + value
+    elif remaining:
+        LOG.error("Découverte non lancée : coupe-circuit Yahoo actif")
+    for sym in list(review):
+        if sym in symbols:
+            del review[sym]
+    completed = sorted(done | {tuple(b) for b in report.get("completed", [])})
+    complete = len(completed) == len(bands)
+    kept = _dedupe_by_isin(symbols, diagnostics)
+    quotes = report.get("quotes", {})
+    last_partial = [b for b in report.get("incomplete", [])][:1]
+    generation.update({
+        "discovery_status": "complete" if complete else "incomplete",
+        "collection_complete": complete,
+        "completed_at": (generation.get("completed_at") or current.isoformat()) if complete else None,
+        "total_bands": len(bands),
+        "completed_bands": [list(b) for b in completed],
+        "incomplete_bands": [b for b in bands if tuple(b) not in set(completed)],
+        "last_band": (report.get("completed") or [generation.get("last_band")])[-1],
+        "partial_band": last_partial[0] if last_partial else None,
+        "partial_band_quotes": {k: v for k, v in quotes.items() if k in {f"{b[0]}-{b[1]}" for b in report.get("incomplete", [])}},
+        "last_offset_confirmed": (int(quotes.get(f"{last_partial[0][0]}-{last_partial[0][1]}", 0)) // 250) * 250 if last_partial else 0,
+        "pages_received": int(generation.get("pages_received", 0)) + sum(-(-int(v) // 250) for v in quotes.values()),
+        "resume_strategy": "tranche_entiere_dedupliquee_par_symbole",
+        "updated_at": current.isoformat(),
+        "diagnostics": diagnostics,
+        "candidates": sorted(set(kept)),
+        "review": review,
+        "symbols": {} if complete else {sym: {"isin": d["isin"], "rank": list(d["rank"]), "isin_source": d["isin_source"]} for sym, d in symbols.items()},
+    })
+    _save_discovery_state(generation)
+    LOG.info("Découverte %s : statut=%s, %d/%d tranches, %d titres retenus, %d à vérifier", generation["generation_id"], generation["discovery_status"], len(completed), len(bands), len(generation["candidates"]), len(review))
+    return generation
+
+def build_universe_payload(state):
+    started_ts = float(state.get("started_ts", 0) or 0)
+    conn = cache_connection()
+    try:
+        trash = [list(r) for r in conn.execute("SELECT ticker, reason, isin, rejected_at, expires_at FROM trash_memory WHERE rejected_at >= ?", (started_ts,)).fetchall()]
+        isin = [list(r) for r in conn.execute("SELECT ticker, isin, source, verified_at FROM isin_registry WHERE verified_at >= ?", (started_ts,)).fetchall()]
+        lookup = [list(r) for r in conn.execute("SELECT ticker, exchange, isin, status, expires_at FROM isin_lookup_cache WHERE expires_at > ?", (time.time(),)).fetchall()]
+    finally:
+        conn.close()
+    review = state.get("review") or {}
+    return {"version": 1, "generation_id": state["generation_id"], "created_at": state["created_at"], "updated_at": state.get("updated_at"), "discovery_status": state.get("discovery_status", "incomplete"), "collection_complete": bool(state.get("collection_complete")), "reused": bool(state.get("reused")), "resume_count": int(state.get("resume_count", 0)), "total_bands": state.get("total_bands"), "completed_bands": state.get("completed_bands", []), "incomplete_bands": state.get("incomplete_bands", []), "last_band": state.get("last_band"), "partial_band": state.get("partial_band"), "last_offset_confirmed": state.get("last_offset_confirmed", 0), "pages_received": state.get("pages_received", 0), "diagnostics": state.get("diagnostics", {}), "candidates": list(state.get("candidates", [])), "review": sorted(review), "review_reasons": dict(review), "memory": {"trash": trash, "isin": isin, "isin_lookup": lookup}}
+
+def read_universe_file(path):
+    try:
+        payload = json.loads(Path(path).read_text(encoding="utf-8"))
+    except (OSError, ValueError) as exc:
+        raise ValueError(f"Artefact d'univers illisible ({type(exc).__name__})") from exc
+    if not isinstance(payload, dict) or not str(payload.get("generation_id") or "").strip():
+        raise ValueError("Artefact d'univers invalide : generation_id absent")
+    if payload.get("discovery_status") not in {"complete", "incomplete"}:
+        raise ValueError("Artefact d'univers invalide : discovery_status inconnu")
+    if not isinstance(payload.get("candidates"), list) or not isinstance(payload.get("review"), list):
+        raise ValueError("Artefact d'univers invalide : listes candidates/review absentes")
+    if not payload["candidates"] and not payload["review"]:
+        raise ValueError("Artefact d'univers vide")
+    return payload
+
+def import_discovery_memory(memory):
+    memory = memory or {}
+    conn = cache_connection()
+    try:
+        conn.executemany("INSERT INTO trash_memory(ticker,rejected_at,expires_at,reason,isin) VALUES(?,?,?,?,?) ON CONFLICT(ticker) DO UPDATE SET rejected_at=excluded.rejected_at, expires_at=excluded.expires_at, reason=excluded.reason, isin=excluded.isin WHERE excluded.rejected_at >= trash_memory.rejected_at", [(str(r[0]).upper(), float(r[3]), float(r[4]), str(r[1]), str(r[2] or "")) for r in memory.get("trash", [])])
+        conn.executemany("INSERT INTO isin_registry(ticker,isin,source,verified_at) VALUES(?,?,?,?) ON CONFLICT(ticker) DO UPDATE SET isin=excluded.isin, source=excluded.source, verified_at=excluded.verified_at WHERE excluded.verified_at >= isin_registry.verified_at", [(str(r[0]).upper(), str(r[1]), str(r[2]), float(r[3])) for r in memory.get("isin", [])])
+        conn.executemany("INSERT INTO isin_lookup_cache(ticker,exchange,isin,status,expires_at) VALUES(?,?,?,?,?) ON CONFLICT(ticker,exchange) DO UPDATE SET isin=excluded.isin, status=excluded.status, expires_at=excluded.expires_at WHERE excluded.expires_at >= isin_lookup_cache.expires_at", [(str(r[0]).upper(), str(r[1]), str(r[2] or ""), str(r[3]), float(r[4])) for r in memory.get("isin_lookup", [])])
+        conn.commit()
+    finally:
+        conn.close()
+
+def load_shard_universe(universe, shard, total_shards):
+    """État d'un shard à partir de la génération commune ; ne lance jamais le screener."""
+    generation = str(universe["generation_id"])
+    mine_candidates = _shard_filter(list(dict.fromkeys(str(x).upper() for x in universe.get("candidates", []))), shard, total_shards)
+    mine_review = _shard_filter(list(dict.fromkeys(str(x).upper() for x in universe.get("review", []))), shard, total_shards)
+    reasons = universe.get("review_reasons") or {}
+    state = None
+    try:
+        state, _ = github_read(STATE_FILE.name)
+    except Exception as exc:
+        LOG.warning("État distant indisponible (%s)", type(exc).__name__)
+    if not isinstance(state, dict) and STATE_FILE.exists():
+        try:
+            state = json.loads(STATE_FILE.read_text(encoding="utf-8"))
+        except (OSError, json.JSONDecodeError):
+            state = None
+    reuse = isinstance(state, dict) and state.get("universe_generation_id") == generation and isinstance(state.get("candidats"), list)
+    if not (reuse and state.get("memoire_decouverte") == generation):
+        import_discovery_memory(universe.get("memory"))
+    if reuse:
+        trash = _active_trash_tickers()
+        known = set(state.get("candidats", [])) | set(state.get("a_verifier", [])) | set(state.get("a_reessayer", [])) | set(state.get("candidats_secondaires", []))
+        new_candidates = [s for s in mine_candidates if s not in known and s not in trash]
+        new_review = [s for s in mine_review if s not in known and s not in trash]
+        state["candidats"] = list(state["candidats"]) + new_candidates
+        state["a_verifier"] = list(state.get("a_verifier", [])) + new_review
+        LOG.info("Génération %s reprise : %d nouveaux titres prioritaires, %d nouveaux titres à vérifier", generation, len(new_candidates), len(new_review))
+        cursor = max(0, int(state.get("curseur", 0)))
+        retries = [str(x).upper() for x in state.get("a_reessayer", []) if str(x).strip()]
+        if cursor >= len(state["candidats"]) and not retries:
+            state["curseur"] = 0
+            state["curseur_secondaire"] = 0
+            state["a_reessayer_secondaire"] = []
+            cursor = 0
+    else:
+        state = {"version": 4, "cree_le": now().isoformat(), "curseur": 0, "candidats": mine_candidates, "a_reessayer": [], "a_verifier": mine_review, "candidats_secondaires": [], "raisons_secondaires": {}, "curseur_secondaire": 0, "a_reessayer_secondaire": [], "screener_diagnostics": universe.get("diagnostics", {}), "raisons_verification": {s: reasons.get(s, "") for s in mine_review}}
+        cursor = 0
+        LOG.info("Nouvelle génération %s : %d titres prioritaires et %d titres à vérifier pour le shard %d/%d", generation, len(mine_candidates), len(mine_review), shard, total_shards)
+    state["universe_generation_id"] = generation
+    state["universe_discovery_status"] = universe.get("discovery_status")
+    state["memoire_decouverte"] = generation
+    tickers = list(dict.fromkeys(list(state["candidats"]) + list(state.get("a_verifier", []))))
+    return tickers, cursor, state
 
 def history_volume_coverage(history, lookback=60):
     cleaned = clean_history(history)
