@@ -1,7 +1,7 @@
 {
   "version": 4,
   "cree_le": "2026-12-17T16:00:42.627919+01:00",
-  "curseur": 50,
+  "curseur": 75,
   "candidats": [
     "0AAL.IL",
     "0ABH.IL",
@@ -161,7 +161,8 @@
     "48CA.DE",
     "813.DE",
     "ALDAT.PA",
-    "AYB.DE"
+    "AYB.DE",
+    "ET9.DE"
   ],
   "a_verifier": [
     "00XJ.HM",
@@ -3790,5 +3791,5 @@
   "universe_generation_id": "20261217T150139-f732d6",
   "universe_discovery_status": "incomplete",
   "memoire_decouverte": "20261217T150139-f732d6",
-  "mis_a_jour": "2026-12-17T16:02:37.919343+01:00"
+  "mis_a_jour": "2026-12-17T16:03:35.189832+01:00"
 }
