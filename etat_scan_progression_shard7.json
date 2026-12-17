@@ -1,7 +1,7 @@
 {
   "version": 4,
   "cree_le": "2026-12-17T16:00:55.196037+01:00",
-  "curseur": 152,
+  "curseur": 138,
   "candidats": [
     "0QTI.IL",
     "0R4Y.IL",
@@ -109,17 +109,14 @@
     "EXM.BR",
     "33L.DE",
     "5UR.F",
-    "6Z1.F",
     "ABL.DE",
     "AIL.F",
-    "ALD0.F",
     "AMUN.PA",
     "AMZ.DE",
     "AOF.DE",
     "BW9.SG",
     "CJ6.F",
     "CRIN.DE",
-    "CWW.F",
     "D2MN.F",
     "DWD.DE",
     "ENR.VI",
@@ -130,30 +127,19 @@
     "HEI.DE",
     "HEI.F",
     "HEIJM.AS",
-    "HNK1.F",
-    "HSY.F",
     "IMCD.AS",
     "KBCA.BR",
-    "KRN.F",
     "MMK.VI",
     "NAE.PA",
     "NEDAP.AS",
     "NN.AS",
-    "OEWA.F",
-    "PER.F",
     "PHM7.DE",
     "REY.VI",
     "SII.F",
-    "SRB.F",
     "STO3.DE",
-    "SY1.F",
-    "TEY.F",
     "TKMS.DE",
-    "TLX.F",
     "TRVC.DE",
-    "TRVC.F",
     "UCG.MI",
-    "WOSB.F",
     "Y1A.F"
   ],
   "a_reessayer": [
@@ -5283,7 +5269,7 @@
   "universe_generation_id": "20261217T150139-f732d6",
   "universe_discovery_status": "complete",
   "memoire_decouverte": "20261217T150139-f732d6",
-  "mis_a_jour": "2026-12-17T18:44:54.129968+01:00",
+  "mis_a_jour": "2026-12-17T21:02:20.303460+01:00",
   "history_retry": {
     "0QTI.IL": {
       "attempts": 1,
@@ -31821,12 +31807,12 @@
   },
   "verification_stats": {
     "dans_file_au_debut": 3310,
-    "verifies_ce_run": 1542,
+    "verifies_ce_run": 0,
     "promus_ce_run": 0,
     "rejetes_confirmes_ce_run": 0,
     "restants": 3310,
-    "incomplete_responses": 1542,
+    "incomplete_responses": 0,
     "reessais_differes": 3310,
-    "en_attente_de_delai": 1768
+    "en_attente_de_delai": 3310
   }
 }
