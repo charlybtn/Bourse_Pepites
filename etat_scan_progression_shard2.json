@@ -1,7 +1,7 @@
 {
   "version": 4,
   "cree_le": "2026-12-17T16:00:44.498696+01:00",
-  "curseur": 132,
+  "curseur": 123,
   "candidats": [
     "0ABT.L",
     "0QWN.IL",
@@ -96,9 +96,7 @@
     "2M6.DE",
     "2U3.DE",
     "49V.DE",
-    "5GH.F",
     "7KY.F",
-    "9ZF.MU",
     "ABVX.VI",
     "ACN.VI",
     "AHLA.DE",
@@ -108,30 +106,23 @@
     "CCC3.DE",
     "DIM.PA",
     "DWS.F",
-    "DYH.F",
-    "EMR.F",
     "HLAG.DE",
     "HY9.F",
     "HYQ.DE",
     "JNJ.VI",
     "KLA.DE",
-    "KWS.F",
     "MIKO.BR",
     "NOT.F",
     "ORC.F",
     "ORNAV.HE",
     "PEP.DE",
-    "PGV.F",
     "PPX.DE",
-    "PRY.VI",
     "SAMS.PA",
     "SOI.VI",
     "SPCX.VI",
     "SPX.F",
     "SYENS.BR",
     "TEY.DE",
-    "TGR.F",
-    "TMUS.VI",
     "TUB.BR",
     "XD4.F",
     "XOM2.VI"
@@ -5289,7 +5280,7 @@
   "universe_generation_id": "20261217T150139-f732d6",
   "universe_discovery_status": "complete",
   "memoire_decouverte": "20261217T150139-f732d6",
-  "mis_a_jour": "2026-12-17T18:40:05.834497+01:00",
+  "mis_a_jour": "2026-12-17T21:02:16.566563+01:00",
   "history_retry": {
     "ALIEV.PA": {
       "attempts": 1,
@@ -31862,12 +31853,12 @@
   },
   "verification_stats": {
     "dans_file_au_debut": 3310,
-    "verifies_ce_run": 1533,
+    "verifies_ce_run": 0,
     "promus_ce_run": 0,
     "rejetes_confirmes_ce_run": 0,
     "restants": 3310,
-    "incomplete_responses": 1533,
+    "incomplete_responses": 0,
     "reessais_differes": 3310,
-    "en_attente_de_delai": 1777
+    "en_attente_de_delai": 3310
   }
 }
