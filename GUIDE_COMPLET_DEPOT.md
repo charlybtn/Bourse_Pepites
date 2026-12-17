@@ -2,7 +2,7 @@ Guide complet du dépôt Bourse Pépites
 Ce guide décrit les éléments présents dans l’archive Bourse_Pepites-main (11).zip et explique leur rôle. Les fichiers de données évoluent à chaque exécution ; les exemples de contenu décrivent leur fonction, pas des valeurs permanentes.
 1. Vue d’ensemble
 Le projet est organisé autour de deux workflows. Le run 1 découvre et préfiltre les titres, récupère les historiques et données complémentaires, actualise la mémoire SQLite et publie un artefact. Le run 2 consomme cet artefact hors ligne, analyse les titres et produit les alertes et données de suivi. Le run 2 ne doit effectuer aucun appel Yahoo ni autre appel réseau de données de marché.
-La base SQLite permanente est conservée sur la branche history-store. Le cache GitHub Actions et l’artefact pipeline_data/ sont des mécanismes temporaires ou complémentaires ; ils ne remplacent pas cette sauvegarde permanente.
+La base SQLite permanente est conservée sur les branches history-store-0 à history-store-11 (une par shard) et history-store-discovery (découverte). Le cache GitHub Actions et l’artefact pipeline_data/ sont des mécanismes temporaires ou complémentaires ; ils ne remplacent pas cette sauvegarde permanente.
 2. Déclenchement et enchaînement
 Le run 1 est déclenché manuellement avec workflow_dispatch ou par Cronjob.org. Aucun déclencheur schedule GitHub Actions n’est utilisé. La cadence visée est de trois heures.
 Le run 1 peut durer jusqu’à 170 minutes ; le job GitHub dispose de 180 minutes.
@@ -39,7 +39,7 @@ Taux de prélèvements
 19 %
 Simulations Monte-Carlo
 5 000
-L’ISIN est obligatoire pour qu’un titre soit retenu. En cas d’ISIN absent ou inconnu, les sources complémentaires doivent être consultées ; si l’identité reste incertaine, le titre demeure à vérifier et n’est pas considéré comme un rejet confirmé. Les critères du funnel final et les règles ATR ne doivent pas être assouplis.
+L’ISIN est facultatif : un titre est retenu même sans ISIN. En cas d’ISIN absent ou inconnu, les sources complémentaires restent consultées ; la déduplication par ISIN ne s’applique que lorsque l’ISIN est connu. Les critères du funnel final et les règles ATR ne doivent pas être assouplis.
 4. Description détaillée de chaque élément de l’archive
 .github/
 Répertoire de configuration GitHub. Il contient les workflows exécutés par GitHub Actions et leurs tests.
@@ -90,7 +90,7 @@ Explique le fonctionnement de la quarantaine des rejets déterministes des premi
 memoire_rejets_24h.json
 Mémoire de rejets du scanner final, avec une durée courte de 24 heures. Elle est distincte de trash_memory, qui concerne les rejets des premiers préfiltres et dure 30 jours. Il ne faut pas confondre les deux mécanismes.
 persist_history.py
-Outil de sauvegarde permanente de la base SQLite. La commande restore restaure le dernier snapshot de la branche history-store. La commande save effectue les contrôles, prépare la compression et publie le snapshot. Le cache Actions est secondaire : la branche dédiée constitue la conservation durable prévue par le projet.
+Outil de sauvegarde permanente de la base SQLite. La commande restore restaure le dernier snapshot de la branche du shard (history-store-<N>) ou history-store-discovery. La commande save effectue les contrôles, prépare la compression et publie le snapshot. Le cache Actions est secondaire : la branche dédiée constitue la conservation durable prévue par le projet.
 requirements.txt
 Liste des dépendances Python nécessaires au projet, notamment yfinance, pandas, numpy, requests et pytest. Elle est utilisée par pip install -r requirements.txt dans les workflows et en installation locale.
 suivi.json
@@ -99,23 +99,23 @@ suivi.py
 Moteur de suivi des positions. Il met à jour les cours de suivi à partir des données locales/offline dans le workflow run 2, calcule l’évolution des positions et enregistre les résultats dans suivi.json. Le run 2 doit conserver l’option interdisant les appels Yahoo.
 5. Données générées à l’exécution qui ne sont pas des fichiers source de l’archive
 cache_bourse.sqlite3
-Base de données locale créée ou restaurée pendant le run 1. Elle contient les historiques, les données fondamentales, les actualités, l’appartenance à l’univers, les ISIN et la mémoire poubelle. Elle est sauvegardée sur history-store. Elle n’est pas incluse comme base vivante dans le dépôt source.
+Base de données locale créée ou restaurée pendant le run 1. Elle contient les historiques, les données fondamentales, les actualités, l’appartenance à l’univers, les ISIN et la mémoire poubelle. Elle est sauvegardée sur history-store-<N>. Elle n’est pas incluse comme base vivante dans le dépôt source.
 pipeline_data/
 Répertoire d’export généré par le run 1. Il contient notamment histories/, metadata.json et manifest.json. L’artefact bourse-pepites-market-data est transmis au run 2 et possède une rétention temporaire de sept jours.
 yahoo_cooldown.json
 État temporaire du coupe-circuit Yahoo, utilisé pour éviter de relancer des appels lorsque Yahoo limite ou refuse les requêtes. Il est conservé dans le cache Actions.
 6. Chaîne de traitement des données
-Le workflow mémoire restaure SQLite depuis history-store.
+Le workflow mémoire restaure SQLite depuis history-store-<N> (collecte) ou history-store-discovery (découverte).
 Le collecteur charge l’état de progression et les files de reprise.
 Le screener découvre les titres et applique les préfiltres : prix, valeur échangée, capitalisation, spread, ISIN et déduplication. Les valeurs inconnues vont en vérification, pas dans la mémoire poubelle.
 Les rejets déterministes sont conservés 30 jours dans trash_memory.
 Les titres retenus obtiennent un historique initial de deux ans, puis des mises à jour incrémentales avec recouvrement.
 Le collecteur exporte les historiques prioritaires et leur manifeste.
-La base SQLite est sauvegardée sur history-store.
+La base SQLite est sauvegardée sur history-store-<N> ou history-store-discovery.
 Le run 2 récupère l’artefact, analyse les historiques hors ligne et applique le funnel existant, sans modifier les règles ATR.
 Le tableau de bord lit suivi.json et affiche les résultats.
 7. Corrections techniques intégrées dans cette version
-Les titres de a_verifier sont conservés dans une file indépendante et vérifiés par lots de 500 maximum; ils ne sont pas filtrés contre la seule liste des candidats déjà validés.
+Les titres de a_verifier sont conservés dans une file indépendante et vérifiés par lots de 2 000 maximum par shard, dans la limite du temps disponible (--max-runtime); ils ne sont pas filtrés contre la seule liste des candidats déjà validés.
 Un spread indisponible conduit à la vérification, pas à l’acceptation automatique.
 Une page Yahoo répétée entraîne une subdivision de la tranche de prix pour continuer la découverte ; si la tranche devient trop étroite sans pagination complète, l’univers est signalé incomplet.
 Les réponses GDELT vides ou en erreur sont mises en cache via le cache d’actualités SQLite.
@@ -124,3 +124,7 @@ La trajectoire du tableau de bord se base sur la probabilité Monte-Carlo et le 
 Le fichier Git ignore est désormais nommé .gitignore.
 8. Vérifications et limites
 Les contrôles exécutés sur cette version : compilation des scripts Python, lecture des deux workflows YAML et tests automatisés. Les tests automatisés affichent 51 réussites et 1 test ignoré. Cela ne prouve pas à lui seul que Yahoo, GDELT, Aandelenpagina ou GitHub Actions fonctionneront sans incident lors de la prochaine exécution réelle. Une validation en conditions réelles reste nécessaire.
+
+Lancement et paramètres réellement présents dans les workflows
+
+Run 1 (workflow_dispatch, entrée reset_universe) : tests bloquants, discover-universe (--max-runtime 60, timeout 90 min), collect (12 shards, --max-runtime 170, timeout 185 min, YAHOO_INTERVALLE_MIN_SECONDES=2, YAHOO_MAX_WORKERS=2, TAILLE_LOT_TELECHARGEMENT=25, VERIFICATION_MAX_PAR_RUN=2000), merge. Run 2 (workflow_run ou workflow_dispatch, entrée facultative memory_run_id pour choisir le run mémoire source ; sans valeur, le dernier run mémoire terminé est utilisé et affiché dans les logs).
