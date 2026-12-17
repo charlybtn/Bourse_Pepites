@@ -134,13 +134,13 @@
     "VIG.VI"
   ],
   "a_reessayer": [
+    "MMF.DE",
+    "W7D.DE",
     "2DG.DE",
     "A59.DE",
     "CAO.DE",
     "METK.AT",
-    "N0XA.DE",
-    "MMF.DE",
-    "W7D.DE"
+    "N0XA.DE"
   ],
   "a_verifier": [
     "0APM.L",
@@ -5449,7 +5449,7 @@
   "universe_generation_id": "20261217T150139-f732d6",
   "universe_discovery_status": "complete",
   "memoire_decouverte": "20261217T150139-f732d6",
-  "mis_a_jour": "2026-12-17T21:02:33.834752+01:00",
+  "mis_a_jour": "2026-12-18T00:02:26.988928+01:00",
   "history_retry": {
     "2DG.DE": {
       "attempts": 1,
