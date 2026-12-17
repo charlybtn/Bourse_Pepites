@@ -74,11 +74,11 @@ def test_collector_checkpoints_and_uses_small_bounded_batches():
 
 def test_screener_applies_configured_universe_filters():
     source = (ROOT / "agents_bourse.py").read_text(encoding="utf-8")
-    assert 'quote.get("quoteType") == "EQUITY"' in source
-    assert 'quote.get("currency") == "EUR"' in source
+    assert 'quote_type_value == "EQUITY"' in source
+    assert 'currency_value == "EUR"' in source
     assert "market_cap < CFG.min_market_cap" in source
     assert "spread > CFG.max_spread_pct" in source
-    assert 'diagnostics["duplicate_isin"] += 1' in source
+    assert 'diagnostics["duplicate_isin"] = duplicates' in source
     assert "history_volume_coverage" in source
 
 
@@ -190,7 +190,7 @@ def test_screener_uses_30_day_trash_memory():
     source = (ROOT / "agents_bourse.py").read_text(encoding="utf-8")
     assert "CREATE TABLE IF NOT EXISTS trash_memory" in source
     assert "now_ts + 30 * 86400" in source
-    assert "REJECTION_TTL_HOURS = 24" in source
+    assert "REJECTION_TTL_HOURS = 30 * 24" in source
 
 
 def test_collection_cache_preserves_membership_and_review_queue():
@@ -256,9 +256,9 @@ def test_scan_workflow_runtime_matches_job_timeout():
     assert 'DUREE_MAX_MINUTES: "300"' in source
 
 
-def test_rejection_ttl_is_twenty_four_hours():
+def test_rejection_ttl_is_thirty_days():
     source = (ROOT / "agents_bourse.py").read_text(encoding="utf-8")
-    assert "REJECTION_TTL_HOURS = 24" in source
+    assert "REJECTION_TTL_HOURS = 30 * 24" in source
 
 
 def test_purge_expired_rejections_exists():
