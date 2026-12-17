@@ -122,14 +122,14 @@
     "PUB.PA"
   ],
   "a_reessayer": [
-    "0RTY.IL",
-    "FJK.F",
-    "I56.DE",
-    "REAKTOR.HE",
     "ALAB.VI",
     "BBN1.DE",
     "HOOD.VI",
-    "IC1H.DE"
+    "IC1H.DE",
+    "0RTY.IL",
+    "FJK.F",
+    "I56.DE",
+    "REAKTOR.HE"
   ],
   "a_verifier": [
     "0A1W.L",
@@ -5331,7 +5331,7 @@
   "universe_generation_id": "20261217T150139-f732d6",
   "universe_discovery_status": "complete",
   "memoire_decouverte": "20261217T150139-f732d6",
-  "mis_a_jour": "2026-12-17T21:02:09.070713+01:00",
+  "mis_a_jour": "2026-12-18T00:02:18.836137+01:00",
   "history_retry": {
     "0RTY.IL": {
       "attempts": 1,
