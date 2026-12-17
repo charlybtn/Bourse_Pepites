@@ -1,7 +1,7 @@
 {
   "version": 4,
   "cree_le": "2026-12-17T16:00:54.466607+01:00",
-  "curseur": 25,
+  "curseur": 50,
   "candidats": [
     "0A20.IL",
     "0DNH.IL",
@@ -127,7 +127,11 @@
     "WUW.DE",
     "XIOR.BR"
   ],
-  "a_reessayer": [],
+  "a_reessayer": [
+    "ALHYF.PA",
+    "ALN4.PA",
+    "CMFC.AT"
+  ],
   "a_verifier": [
     "00XS.HM",
     "0AB9.L",
@@ -3713,5 +3717,5 @@
   "universe_generation_id": "20261217T150139-f732d6",
   "universe_discovery_status": "incomplete",
   "memoire_decouverte": "20261217T150139-f732d6",
-  "mis_a_jour": "2026-12-17T16:01:27.873619+01:00"
+  "mis_a_jour": "2026-12-17T16:03:00.677207+01:00"
 }
