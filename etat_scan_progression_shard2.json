@@ -1,7 +1,7 @@
 {
   "version": 4,
   "cree_le": "2026-12-17T16:00:44.498696+01:00",
-  "curseur": 75,
+  "curseur": 100,
   "candidats": [
     "0AAR.IL",
     "0ABT.L",
@@ -116,7 +116,8 @@
   ],
   "a_reessayer": [
     "ALIEV.PA",
-    "LTMC.VI"
+    "LTMC.VI",
+    "SBLK.AT"
   ],
   "a_verifier": [
     "00XN.HM",
@@ -3749,5 +3750,5 @@
   "universe_generation_id": "20261217T150139-f732d6",
   "universe_discovery_status": "incomplete",
   "memoire_decouverte": "20261217T150139-f732d6",
-  "mis_a_jour": "2026-12-17T16:03:57.984282+01:00"
+  "mis_a_jour": "2026-12-17T16:05:23.492209+01:00"
 }
