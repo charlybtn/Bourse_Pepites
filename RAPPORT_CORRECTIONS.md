@@ -1,3 +1,5 @@
+> Document historique (13 décembre 2026). Les consignes ci-dessous décrivent l'état de l'époque et peuvent contredire les règles actuelles (ISIN facultatif, découverte unique, retries progressifs) ; les règles en vigueur sont dans AGENTS.md, section 2 bis.
+
 Analyse et corrections — runs du 13 décembre 2026
 Runs examinés
 Run mémoire #38 : https://github.com/charlybtn/Bourse_Pepites/actions/runs/49113492196
