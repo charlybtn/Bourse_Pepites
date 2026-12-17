@@ -158,7 +158,31 @@
     "CRLO.PA",
     "DOC.VI",
     "DSFI.VI",
-    "ELG.DE"
+    "ELG.DE",
+    "EVD.F",
+    "EXENS.PA",
+    "F1YN.F",
+    "GILD.VI",
+    "HAL.AS",
+    "ICY.F",
+    "IFZ0.SG",
+    "IM8N.F",
+    "KEE.F",
+    "ORC.DE",
+    "OYC.DE",
+    "PEPS.VI",
+    "PLTR.VI",
+    "PRG.DE",
+    "SAP.VI",
+    "SHM.F",
+    "SIX2.DE",
+    "SOP.VI",
+    "TLX.DE",
+    "TR1.F",
+    "UPAB.F",
+    "UWS.F",
+    "VOW3.F",
+    "ZX6.F"
   ],
   "a_verifier": [
     "04Q.MU",
@@ -5396,7 +5420,7 @@
   "universe_generation_id": "20261217T150139-f732d6",
   "universe_discovery_status": "complete",
   "memoire_decouverte": "20261217T150139-f732d6",
-  "mis_a_jour": "2026-12-17T18:30:43.285813+01:00",
+  "mis_a_jour": "2026-12-17T18:30:46.605307+01:00",
   "history_retry": {
     "1B8.DE": {
       "attempts": 1,
@@ -5438,6 +5462,125 @@
       "last_attempt": "2026-12-17T16:04:14.640698+01:00",
       "last_error": "historique_indisponible",
       "next_retry": "2026-12-17T22:04:14.640698+01:00",
+      "status": "history_unavailable_retry"
+    },
+    "1NBA.DE": {
+      "attempts": 1,
+      "last_attempt": "2026-12-17T18:30:45.537449+01:00",
+      "last_error": "historique_indisponible",
+      "next_retry": "2026-12-18T00:30:45.537449+01:00",
+      "status": "history_unavailable_retry"
+    },
+    "1QZ.DE": {
+      "attempts": 1,
+      "last_attempt": "2026-12-17T18:30:45.537479+01:00",
+      "last_error": "historique_indisponible",
+      "next_retry": "2026-12-18T00:30:45.537479+01:00",
+      "status": "history_unavailable_retry"
+    },
+    "42Z.DE": {
+      "attempts": 1,
+      "last_attempt": "2026-12-17T18:30:45.537486+01:00",
+      "last_error": "historique_indisponible",
+      "next_retry": "2026-12-18T00:30:45.537486+01:00",
+      "status": "history_unavailable_retry"
+    },
+    "7CD.F": {
+      "attempts": 1,
+      "last_attempt": "2026-12-17T18:30:45.537491+01:00",
+      "last_error": "historique_indisponible",
+      "next_retry": "2026-12-18T00:30:45.537491+01:00",
+      "status": "history_unavailable_retry"
+    },
+    "ABI.BR": {
+      "attempts": 1,
+      "last_attempt": "2026-12-17T18:30:45.537494+01:00",
+      "last_error": "historique_indisponible",
+      "next_retry": "2026-12-18T00:30:45.537494+01:00",
+      "status": "history_unavailable_retry"
+    },
+    "ADS.DE": {
+      "attempts": 1,
+      "last_attempt": "2026-12-17T18:30:45.537499+01:00",
+      "last_error": "historique_indisponible",
+      "next_retry": "2026-12-18T00:30:45.537499+01:00",
+      "status": "history_unavailable_retry"
+    },
+    "AI.PA": {
+      "attempts": 1,
+      "last_attempt": "2026-12-17T18:30:45.537502+01:00",
+      "last_error": "historique_indisponible",
+      "next_retry": "2026-12-18T00:30:45.537502+01:00",
+      "status": "history_unavailable_retry"
+    },
+    "AKZA.AS": {
+      "attempts": 1,
+      "last_attempt": "2026-12-17T18:30:45.537506+01:00",
+      "last_error": "historique_indisponible",
+      "next_retry": "2026-12-18T00:30:45.537506+01:00",
+      "status": "history_unavailable_retry"
+    },
+    "AMC.F": {
+      "attempts": 1,
+      "last_attempt": "2026-12-17T18:30:45.537509+01:00",
+      "last_error": "historique_indisponible",
+      "next_retry": "2026-12-18T00:30:45.537509+01:00",
+      "status": "history_unavailable_retry"
+    },
+    "AUB.PA": {
+      "attempts": 1,
+      "last_attempt": "2026-12-17T18:30:45.537513+01:00",
+      "last_error": "historique_indisponible",
+      "next_retry": "2026-12-18T00:30:45.537513+01:00",
+      "status": "history_unavailable_retry"
+    },
+    "BCO.DE": {
+      "attempts": 1,
+      "last_attempt": "2026-12-17T18:30:45.537517+01:00",
+      "last_error": "historique_indisponible",
+      "next_retry": "2026-12-18T00:30:45.537517+01:00",
+      "status": "history_unavailable_retry"
+    },
+    "BIM.PA": {
+      "attempts": 1,
+      "last_attempt": "2026-12-17T18:30:45.537520+01:00",
+      "last_error": "historique_indisponible",
+      "next_retry": "2026-12-18T00:30:45.537520+01:00",
+      "status": "history_unavailable_retry"
+    },
+    "CRLA.PA": {
+      "attempts": 1,
+      "last_attempt": "2026-12-17T18:30:45.537524+01:00",
+      "last_error": "historique_indisponible",
+      "next_retry": "2026-12-18T00:30:45.537524+01:00",
+      "status": "history_unavailable_retry"
+    },
+    "CRLO.PA": {
+      "attempts": 1,
+      "last_attempt": "2026-12-17T18:30:45.537527+01:00",
+      "last_error": "historique_indisponible",
+      "next_retry": "2026-12-18T00:30:45.537527+01:00",
+      "status": "history_unavailable_retry"
+    },
+    "DOC.VI": {
+      "attempts": 1,
+      "last_attempt": "2026-12-17T18:30:45.537531+01:00",
+      "last_error": "historique_indisponible",
+      "next_retry": "2026-12-18T00:30:45.537531+01:00",
+      "status": "history_unavailable_retry"
+    },
+    "DSFI.VI": {
+      "attempts": 1,
+      "last_attempt": "2026-12-17T18:30:45.537535+01:00",
+      "last_error": "historique_indisponible",
+      "next_retry": "2026-12-18T00:30:45.537535+01:00",
+      "status": "history_unavailable_retry"
+    },
+    "ELG.DE": {
+      "attempts": 1,
+      "last_attempt": "2026-12-17T18:30:45.537538+01:00",
+      "last_error": "historique_indisponible",
+      "next_retry": "2026-12-18T00:30:45.537538+01:00",
       "status": "history_unavailable_retry"
     }
   },
@@ -20454,13 +20597,13 @@
     "ZIL2.SG": 1
   },
   "verification_stats": {
-    "dans_file_au_debut": 1895,
-    "verifies_ce_run": 1895,
-    "promus_ce_run": 1,
-    "rejetes_confirmes_ce_run": 18,
-    "restants": 1876,
-    "incomplete_responses": 1876,
+    "dans_file_au_debut": 3314,
+    "verifies_ce_run": 0,
+    "promus_ce_run": 0,
+    "rejetes_confirmes_ce_run": 0,
+    "restants": 3314,
+    "incomplete_responses": 0,
     "reessais_differes": 1876,
-    "en_attente_de_delai": 0
+    "en_attente_de_delai": 1876
   }
 }
