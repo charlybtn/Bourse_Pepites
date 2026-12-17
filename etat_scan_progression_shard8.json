@@ -1,7 +1,7 @@
 {
   "version": 4,
   "cree_le": "2026-12-17T16:00:42.627919+01:00",
-  "curseur": 175,
+  "curseur": 196,
   "candidats": [
     "0AAL.IL",
     "0ABH.IL",
@@ -210,7 +210,8 @@
     "SPIE.VI",
     "1ANT.F",
     "AW8.F",
-    "BW9.F"
+    "BW9.F",
+    "OL6.DE"
   ],
   "a_verifier": [
     "00XJ.HM",
@@ -5304,7 +5305,7 @@
   "universe_generation_id": "20261217T150139-f732d6",
   "universe_discovery_status": "complete",
   "memoire_decouverte": "20261217T150139-f732d6",
-  "mis_a_jour": "2026-12-17T18:32:34.200125+01:00",
+  "mis_a_jour": "2026-12-17T18:33:44.088698+01:00",
   "history_retry": {
     "48CA.DE": {
       "attempts": 1,
