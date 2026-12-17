@@ -4,7 +4,7 @@ on:
   workflow_dispatch:
     inputs:
       reset_universe:
-        description: "Reconstruire l'univers et appliquer les nouveaux préfiltres"
+        description: "Forcer une nouvelle génération d'univers (nouvelle découverte complète)"
         required: false
         type: boolean
         default: false
@@ -17,11 +17,139 @@ concurrency:
   cancel-in-progress: false
 
 jobs:
+  tests:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - name: Recuperer le depot
+        uses: actions/checkout@v4
+
+      - name: Installer Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+          cache-dependency-path: requirements.txt
+
+      - name: Installer les dependances
+        run: pip install -r requirements.txt
+
+      - name: Tests bloquants (règles métier, intégrité, mémoire)
+        run: pytest -q .github/workflows/tests
+
+  discover-universe:
+    needs: tests
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    env:
+      SHARD: discovery
+    steps:
+      - name: Recuperer le depot
+        uses: actions/checkout@v4
+
+      - name: Restaurer le cache boursier
+        uses: actions/cache@v4
+        with:
+          path: |
+            cache_bourse.sqlite3
+            yahoo_cooldown.json
+            .yfinance_tz_cache/
+          key: bourse-cache-discovery-${{ runner.os }}-${{ github.ref_name }}-${{ github.run_id }}
+          restore-keys: |
+            bourse-cache-discovery-${{ runner.os }}-${{ github.ref_name }}-
+            bourse-cache-discovery-${{ runner.os }}-
+
+      - name: Installer Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+          cache-dependency-path: requirements.txt
+
+      - name: Restaurer la base de decouverte permanente
+        run: python persist_history.py restore
+
+      - name: Installer les dependances
+        run: pip install -r requirements.txt
+
+      - name: Decouvrir l'univers (une seule fois pour tous les shards)
+        run: |
+          args=()
+          if [ "$RESET_UNIVERSE" = "true" ]; then
+            args+=(--reset-universe)
+          fi
+          python collect_market_data.py --discover-only --output-dir universe_data --max-runtime 60 "${args[@]}"
+        env:
+          RESET_UNIVERSE: ${{ inputs.reset_universe || 'false' }}
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GITHUB_REPOSITORY: ${{ github.repository }}
+          SCREENER_WORKERS: "1"
+          YAHOO_INTERVALLE_MIN_SECONDES: "2"
+          YAHOO_MAX_WORKERS: "2"
+          PRIX_MIN: "1"
+          PRIX_MAX: "250"
+          CAPITALISATION_MIN_EUR: "20000000"
+          SPREAD_MAX_PCT: "2.0"
+          PRE_FILTRE_VALEUR_JOUR_MIN: "5000"
+          VALEUR_JOUR_MIN: "5000"
+
+      - name: Checkpoint WAL avant sauvegarde permanente
+        if: always()
+        run: |
+          python - <<'PY'
+          import sqlite3
+          from pathlib import Path
+          db = Path("cache_bourse.sqlite3")
+          if db.exists():
+              try:
+                  conn = sqlite3.connect(db)
+                  conn.execute("PRAGMA wal_checkpoint(TRUNCATE)")
+                  conn.close()
+                  print("Checkpoint WAL effectue")
+              except Exception as exc:
+                  print(f"Checkpoint WAL ignore : {exc}")
+          PY
+
+      - name: Sauvegarder la base de decouverte permanente
+        if: always()
+        run: python persist_history.py save
+
+      - name: Sauvegarder le cache boursier de decouverte
+        if: always()
+        uses: actions/cache/save@v4
+        with:
+          path: |
+            cache_bourse.sqlite3
+            yahoo_cooldown.json
+            .yfinance_tz_cache/
+          key: bourse-cache-discovery-${{ runner.os }}-${{ github.ref_name }}-${{ github.run_id }}
+
+      - name: Verifier l'artefact d'univers
+        run: |
+          python - <<'PY'
+          import json
+          import agents_bourse as bp
+          universe = bp.read_universe_file("universe_data/universe.json")
+          summary = json.loads(open("universe_data/universe_manifest.json", encoding="utf-8").read())
+          print({k: summary[k] for k in ("generation_id", "discovery_status", "reused", "resume_count", "candidates_count", "review_count", "yahoo_requests", "yahoo_pauses")})
+          assert universe["discovery_status"] in {"complete", "incomplete"}
+          PY
+
+      - name: Publier l'univers commun
+        uses: actions/upload-artifact@v4
+        with:
+          name: bourse-pepites-universe
+          path: universe_data/
+          if-no-files-found: error
+          retention-days: 7
+
   collect:
+    needs: discover-universe
     runs-on: ubuntu-latest
     timeout-minutes: 185
     strategy:
       fail-fast: false
+      max-parallel: 12
       matrix:
         shard: [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11]
     env:
@@ -53,26 +181,21 @@ jobs:
       - name: Restaurer la base historique permanente
         run: python persist_history.py restore
 
+      - name: Telecharger l'univers commun
+        uses: actions/download-artifact@v4
+        with:
+          name: bourse-pepites-universe
+          path: universe_data
+
       - name: Installer les dependances
         run: pip install -r requirements.txt
 
       - name: Verifier le moteur HTTP Yahoo utilise par yfinance
         run: python -c "import yfinance, curl_cffi; print('yfinance', yfinance.__version__, '| curl_cffi disponible')"
 
-      - name: Verifier le projet et les valeurs Yahoo autorisees
-        timeout-minutes: 10
-        continue-on-error: true
-        run: pytest -q .github/workflows/tests
-
       - name: Collecter (shard ${{ matrix.shard }}/12)
-        run: |
-          args=()
-          if [ "$RESET_UNIVERSE" = "true" ]; then
-            args+=(--reset-universe)
-          fi
-          python collect_market_data.py --output-dir pipeline_data --max-runtime 170 --shard ${{ matrix.shard }} --total-shards 12 "${args[@]}"
+        run: python collect_market_data.py --output-dir pipeline_data --max-runtime 170 --shard ${{ matrix.shard }} --total-shards 12 --universe-file universe_data/universe.json
         env:
-          RESET_UNIVERSE: ${{ inputs.reset_universe || 'false' }}
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           GITHUB_REPOSITORY: ${{ github.repository }}
           CACHE_TTL_HEURES: "48"
@@ -80,7 +203,7 @@ jobs:
           SCREENER_WORKERS: "1"
           TAILLE_LOT_TELECHARGEMENT: "25"
           YAHOO_INTERVALLE_MIN_SECONDES: "2"
-          YAHOO_MAX_WORKERS: "10"
+          YAHOO_MAX_WORKERS: "2"
           PARQUET_CACHE_TTL_HOURS: "3"
           PRIX_MIN: "1"
           PRIX_MAX: "250"
@@ -90,7 +213,7 @@ jobs:
           PRE_FILTRE_VALEUR_JOUR_MIN: "5000"
           VALEUR_JOUR_MIN: "5000"
           HISTORY_REFRESH_HOURS: "3"
-          VERIFICATION_MAX_PAR_RUN: "500"
+          VERIFICATION_MAX_PAR_RUN: "2000"
 
       - name: Checkpoint WAL avant sauvegarde permanente
         if: always()
@@ -112,23 +235,6 @@ jobs:
       - name: Sauvegarder la base historique permanente
         if: always()
         run: python persist_history.py save
-
-      - name: Checkpoint WAL avant cache Actions
-        if: always()
-        run: |
-          python - <<'PY'
-          import sqlite3
-          from pathlib import Path
-          db = Path("cache_bourse.sqlite3")
-          if db.exists():
-              try:
-                  conn = sqlite3.connect(db)
-                  conn.execute("PRAGMA wal_checkpoint(TRUNCATE)")
-                  conn.close()
-                  print("Checkpoint WAL cache Actions")
-              except Exception as exc:
-                  print(f"Checkpoint WAL (cache) ignore : {exc}")
-          PY
 
       - name: Sauvegarder le cache boursier shard ${{ matrix.shard }}
         if: always()
@@ -167,7 +273,7 @@ jobs:
 
   merge:
     needs: collect
-    if: always()
+    if: always() && needs.collect.result != 'skipped'
     runs-on: ubuntu-latest
     timeout-minutes: 15
     steps:
@@ -186,148 +292,11 @@ jobs:
           path: shards
           merge-multiple: false
 
-      - name: Fusionner les shards (avec deduplication ISIN)
-        run: |
-          python - <<'PY'
-          import json
-          import re
-          import shutil
-          from datetime import datetime
-          from pathlib import Path
-          from zoneinfo import ZoneInfo
-
-          def safe_symbol(symbol):
-              return re.sub(r"[^A-Za-z0-9._=^+-]", "_", symbol)
-
-          SHARDS_ROOT = Path("shards")
-          OUT = Path("pipeline_data")
-          OUT.mkdir(parents=True, exist_ok=True)
-          (OUT / "histories").mkdir(parents=True, exist_ok=True)
-          (OUT / "histories_secondary").mkdir(parents=True, exist_ok=True)
-
-          merged_metadata = {}
-          all_manifests = []
-          total_secondary = 0
-          primary_files = []
-
-          for shard_dir in sorted(SHARDS_ROOT.glob("bourse-pepites-shard-*")):
-              manifest_path = shard_dir / "manifest.json"
-              metadata_path = shard_dir / "metadata.json"
-              if manifest_path.exists():
-                  all_manifests.append(json.loads(manifest_path.read_text(encoding="utf-8")))
-              shard_metadata = {}
-              if metadata_path.exists():
-                  try:
-                      shard_metadata = json.loads(metadata_path.read_text(encoding="utf-8"))
-                  except json.JSONDecodeError:
-                      shard_metadata = {}
-              merged_metadata.update(shard_metadata)
-
-              safe_to_meta = {}
-              for symbol, meta in shard_metadata.items():
-                  if not isinstance(meta, dict):
-                      continue
-                  info = meta.get("fundamentals", {}) or {}
-                  if not isinstance(info, dict):
-                      info = {}
-                  isin = str(info.get("isin") or "").strip().upper()
-                  try:
-                      price = float(info.get("currentPrice") or info.get("regularMarketPrice") or 0)
-                      volume = float(info.get("averageDailyVolume3Month") or info.get("averageVolume") or 0)
-                      cap = float(info.get("marketCap") or 0)
-                  except (TypeError, ValueError):
-                      price, volume, cap = 0.0, 0.0, 0.0
-                  rank = (1 if info.get("isPrimaryListing") is True else 0, price * volume, cap)
-                  safe_to_meta[safe_symbol(str(symbol))] = (isin, rank)
-
-              for csv_file in sorted((shard_dir / "histories").glob("*.csv.gz")):
-                  safe = csv_file.name[:-7]
-                  isin, rank = safe_to_meta.get(safe, ("", (0, 0.0, 0.0)))
-                  primary_files.append((csv_file, isin, rank))
-              for csv_file in (shard_dir / "histories_secondary").glob("*.csv.gz"):
-                  shutil.copy2(csv_file, OUT / "histories_secondary" / csv_file.name)
-                  total_secondary += 1
-
-          seen_isin = {}
-          no_isin_files = []
-          duplicate_isin_removed = 0
-
-          for csv_file, isin, rank in primary_files:
-              if not isin:
-                  no_isin_files.append(csv_file)
-                  continue
-              previous = seen_isin.get(isin)
-              if previous is None:
-                  seen_isin[isin] = (csv_file, rank)
-              else:
-                  prev_file, prev_rank = previous
-                  if rank > prev_rank:
-                      duplicate_isin_removed += 1
-                      seen_isin[isin] = (csv_file, rank)
-                  else:
-                      duplicate_isin_removed += 1
-
-          total_primary = 0
-          for csv_file in no_isin_files:
-              shutil.copy2(csv_file, OUT / "histories" / csv_file.name)
-              total_primary += 1
-          for csv_file, _rank in seen_isin.values():
-              shutil.copy2(csv_file, OUT / "histories" / csv_file.name)
-              total_primary += 1
-
-          (OUT / "metadata.json").write_text(
-              json.dumps(merged_metadata, ensure_ascii=False, default=str),
-              encoding="utf-8",
-          )
-
-          now = datetime.now(ZoneInfo("Europe/Paris"))
-          total_processed = sum(int(m.get("tickers_processed", 0)) for m in all_manifests)
-          total_requested = sum(int(m.get("tickers_requested", 0)) for m in all_manifests)
-          all_complete = (
-              len(all_manifests) == 12
-              and all(m.get("primary_collection_complete") is True for m in all_manifests)
-          )
-          total_failed = sum(int(m.get("failed_or_pending", 0)) for m in all_manifests)
-
-          merged_manifest = {
-              "created_at": now.isoformat(),
-              "source_workflow": "Bourse Pepites Memoire",
-              "collection_phase": "merged",
-              "shards_merged": len(all_manifests),
-              "tickers_requested": total_requested,
-              "tickers_processed": total_processed,
-              "histories_available": total_primary,
-              "secondary_histories_available": total_secondary,
-              "metadata_available": len(merged_metadata),
-              "duplicate_isin_removed": duplicate_isin_removed,
-              "collection_complete": all_complete,
-              "primary_collection_complete": all_complete,
-              "failed_or_pending": total_failed,
-              "history_archive_retention_days": None,
-              "history_storage": "sqlite_permanent_incremental",
-              "history_initial_period": "2y",
-              "history_refresh_hours": 3.0,
-              "cumulative_cache_export": True,
-              "scanner_uses_secondary": False,
-          }
-          (OUT / "manifest.json").write_text(
-              json.dumps(merged_manifest, ensure_ascii=False, indent=2),
-              encoding="utf-8",
-          )
-          print(f"Fusion : {len(all_manifests)} shards, {total_primary} historiques, {len(merged_metadata)} fiches, {duplicate_isin_removed} doublons ISIN supprimés")
-          PY
+      - name: Fusionner les shards (compteurs, provenance, deduplication ISIN)
+        run: python merge_shards.py merge --shards-root shards --out pipeline_data --expected 12
 
       - name: Verifier l'artefact fusionne
-        run: |
-          python - <<'PY'
-          import json
-          from pathlib import Path
-          root = Path("pipeline_data")
-          manifest = json.loads((root / "manifest.json").read_text(encoding="utf-8"))
-          primary = list((root / "histories").glob("*.csv.gz"))
-          assert len(primary) == int(manifest.get("histories_available", -1)), "Comptage incoherent"
-          print(f"Artefact fusionne : {len(primary)} historiques, {manifest.get('metadata_available')} fiches, {manifest.get('duplicate_isin_removed', 0)} doublons ISIN")
-          PY
+        run: python merge_shards.py verify --dir pipeline_data
 
       - name: Publier l'artefact fusionne
         uses: actions/upload-artifact@v4
