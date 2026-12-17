@@ -1,7 +1,7 @@
 {
   "version": 4,
   "cree_le": "2026-12-17T16:00:50.546768+01:00",
-  "curseur": 100,
+  "curseur": 105,
   "candidats": [
     "1AST.DE",
     "4BD0.F",
@@ -115,7 +115,8 @@
     "68F.DE",
     "AP4N.DE",
     "N9B.F",
-    "RXL.VI"
+    "RXL.VI",
+    "X4Z.DE"
   ],
   "a_verifier": [
     "013A.SG",
@@ -3842,5 +3843,5 @@
   "universe_generation_id": "20261217T150139-f732d6",
   "universe_discovery_status": "incomplete",
   "memoire_decouverte": "20261217T150139-f732d6",
-  "mis_a_jour": "2026-12-17T16:04:56.281722+01:00"
+  "mis_a_jour": "2026-12-17T16:05:03.833417+01:00"
 }
