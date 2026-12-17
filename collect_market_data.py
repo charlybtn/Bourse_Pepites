@@ -192,15 +192,12 @@ def verify_review_tickers(symbols, limit):
             exchange = str(info.get("exchange") or info.get("exchangeCode") or "").upper()
             if not isin:
                 if source == "referentiel_confirmed_missing":
-                    rejected[symbol] = ("isin_absent_confirme", "")
                     isin_lookup_updates[(symbol, exchange)] = ("", "confirmed_missing", 30 * 86400)
                 else:
-                    unresolved.append(symbol)
-                    incomplete.add(symbol)
                     status = source.replace("referentiel_", "")
                     isin_lookup_updates[(symbol, exchange)] = ("", status, 6 * 3600)
-                continue
-            isin_updates[symbol] = (isin, source)
+            else:
+                isin_updates[symbol] = (isin, source)
             promoted.append(symbol)
         except Exception as exc:
             unresolved.append(symbol)
@@ -294,6 +291,16 @@ def export_cumulative_cache(output):
     (output / "metadata.json").write_text(json.dumps(metadata, ensure_ascii=False, default=str), encoding="utf-8")
     return primary_count, secondary_count, len(metadata), duplicate_history_excluded
 
+def run_discovery(args, output):
+    state = bp.discover_universe(force_reset=args.reset_universe)
+    payload = bp.build_universe_payload(state)
+    (output / "universe.json").write_text(json.dumps(payload, ensure_ascii=False), encoding="utf-8")
+    summary = {k: payload.get(k) for k in ("generation_id", "created_at", "updated_at", "discovery_status", "collection_complete", "reused", "resume_count", "total_bands", "completed_bands", "incomplete_bands", "last_band", "partial_band", "last_offset_confirmed", "pages_received", "diagnostics")}
+    summary.update({"candidates_count": len(payload["candidates"]), "review_count": len(payload["review"]), "trash_rows": len(payload["memory"]["trash"]), "yahoo_requests": bp.STATS.get("yahoo_requests", 0), "yahoo_pauses": bp.STATS.get("yahoo_pauses", 0), "yahoo_wait_seconds": bp.STATS.get("yahoo_wait_seconds", 0), "yahoo_circuit_open": bool(bp.yahoo_circuit_is_open())})
+    (output / "universe_manifest.json").write_text(json.dumps(summary, ensure_ascii=False, indent=2), encoding="utf-8")
+    LOG.info("Univers commun %s : statut=%s, %d titres prioritaires, %d à vérifier", summary["generation_id"], summary["discovery_status"], summary["candidates_count"], summary["review_count"])
+    return 0 if (payload["candidates"] or payload["review"]) else 1
+
 def main():
     parser = argparse.ArgumentParser()
     parser.add_argument("--output-dir", type=Path, default=Path("pipeline_data"))
@@ -301,6 +308,8 @@ def main():
     parser.add_argument("--reset-universe", action="store_true")
     parser.add_argument("--shard", type=int, default=0)
     parser.add_argument("--total-shards", type=int, default=1)
+    parser.add_argument("--discover-only", action="store_true")
+    parser.add_argument("--universe-file", type=Path, default=None)
     args = parser.parse_args()
     bp.STATS = {}
     bp.DRY_RUN = False
@@ -311,12 +320,27 @@ def main():
     NEWS_FETCH_FAILED = set()
     bp.DEADLINE = time.monotonic() + args.max_runtime * 60 - bp.CFG.safety_seconds
     output = args.output_dir
+    if args.discover_only:
+        output.mkdir(parents=True, exist_ok=True)
+        return run_discovery(args, output)
     (output / "histories").mkdir(parents=True, exist_ok=True)
     (output / "histories_secondary").mkdir(parents=True, exist_ok=True)
     metadata_path = output / "metadata.json"
-    tickers_from_state, cursor, state = bp.load_scan_universe(force_reset=args.reset_universe)
+    if args.universe_file is None and args.total_shards > 1:
+        LOG.error("--universe-file est obligatoire en collecte répartie : aucune découverte de secours n'est lancée par les shards")
+        return 2
+    if args.universe_file is not None:
+        try:
+            universe = bp.read_universe_file(args.universe_file)
+        except ValueError as exc:
+            LOG.error("%s : arrêt de la collecte sans découverte de secours", exc)
+            return 2
+        tickers_from_state, cursor, state = bp.load_shard_universe(universe, args.shard, args.total_shards)
+    else:
+        universe = None
+        tickers_from_state, cursor, state = bp.load_scan_universe(force_reset=args.reset_universe)
     if not tickers_from_state or not state:
-        LOG.error("Le screener n'a fourni aucun ticker ; aucun second run ne sera déclenché")
+        LOG.error("Aucun ticker disponible pour ce shard ; aucun second run ne sera déclenché")
         return 1
     original_primary = list(dict.fromkeys(str(x).upper() for x in state.get("candidats", [])))
     original_primary = _shard_filter(original_primary, args.shard, args.total_shards)
@@ -331,11 +355,14 @@ def main():
     _set_universe_membership(primary, secondary, secondary_reasons, review=state.get("a_verifier", []), trash=active_trash)
     cursor = max(0, min(int(cursor), len(primary)))
     primary_retries = list(dict.fromkeys(str(x).upper() for x in state.get("a_reessayer", []) if str(x).upper() in set(primary)))
+    history_retry = state.get("history_retry", {}) if isinstance(state.get("history_retry"), dict) else {}
+    primary_retries_due = [sym for sym in primary_retries if bp.retry_is_due(history_retry.get(sym))]
+    deferred_retries = [sym for sym in primary_retries if sym not in set(primary_retries_due)]
     secondary_cursor = max(0, min(int(state.get("curseur_secondaire", 0)), len(secondary)))
     secondary_retries = list(dict.fromkeys(str(x).upper() for x in state.get("a_reessayer_secondaire", []) if str(x).upper() in set(secondary)))
     if cursor < len(primary) or primary_retries:
         phase = "primary"
-        phase_retries = primary_retries
+        phase_retries = primary_retries_due
         phase_cursor = cursor
         phase_universe = primary
     elif secondary:
@@ -358,7 +385,7 @@ def main():
     batch_size = max(1, min(bp.CFG.batch_size, 50))
     attempted_total = valid_total = 0
     volume_quality_rejected = 0
-    failed = []
+    failed = list(deferred_retries)
     processed_symbols = []
     primary_processed_this_run = 0
     secondary_processed_this_run = 0
@@ -478,34 +505,39 @@ def main():
             failed.extend(tickers[offset + len(batch):])
             LOG.warning("Deadline atteinte après sauvegarde du lot : arrêt propre")
             break
+    if phase == "primary":
+        failed_now = set(failed)
+        for sym in dict.fromkeys(processed_symbols):
+            if sym in failed_now:
+                bp.retry_register(history_retry, sym, "historique_indisponible")
+            else:
+                history_retry.pop(sym, None)
+        state["history_retry"] = {sym: info for sym, info in history_retry.items() if sym in failed_now}
     review_queue = list(dict.fromkeys(str(x).upper() for x in state.get("a_verifier", []) if str(x).strip()))
     review_queue = _shard_filter(review_queue, args.shard, args.total_shards)
     review_limit = max(1, int(os.getenv("VERIFICATION_MAX_PAR_RUN", "500")))
-    review_batch = review_queue[:review_limit]
+    review_retry = state.get("review_retry", {}) if isinstance(state.get("review_retry"), dict) else {}
+    review_due = [sym for sym in review_queue if bp.retry_is_due(review_retry.get(sym))]
+    review_batch = review_due[:review_limit]
     review_promoted, review_unresolved, review_checked, review_rejected, review_incomplete = verify_review_tickers(review_batch, review_limit)
     review_attempts = state.get("review_attempts", {}) if isinstance(state.get("review_attempts"), dict) else {}
     new_unresolved = []
-    extra_trash = {}
     for sym in review_unresolved:
         if sym in review_incomplete:
-            cnt = int(review_attempts.get(sym, 0)) + 1
-            if cnt >= 3:
-                extra_trash[sym] = ("donnees_introuvables_3_tentatives", "")
-                LOG.info("Titre %s rejeté définitivement après 3 réponses incomplètes", sym)
-            else:
-                review_attempts[sym] = cnt
-                new_unresolved.append(sym)
-        else:
-            # Panne Yahoo ou timeout : on ne compte pas de tentative
-            new_unresolved.append(sym)
-    if extra_trash:
-        bp._record_trash_many(extra_trash)
-    state["review_attempts"] = review_attempts
-    state["a_verifier"] = list(dict.fromkeys(review_queue[review_limit:] + new_unresolved))
+            review_attempts[sym] = bp.retry_register(review_retry, sym, "donnees_incompletes")
+        new_unresolved.append(sym)
+    for sym in set(review_batch) - set(review_unresolved):
+        review_retry.pop(sym, None)
+        review_attempts.pop(sym, None)
+    batch_set = set(review_batch)
+    state["a_verifier"] = list(dict.fromkeys([sym for sym in review_queue if sym not in batch_set] + new_unresolved))
+    pending = set(state["a_verifier"])
+    state["review_retry"] = {sym: info for sym, info in review_retry.items() if sym in pending}
+    state["review_attempts"] = {sym: n for sym, n in review_attempts.items() if sym in pending}
     if review_promoted:
         state["candidats"] = list(dict.fromkeys([str(x).upper() for x in state.get("candidats", [])] + review_promoted))
-    state["verification_stats"] = {"dans_file_au_debut": len(review_queue), "verifies_ce_run": review_checked, "promus_ce_run": len(review_promoted), "rejetes_confirmes_ce_run": review_rejected + len(extra_trash), "restants": len(state["a_verifier"]), "incomplete_responses": len(review_incomplete)}
-    LOG.info("Vérification des titres inconnus : %d dans la file, %d contrôlés, %d promus, %d rejets (dont %d après 3 tentatives), %d encore en attente", len(review_queue), review_checked, len(review_promoted), review_rejected + len(extra_trash), len(extra_trash), len(state["a_verifier"]))
+    state["verification_stats"] = {"dans_file_au_debut": len(review_queue), "verifies_ce_run": review_checked, "promus_ce_run": len(review_promoted), "rejetes_confirmes_ce_run": review_rejected, "restants": len(state["a_verifier"]), "incomplete_responses": len(review_incomplete), "reessais_differes": len(state["review_retry"]), "en_attente_de_delai": len(review_queue) - len(review_due)}
+    LOG.info("Vérification des titres inconnus : %d dans la file, %d contrôlés, %d promus, %d rejets confirmés, %d encore en attente (dont %d en délai de nouvelle tentative)", len(review_queue), review_checked, len(review_promoted), review_rejected, len(state["a_verifier"]), len(review_queue) - len(review_due))
     if phase == "primary" and next_cursor >= len(primary) and not failed and secondary and time.monotonic() < bp.DEADLINE and not bp.yahoo_circuit_is_open():
         phase = "secondary"
         secondary_queue = list(dict.fromkeys(secondary_retries + secondary[secondary_cursor:]))
@@ -546,6 +578,7 @@ def main():
     finally:
         conn.close()
     manifest = {"created_at": bp.now().isoformat(), "source_workflow": "Bourse Pepites Memoire", "collection_phase": phase, "tickers_requested": len(primary), "tickers_processed": int(primary_cached), "tickers_processed_this_run": primary_processed_this_run, "secondary_processed_this_run": secondary_processed_this_run, "universe_total": len(primary), "histories_available": primary_histories, "primary_histories_cached": int(primary_cached), "primary_histories_needing_refresh": int(primary_histories_needing_refresh), "history_archive_retention_days": None, "history_storage": "sqlite_permanent_incremental", "history_initial_period": "2y", "history_refresh_hours": bp.HISTORY_REFRESH_HOURS, "collection_complete": bool(primary_complete), "primary_collection_complete": bool(primary_complete), "secondary_tickers_requested": len(secondary), "secondary_tickers_processed": next_secondary_cursor, "secondary_histories_available": secondary_histories, "secondary_collection_complete": bool(next_secondary_cursor >= len(secondary) and not (failed if phase == "secondary" else secondary_retries)), "pending_or_unavailable": max(0, len(primary) - int(primary_cached)), "metadata_available": metadata_count, "failed_or_pending": len(failed), "failed_primary": len(failed) if phase == "primary" else len(primary_retries), "failed_secondary": len(failed) if phase == "secondary" else len(secondary_retries), "history_cache_hits": bp.STATS.get("history_cache_hits", 0), "fundamental_cache_hits": bp.STATS.get("fundamental_cache_hits", 0), "news_cache_hits": bp.STATS.get("news_cache_hits", 0), "yahoo_calls_allowed": not bool(bp.YAHOO_CIRCUIT_OPEN or YAHOO_CIRCUIT_OPEN), "yahoo_circuit_open": bool(bp.YAHOO_CIRCUIT_OPEN or YAHOO_CIRCUIT_OPEN), "screener_diagnostics": state.get("screener_diagnostics", bp.SCREENER_DIAGNOSTICS), "screener_review_count": len(state.get("a_verifier", [])), "screener_review_symbols": state.get("a_verifier", []), "review_verification": state.get("verification_stats", {}), "verification_stats": state.get("verification_stats", {}), "secondary_rejection_reasons": state.get("raisons_secondaires", {}), "duplicate_isin_excluded": duplicate_isin_excluded, "history_volume_coverage_min": bp.CFG.min_active_volume_ratio, "history_volume_lookback_sessions": 60, "volume_quality_rejected_this_run": volume_quality_rejected, "cumulative_cache_export": True, "scanner_uses_secondary": False}
+    manifest.update({"shard": args.shard, "total_shards": args.total_shards, "universe_generation_id": state.get("universe_generation_id"), "universe_discovery_status": state.get("universe_discovery_status"), "universe_complete": state.get("universe_discovery_status") == "complete", "review_retry_pending": len(state.get("review_retry", {})), "history_retry_pending": len(state.get("history_retry", {})), "yahoo_requests": bp.STATS.get("yahoo_requests", 0), "yahoo_pauses": bp.STATS.get("yahoo_pauses", 0), "yahoo_wait_seconds": bp.STATS.get("yahoo_wait_seconds", 0)})
     (output / "manifest.json").write_text(json.dumps(manifest, ensure_ascii=False, indent=2), encoding="utf-8")
     if phase == "primary":
         bp.save_scan_progress(state, next_cursor, failed, secondary_cursor=secondary_cursor, secondary_retry_tickers=secondary_retries, review_attempts=state.get("review_attempts"))
