@@ -5450,62 +5450,62 @@
   "universe_generation_id": "20261217T150139-f732d6",
   "universe_discovery_status": "complete",
   "memoire_decouverte": "20261217T150139-f732d6",
-  "mis_a_jour": "2026-12-18T12:02:26.285214+01:00",
+  "mis_a_jour": "2026-12-18T12:02:29.862245+01:00",
   "history_retry": {
     "0YB0.MU": {
-      "attempts": 2,
-      "last_attempt": "2026-12-18T00:02:16.109653+01:00",
+      "attempts": 3,
+      "last_attempt": "2026-12-18T12:02:28.135889+01:00",
       "last_error": "historique_indisponible",
-      "next_retry": "2026-12-18T12:02:16.109653+01:00",
+      "next_retry": "2026-12-19T12:02:28.135889+01:00",
       "status": "history_unavailable_retry"
     },
     "1CG.DE": {
-      "attempts": 2,
-      "last_attempt": "2026-12-18T00:02:16.109686+01:00",
+      "attempts": 3,
+      "last_attempt": "2026-12-18T12:02:28.135928+01:00",
       "last_error": "historique_indisponible",
-      "next_retry": "2026-12-18T12:02:16.109686+01:00",
+      "next_retry": "2026-12-19T12:02:28.135928+01:00",
       "status": "history_unavailable_retry"
     },
     "6B0.DE": {
-      "attempts": 2,
-      "last_attempt": "2026-12-18T00:02:16.109695+01:00",
+      "attempts": 3,
+      "last_attempt": "2026-12-18T12:02:28.135939+01:00",
       "last_error": "historique_indisponible",
-      "next_retry": "2026-12-18T12:02:16.109695+01:00",
+      "next_retry": "2026-12-19T12:02:28.135939+01:00",
       "status": "history_unavailable_retry"
     },
     "BV0.DE": {
-      "attempts": 2,
-      "last_attempt": "2026-12-18T00:02:16.109701+01:00",
+      "attempts": 3,
+      "last_attempt": "2026-12-18T12:02:28.135948+01:00",
       "last_error": "historique_indisponible",
-      "next_retry": "2026-12-18T12:02:16.109701+01:00",
+      "next_retry": "2026-12-19T12:02:28.135948+01:00",
       "status": "history_unavailable_retry"
     },
     "CPK.F": {
-      "attempts": 2,
-      "last_attempt": "2026-12-18T00:02:16.109706+01:00",
+      "attempts": 3,
+      "last_attempt": "2026-12-18T12:02:28.135955+01:00",
       "last_error": "historique_indisponible",
-      "next_retry": "2026-12-18T12:02:16.109706+01:00",
+      "next_retry": "2026-12-19T12:02:28.135955+01:00",
       "status": "history_unavailable_retry"
     },
     "SENSO.HE": {
-      "attempts": 2,
-      "last_attempt": "2026-12-18T00:02:16.109712+01:00",
+      "attempts": 3,
+      "last_attempt": "2026-12-18T12:02:28.135963+01:00",
       "last_error": "historique_indisponible",
-      "next_retry": "2026-12-18T12:02:16.109712+01:00",
+      "next_retry": "2026-12-19T12:02:28.135963+01:00",
       "status": "history_unavailable_retry"
     },
     "TKCC.DE": {
-      "attempts": 2,
-      "last_attempt": "2026-12-18T00:02:16.109716+01:00",
+      "attempts": 3,
+      "last_attempt": "2026-12-18T12:02:28.135969+01:00",
       "last_error": "historique_indisponible",
-      "next_retry": "2026-12-18T12:02:16.109716+01:00",
+      "next_retry": "2026-12-19T12:02:28.135969+01:00",
       "status": "history_unavailable_retry"
     },
     "V71.DE": {
-      "attempts": 2,
-      "last_attempt": "2026-12-18T00:02:16.109721+01:00",
+      "attempts": 3,
+      "last_attempt": "2026-12-18T12:02:28.135976+01:00",
       "last_error": "historique_indisponible",
-      "next_retry": "2026-12-18T12:02:16.109721+01:00",
+      "next_retry": "2026-12-19T12:02:28.135976+01:00",
       "status": "history_unavailable_retry"
     },
     "NXZ.DE": {
