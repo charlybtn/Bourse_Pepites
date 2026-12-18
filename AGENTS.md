@@ -4,7 +4,7 @@
 
 Pipeline en deux exécutions GitHub Actions + tableau de bord PWA statique :
 
-- `collect_market_data.py` : **Run 1 (collecte)**. S'exécute en 12 shards parallèles (matrix GitHub Actions). Consomme l'univers commun (`--universe-file`, jamais de screener par shard ; en mode `--discover-only`, exécute la découverte unique via `discover_universe`), filtre les tickers par shard (hash MD5), collecte séquentiellement sur Yahoo Finance les historiques (`2y` initial, puis deltas incrémentaux avec `threads=True`), fondamentaux et actualités (avec cache SQLite WAL), traite la file `a_verifier` (`verify_review_tickers`), limite la cadence des appels GDELT, met à jour `suivi.json` et exporte `pipeline_data/`.
+- `collect_market_data.py` : **Run 1 (collecte)**. S'exécute en 12 shards parallèles (matrix GitHub Actions). Consomme l'univers commun (`--universe-file`, jamais de screener par shard ; en mode `--discover-only`, exécute la découverte unique via `discover_universe`), filtre les tickers par shard (hash MD5), collecte séquentiellement sur Yahoo Finance les historiques (`2y` initial, puis deltas incrémentaux avec `threads=True`), fondamentaux et actualités (avec cache SQLite WAL), met à jour `suivi.json` et exporte `pipeline_data/`. Ne contient plus `verify_review_tickers`.
 - `market_data_sources.py` : **Sources publiques complémentaires** (`resolve_isin`, `fetch_aandelenpagina_profile`, `fetch_gdelt_news`, `_valid_isin`). Appelées uniquement en secours quand Yahoo est incomplet.
 - `merge_shards.py` : **Fusion des shards** (`merge`, `verify`). Additionne les compteurs, conserve la provenance du shard, déduplique par ISIN (fichiers sans ISIN conservés), compare les totaux aux fichiers présents et écrit le manifest final (attendus, reçus, fusionnés, manquants, incomplets, doublons).
 - `persist_history.py` : **Stockage permanent SQLite** (`restore`, `save`). Sauvegarde et restaure `cache_bourse.sqlite3` sur des branches Git dédiées (`history-store-0` à `history-store-11` et `history-store-discovery`). Une branche absente autorise un premier cycle ; une erreur Git ou réseau est fatale ; sélection intégrité, complétude, fraîcheur ; sauvegarde refusée après une restauration non vérifiée ; référence distante déplacée seulement après validation complète. Contrôle `PRAGMA integrity_check` en pré-sauvegarde et en post-restauration, checkpoint WAL avant sauvegarde.
@@ -24,27 +24,26 @@ Pipeline en deux exécutions GitHub Actions + tableau de bord PWA statique :
   - 7 jours : `prix_hors_plage`, `spread_trop_eleve`, `liquidite_sous_seuil` (raisons volatiles, réévaluation rapide)
   - 14 jours : `capitalisation_sous_seuil`
   - 30 jours : `instrument_non_action_ou_devise_non_eur`, `instrument_non_action`, `devise_non_eur`, `regularite_volume_sous_seuil`, `default`
-- **Mémoire rejets** : `REJECTION_TTL_HOURS = 30 * 24` (30 jours), purgée au début de chaque scan par `_purge_expired_rejections()`. Le fichier `memoire_rejets_24h.json` porte un nom **historique** (le TTL est de 30 jours) ; ne pas le renommer sans coordination avec les workflows et tests.
+- **Mémoire rejets** : `REJECTION_TTL_HOURS = 30 * 24` (30 jours), purgée au début de chaque scan par `_purge_expired_rejections()`. Le fichier `memoire_rejets_24h.json` porte un nom **historique** (le TTL est de 30 jours).
 - **Historique** : `2y` initial, delta incrémental avec recouvrement ~5 séances, rafraîchissement 3h, fenêtre 740 jours.
 - **Cache TTL** : 48h pour fondamentaux et actualités. Cache parquet 3h pour les réponses brutes.
 - **Temporisation Yahoo** : 2s minimum, lots de 25 tickers, téléchargements multi-thread (`threads=True`, `YAHOO_MAX_WORKERS=2` par défaut).
-- **Retry historiques** : 3 tentatives avec backoff 5s puis 10s par lot ; un titre dont le téléchargement échoue reste dans `a_reessayer` avec délai progressif (6 h, 12 h, 24 h, 48 h, 72 h) et n'est jamais rejeté pour ce motif. Un échec de lot n'arrête pas le shard.
-- **Quota de vérification** : `VERIFICATION_MAX_PAR_RUN = 2000` par shard, borné par `--max-runtime`.
+- **Retry** : les fonctions `retry_register`, `retry_is_due`, `retry_delay_hours` existent pour compatibilité mais ne sont plus utilisées en production (règle 2026-12-18).
 - **Univers** : une génération (`universe_generation_id`) est réutilisée 30 jours après sa complétion ; une génération incomplète reprend aux tranches non terminées et n'a pas de TTL.
 - **Coupe-circuit Yahoo** : 3h, persistant (`yahoo_cooldown.json`).
 - **ATR** : `STOP_ATR_MULTIPLIER = 2.0`, cible `max(target_min_pct, atr_pct * 3)`, stop `max(0.8, atr_pct * stop_atr)`. Ne jamais modifier.
 - **Monte-Carlo** : 5000 simulations, blocs de 5, horizon 30, historique 500 séances, dérive sentiment ±0.0008.
-- **Barrières en dur** : `MIN_WIN_PROBABILITY = 0.60`, `TAUX_BORNE_BASSE_MIN = 0.40`, `MIN_NET_GAIN_EUR = 40.0`.
+- **Barrières en dur** : `MIN_WIN_PROBABILITY = 0.60` (via `Config.min_win_probability`, env var `MIN_WIN_PROBABILITY`), `TAUX_BORNE_BASSE_MIN = 0.40`, `MIN_NET_GAIN_EUR = 40.0` (via `Config.min_net_gain_eur`, env var `MIN_NET_GAIN_EUR`).
 - **Fiscalité/frais** : prélèvements 19 %, courtage 0,35 %/transaction.
 - **Alertes** : `top_alerts = alerts[:2]`, anti-spam 30 jours.
 
 ## 2 bis. Règles métier de référence (source unique)
 
 - L'ISIN n'est pas obligatoire à l'entrée : un titre sans ISIN est promu ; la déduplication par ISIN ne s'applique que lorsqu'il est connu.
-- Donnée inconnue (prix, capitalisation, volume, type ou devise absents) : file de vérification avec raison précise, jamais la poubelle.
-- Spread inconnu : titre promu ; spread connu au-dessus du seuil : rejet confirmé.
-- Rejet définitif uniquement sur preuve : valeur connue hors seuils, instrument ou devise explicitement non admissible, volume irrégulier.
-- Erreur temporaire ou réponse incomplète : nouvelle tentative avec délai progressif, jamais de rejet.
+- **Règle 2026-12-18** : aucune file `a_verifier` ni `a_reessayer`. Les données inconnues (prix, liquidité, capitalisation, type, devise, spread) sont acceptées dans l'univers avec un flag `incomplete=True` et la liste des raisons. Le titre est traité normalement.
+- Seuls les rejets confirmés vont en trash_memory : type explicitement non-EQUITY, devise explicitement non-EUR, prix explicitement hors plage, liquidité explicitement sous seuil, capitalisation explicitement sous seuil, spread explicitement trop élevé, régularité de volume sous seuil.
+- Un titre qui échoue au téléchargement d'historique n'est pas rejoué au prochain cycle : le curseur avance, la télémétrie compte les échecs.
+- Choix A assumé : `MIN_NET_GAIN_EUR = 40.0` et `MIN_WIN_PROBABILITY = 0.60` sont conservés. Le système est un détecteur d'événements rares. Les near_misses sont publiés dans `derniere_execution.json`.
 
 ## 3. Interdictions absolues
 
@@ -53,6 +52,8 @@ Pipeline en deux exécutions GitHub Actions + tableau de bord PWA statique :
 - Ne jamais réintroduire d'appels réseau Yahoo dans le Run 2.
 - Ne jamais ajouter de bloc `schedule:` dans les workflows GitHub Actions.
 - Ne jamais ajouter de dépendance dans `requirements.txt` sans demande explicite (sauf `curl_cffi` déjà présent).
+- Ne jamais réintroduire de file `a_verifier` ni `a_reessayer` (règle 2026-12-18).
+- Ne jamais modifier les seuils `MIN_NET_GAIN_EUR` (40.0) et `MIN_WIN_PROBABILITY` (0.60) sans décision explicite du propriétaire.
 
 ## 4. Conventions techniques
 
