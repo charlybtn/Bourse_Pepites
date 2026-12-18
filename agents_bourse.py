@@ -242,10 +242,11 @@ TRASH_TTL_BY_REASON = {
     "prix_hors_plage": 7 * 86400,
     "spread_trop_eleve": 7 * 86400,
     "liquidite_sous_seuil": 7 * 86400,
+    "devise_inconnue": 7 * 86400,
+    "devise_non_eur": 7 * 86400,
     "capitalisation_sous_seuil": 14 * 86400,
     "instrument_non_action_ou_devise_non_eur": 30 * 86400,
     "instrument_non_action": 30 * 86400,
-    "devise_non_eur": 30 * 86400,
     "regularite_volume_sous_seuil": 30 * 86400,
     "default": 30 * 86400,
 }
@@ -415,7 +416,6 @@ class Config:
     tax_rate: float = env_float("TAUX_PRELEVEMENTS", 0.19, 0)
     pea_filter: bool = env_bool("FILTRE_PEA", False)
     max_alerts: int = env_int("MAX_ALERTES_PAR_RUN", 20, 1)
-    # Seuils de gain et de probabilité (choix A assumé : valeurs par défaut inchangées, exposées en env vars)
     min_net_gain_eur: float = env_float("MIN_NET_GAIN_EUR", 40.0, 0)
     min_win_probability: float = env_float("MIN_WIN_PROBABILITY", 0.60, 0)
 
@@ -423,7 +423,8 @@ CFG = Config()
 if CFG.price_min >= CFG.price_max:
     raise ValueError("PRIX_MIN doit être inférieur à PRIX_MAX")
 
-EXCHANGES = ["BER", "DUS", "FRA", "HAM", "GER", "MUN", "STU", "VIE", "BRU", "TAL", "MCE", "HEL", "PAR", "AQS", "IOB", "LSE", "ATH", "ISE", "MIL", "LIT", "RIS", "AMS", "LIS"]
+# Places principales uniquement (secondaires allemandes et MTF retirées)
+EXCHANGES = ["PAR", "AMS", "BRU", "LIS", "MIL", "MCE", "LSE", "HEL", "VIE", "ISE", "ATH", "FRA", "GER"]
 PEA_COUNTRIES = {"france", "germany", "netherlands", "italy", "spain", "belgium", "portugal", "ireland", "luxembourg", "finland", "austria", "greece", "sweden", "denmark", "poland", "czech republic", "czechia", "hungary", "romania", "bulgaria", "croatia", "slovakia", "slovenia", "estonia", "latvia", "lithuania", "malta", "cyprus", "norway", "iceland", "liechtenstein"}
 
 def atomic_json(path, data):
@@ -996,25 +997,42 @@ def screener_bands():
     raw = [(CFG.price_min, 5), (5, 15), (15, 30), (30, 60), (60, 120), (120, CFG.price_max)]
     return [(a, b) for a, b in raw if a < b and b > CFG.price_min and a < CFG.price_max]
 
+def _normalize_name(name):
+    return re.sub(r"[^A-Z0-9]", "", str(name or "").upper())
+
 def _dedupe_by_isin(symbols, diagnostics=None):
+    """Déduplication par ISIN quand connu, puis par nom normalisé (len >= 4)
+    si au moins l'un des deux n'a pas d'ISIN, ou si les ISIN sont identiques.
+    Le titre gardé est celui qui a le meilleur rang (isPrimaryListing, valeur, cap)."""
     by_isin = {}
+    by_name = {}
     kept = []
-    duplicates = 0
-    for symbol, data in symbols.items():
-        isin = data["isin"]
-        if not isin:
-            kept.append(symbol)
+    duplicates_isin = 0
+    duplicates_name = 0
+    ordered = sorted(symbols.items(), key=lambda kv: tuple(kv[1].get("rank") or (0, 0.0, 0.0)), reverse=True)
+    for symbol, data in ordered:
+        isin = str(data.get("isin") or "")
+        norm = _normalize_name(data.get("name") or "")
+        is_dup = False
+        if isin and isin in by_isin:
+            duplicates_isin += 1
+            is_dup = True
+        elif norm and len(norm) >= 4 and norm in by_name:
+            existing = by_name[norm]
+            existing_isin = str(existing.get("isin") or "")
+            if not isin or not existing_isin or isin == existing_isin:
+                duplicates_name += 1
+                is_dup = True
+        if is_dup:
             continue
-        previous = by_isin.get(isin)
-        if previous is None:
-            by_isin[isin] = (symbol, tuple(data["rank"]))
-        else:
-            duplicates += 1
-            if tuple(data["rank"]) > previous[1]:
-                by_isin[isin] = (symbol, tuple(data["rank"]))
-    kept.extend(symbol for symbol, _ in by_isin.values())
+        kept.append(symbol)
+        if isin:
+            by_isin[isin] = data
+        if norm and len(norm) >= 4:
+            by_name.setdefault(norm, data)
     if diagnostics is not None:
-        diagnostics["duplicate_isin"] = duplicates
+        diagnostics["duplicate_isin"] = duplicates_isin
+        diagnostics["duplicate_name"] = duplicates_name
     return kept
 
 def retry_delay_hours(attempts):
@@ -1039,14 +1057,12 @@ def retry_register(retry_map, symbol, reason, current=None):
 
 def screener(bands=None):
     """
-    Screener (règle 2026-12-18) : les données inconnues ne bloquent plus.
-    Un titre avec des données incomplètes (liquidité, capitalisation, prix,
-    type/devise, spread) est ACCEPTÉ dans l'univers avec un flag
-    `incomplete=True` et la liste des raisons.
-    Les rejets confirmés (type explicitement non-EQUITY, devise explicitement
-    non-EUR, prix explicitement hors plage, liquidité explicitement sous seuil,
-    capitalisation explicitement sous seuil, spread explicitement trop élevé)
-    vont toujours en trash.
+    Screener (règle 2026-12-18 + devise obligatoire EUR) :
+    - devise absente ou non-EUR : trash (devise_inconnue / devise_non_eur, TTL 7j)
+    - type absent : accepté avec flag incomplete (type_inconnu)
+    - type explicitement non-EQUITY : trash
+    - prix, liquidité, capitalisation, spread inconnus : acceptés avec flag incomplete
+    - valeurs explicitement hors seuils : trash
     """
     global SCREENER_DIAGNOSTICS, SCREENER_REVIEW_SYMBOLS, SCREENER_SECONDARY_SYMBOLS, SCREENER_SECONDARY_REASONS, SCREENER_INCOMPLETE, SCREENER_LAST_SYMBOLS, SCREENER_REVIEW_REASONS, SCREENER_BAND_REPORT
     SCREENER_INCOMPLETE = False
@@ -1060,7 +1076,7 @@ def screener(bands=None):
     trash_updates = {}
     isin_updates = {}
     isin_lookup_updates = {}
-    diagnostics = {"received": 0, "trash_skipped": 0, "rejected_price": 0, "rejected_liquidity": 0, "unknown_liquidity": 0, "rejected_market_cap": 0, "unknown_market_cap": 0, "rejected_spread": 0, "unknown_spread": 0, "missing_isin": 0, "confirmed_missing_isin": 0, "unknown_isin": 0, "duplicate_isin": 0, "spread_unknown_promoted": 0, "liquidity_unknown_promoted": 0, "incomplete_accepted": 0}
+    diagnostics = {"received": 0, "trash_skipped": 0, "rejected_price": 0, "rejected_liquidity": 0, "unknown_liquidity": 0, "rejected_market_cap": 0, "unknown_market_cap": 0, "rejected_spread": 0, "unknown_spread": 0, "rejected_currency_unknown": 0, "rejected_currency": 0, "rejected_type": 0, "unknown_type": 0, "missing_isin": 0, "confirmed_missing_isin": 0, "unknown_isin": 0, "duplicate_isin": 0, "duplicate_name": 0, "spread_unknown_promoted": 0, "liquidity_unknown_promoted": 0, "incomplete_accepted": 0}
     selected_bands = [tuple(b) for b in bands] if bands is not None else screener_bands()
     for band_position, (low, high) in enumerate(selected_bands):
         if yahoo_circuit_is_open() or (DEADLINE and time.monotonic() >= DEADLINE):
@@ -1083,15 +1099,23 @@ def screener(bands=None):
             incomplete_reasons = []
             quote_type_value = str(quote.get("quoteType") or "").upper()
             currency_value = str(quote.get("currency") or "").upper()
+            # Devise obligatoire EUR
+            if not currency_value:
+                diagnostics["rejected_currency_unknown"] += 1
+                trash_updates[symbol] = ("devise_inconnue", "")
+                continue
+            if currency_value != "EUR":
+                diagnostics["rejected_currency"] += 1
+                trash_updates[symbol] = ("devise_non_eur", "")
+                continue
+            # Type : non-EQUITY explicite -> trash ; inconnu -> incomplete
             if quote_type_value and quote_type_value != "EQUITY":
-                trash_updates[symbol] = ("instrument_non_action_ou_devise_non_eur", "")
+                diagnostics["rejected_type"] += 1
+                trash_updates[symbol] = ("instrument_non_action", "")
                 continue
-            if currency_value and currency_value != "EUR":
-                trash_updates[symbol] = ("instrument_non_action_ou_devise_non_eur", "")
-                continue
-            if not quote_type_value or not currency_value:
-                incomplete_reasons.append("type_ou_devise_inconnu")
-                diagnostics["unknown_type_or_currency"] = diagnostics.get("unknown_type_or_currency", 0) + 1
+            if not quote_type_value:
+                incomplete_reasons.append("type_inconnu")
+                diagnostics["unknown_type"] = diagnostics.get("unknown_type", 0) + 1
             try:
                 price = float(quote.get("regularMarketPrice") or quote.get("intradayprice"))
             except (TypeError, ValueError):
@@ -1163,12 +1187,14 @@ def screener(bands=None):
             )
             if incomplete_reasons:
                 diagnostics["incomplete_accepted"] += 1
+            symbol_name = str(quote.get("longName") or quote.get("shortName") or quote.get("name") or "").strip()
             symbols[symbol] = {
                 "isin": isin,
                 "rank": rank,
                 "isin_source": isin_source,
                 "incomplete": bool(incomplete_reasons),
                 "incomplete_reasons": incomplete_reasons,
+                "name": symbol_name,
             }
         band_ok = not SCREENER_INCOMPLETE and not yahoo_circuit_is_open() and not (DEADLINE and time.monotonic() >= DEADLINE)
         band_report["quotes"][f"{low}-{high}"] = diagnostics["received"] - received_before
@@ -1193,7 +1219,7 @@ def screener(bands=None):
     SCREENER_REVIEW_SYMBOLS = sorted(review_symbols)
     SCREENER_SECONDARY_SYMBOLS = []
     SCREENER_SECONDARY_REASONS = {}
-    LOG.info("Screener : %d titres retenus (dont %d incomplets acceptés) | poubelle ignorée=%d | liquidité < %.0f €=%d | capi < %.0f €=%d | spread > %.1f%%=%d | spread inconnu (promu)=%d | liquidité inconnue (promue)=%d | ISIN absent confirmé=%d | ISIN à vérifier=%d", len(kept), diagnostics["incomplete_accepted"], diagnostics["trash_skipped"], CFG.prefilter_daily_value, diagnostics["rejected_liquidity"], CFG.min_market_cap, diagnostics["rejected_market_cap"], CFG.max_spread_pct, diagnostics["rejected_spread"], diagnostics["spread_unknown_promoted"], diagnostics["liquidity_unknown_promoted"], diagnostics["confirmed_missing_isin"], diagnostics["unknown_isin"])
+    LOG.info("Screener : %d titres retenus (dont %d incomplets acceptés) | poubelle ignorée=%d | devise inconnue=%d, devise non EUR=%d | liquidité < %.0f €=%d | capi < %.0f €=%d | spread > %.1f%%=%d | spread inconnu (promu)=%d | liquidité inconnue (promue)=%d | doublons ISIN=%d, doublons nom=%d", len(kept), diagnostics["incomplete_accepted"], diagnostics["trash_skipped"], diagnostics["rejected_currency_unknown"], diagnostics["rejected_currency"], CFG.prefilter_daily_value, diagnostics["rejected_liquidity"], CFG.min_market_cap, diagnostics["rejected_market_cap"], CFG.max_spread_pct, diagnostics["rejected_spread"], diagnostics["spread_unknown_promoted"], diagnostics["liquidity_unknown_promoted"], diagnostics["duplicate_isin"], diagnostics["duplicate_name"])
     return sorted(set(kept))
 def _load_discovery_state():
     conn = cache_connection()
@@ -1220,6 +1246,7 @@ def _normalise_symbol_record(data):
         "isin_source": str((data or {}).get("isin_source") or ""),
         "incomplete": bool((data or {}).get("incomplete", False)),
         "incomplete_reasons": list((data or {}).get("incomplete_reasons") or []),
+        "name": str((data or {}).get("name") or ""),
     }
 
 def discover_universe(force_reset=False):
@@ -1286,6 +1313,7 @@ def discover_universe(force_reset=False):
             "isin_source": symbols[sym]["isin_source"],
             "incomplete": bool(symbols[sym].get("incomplete", False)),
             "incomplete_reasons": list(symbols[sym].get("incomplete_reasons") or []),
+            "name": symbols[sym].get("name", ""),
         }
         for sym in symbols
     }
@@ -1381,7 +1409,6 @@ def load_shard_universe(universe, shard, total_shards):
     État d'un shard à partir de la génération commune.
     Règle 2026-12-18 : la file a_verifier est vidée en permanence. Les titres marqués
     `incomplete` dans universe.json sont acceptés dans `candidats` avec leur flag.
-    Aucune nouvelle entrée n'est ajoutée dans `a_verifier` ni dans `a_reessayer`.
     """
     generation = str(universe["generation_id"])
     mine_candidates = _shard_filter(list(dict.fromkeys(str(x).upper() for x in universe.get("candidates", []))), shard, total_shards)
