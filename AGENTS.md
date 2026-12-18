@@ -20,8 +20,11 @@ Pipeline en deux exécutions GitHub Actions + tableau de bord PWA statique :
 ## 2. Fonctions, paramètres et seuils verrouillés
 
 - **Univers & préfiltrage** : prix [1 € ; 250 €], valeur quotidienne min 5 000 €, cap min 20 M€, spread max 2 %, régularité volume 90 % sur 60 séances, ISIN facultatif (déduplication par ISIN lorsqu'il est connu).
-- **Mémoire poubelle** : 30 jours pour rejets déterministes uniquement.
-- **Mémoire rejets** : `REJECTION_TTL_HOURS = 30 * 24` (30 jours), purgée au début de chaque scan par `_purge_expired_rejections()`.
+- **Mémoire poubelle** : TTL différencié par raison via `TRASH_TTL_BY_REASON` :
+  - 7 jours : `prix_hors_plage`, `spread_trop_eleve`, `liquidite_sous_seuil` (raisons volatiles, réévaluation rapide)
+  - 14 jours : `capitalisation_sous_seuil`
+  - 30 jours : `instrument_non_action_ou_devise_non_eur`, `instrument_non_action`, `devise_non_eur`, `regularite_volume_sous_seuil`, `default`
+- **Mémoire rejets** : `REJECTION_TTL_HOURS = 30 * 24` (30 jours), purgée au début de chaque scan par `_purge_expired_rejections()`. Le fichier `memoire_rejets_24h.json` porte un nom **historique** (le TTL est de 30 jours) ; ne pas le renommer sans coordination avec les workflows et tests.
 - **Historique** : `2y` initial, delta incrémental avec recouvrement ~5 séances, rafraîchissement 3h, fenêtre 740 jours.
 - **Cache TTL** : 48h pour fondamentaux et actualités. Cache parquet 3h pour les réponses brutes.
 - **Temporisation Yahoo** : 2s minimum, lots de 25 tickers, téléchargements multi-thread (`threads=True`, `YAHOO_MAX_WORKERS=2` par défaut).
