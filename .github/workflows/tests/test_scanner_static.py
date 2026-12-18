@@ -74,12 +74,16 @@ def test_collector_checkpoints_and_uses_small_bounded_batches():
 
 def test_screener_applies_configured_universe_filters():
     source = (ROOT / "agents_bourse.py").read_text(encoding="utf-8")
-    assert 'quote_type_value == "EQUITY"' in source
-    assert 'currency_value == "EUR"' in source
+    # Règle 2026-12-18 : les valeurs explicitement non conformes sont rejetées,
+    # les valeurs inconnues sont acceptées avec un flag incomplete.
+    assert 'quote_type_value != "EQUITY"' in source
+    assert 'currency_value != "EUR"' in source
     assert "market_cap < CFG.min_market_cap" in source
     assert "spread > CFG.max_spread_pct" in source
     assert 'diagnostics["duplicate_isin"] = duplicates' in source
     assert "history_volume_coverage" in source
+    assert 'incomplete_reasons.append("type_ou_devise_inconnu")' in source
+    assert 'incomplete_reasons.append("capitalisation_inconnue")' in source
 
 
 def test_yfinance_is_pinned_to_a_known_compatible_minor_line():
@@ -230,7 +234,6 @@ def test_yahoo_calls_share_a_minimum_interval():
 def test_isin_is_validated_and_missing_data_is_not_trashed():
     source = (ROOT / "agents_bourse.py").read_text(encoding="utf-8")
     assert 'extra_sources._valid_isin(isin)' in source
-    # Règle 2026-12-18 : les données inconnues ne vont plus dans une file de review
     assert 'incomplete_reasons.append("type_ou_devise_inconnu")' in source
     assert 'SCREENER_REVIEW_SYMBOLS = sorted(review_symbols)' in source
 
@@ -354,12 +357,10 @@ def test_sort_index_is_stable():
 def test_load_scan_universe_restarts_cleanly():
     source = (ROOT / "agents_bourse.py").read_text(encoding="utf-8")
     assert "Univers prioritaire terminé : nouveau cycle" in source
-    # Règle 2026-12-18 : plus de file de vérification
     assert "file de vérification non vide" not in source
 
 
 def test_no_retry_or_review_queue_rule_enforced():
-    """Règle 2026-12-18 : aucune file de reprise ni de vérification."""
     bp_source = (ROOT / "agents_bourse.py").read_text(encoding="utf-8")
     collector = (ROOT / "collect_market_data.py").read_text(encoding="utf-8")
     assert 'state["a_reessayer"] = []' in bp_source
@@ -386,7 +387,6 @@ def test_spread_unknown_promoted_diagnostic():
 
 
 def test_screener_bands_filter_cfg_bounds(monkeypatch):
-    """Vérifie que screener_bands() n'interroge plus les bandes hors [PRIX_MIN, PRIX_MAX]."""
     import sys
     from dataclasses import replace
     sys.path.insert(0, str(ROOT))
@@ -397,7 +397,6 @@ def test_screener_bands_filter_cfg_bounds(monkeypatch):
 
 
 def test_screener_bands_default_unchanged(monkeypatch):
-    """Avec les valeurs par défaut (1/250), les 6 bandes historiques restent inchangées."""
     import sys
     from dataclasses import replace
     sys.path.insert(0, str(ROOT))
@@ -409,7 +408,6 @@ def test_screener_bands_default_unchanged(monkeypatch):
 
 
 def test_github_write_writes_local_copy_on_success(monkeypatch, tmp_path):
-    """Vérifie que github_write écrit la copie locale même en cas de succès API."""
     import json as _json
     import sys
     sys.path.insert(0, str(ROOT))
