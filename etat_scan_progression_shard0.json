@@ -120,13 +120,13 @@
     "URW.PA"
   ],
   "a_reessayer": [
-    "3ZU0.DE",
-    "9B60.F",
-    "AB2.DE",
     "1170.DE",
     "1ANT.DE",
     "PFS0.DE",
-    "PFS0.F"
+    "PFS0.F",
+    "3ZU0.DE",
+    "9B60.F",
+    "AB2.DE"
   ],
   "a_verifier": [
     "00XM.HM",
@@ -5232,7 +5232,7 @@
   "universe_generation_id": "20261217T150139-f732d6",
   "universe_discovery_status": "complete",
   "memoire_decouverte": "20261217T150139-f732d6",
-  "mis_a_jour": "2026-12-18T10:18:07.638614+01:00",
+  "mis_a_jour": "2026-12-18T12:02:42.607841+01:00",
   "history_retry": {
     "3ZU0.DE": {
       "attempts": 2,
