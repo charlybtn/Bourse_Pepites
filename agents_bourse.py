@@ -239,13 +239,37 @@ def replace_cached_history(conn, ticker, frame):
         LOG.exception("Remplacement de l'historique en cache impossible pour %s", ticker)
         raise
 
+# TTL différencié par raison de rejet : les raisons volatiles (prix, spread, liquidité)
+# sont réévaluées plus vite pour ne pas exclure durablement un titre sur une valeur
+# transitoire. Les raisons stables (instrument/devise non admissible, capitalisation,
+# régularité du volume) conservent le TTL historique de 30 jours.
+TRASH_TTL_BY_REASON = {
+    "prix_hors_plage": 7 * 86400,
+    "spread_trop_eleve": 7 * 86400,
+    "liquidite_sous_seuil": 7 * 86400,
+    "capitalisation_sous_seuil": 14 * 86400,
+    "instrument_non_action_ou_devise_non_eur": 30 * 86400,
+    "instrument_non_action": 30 * 86400,
+    "devise_non_eur": 30 * 86400,
+    "regularite_volume_sous_seuil": 30 * 86400,
+    "default": 30 * 86400,
+}
+
+def _trash_ttl_seconds(reason):
+    reason = str(reason or "").strip().lower()
+    return TRASH_TTL_BY_REASON.get(reason, TRASH_TTL_BY_REASON["default"])
+
 def _record_trash_many(entries):
     if not entries:
         return
     conn = cache_connection()
     now_ts = time.time()
+    rows = []
+    for ticker, (reason, isin) in entries.items():
+        ttl = _trash_ttl_seconds(reason)
+        rows.append((ticker.upper(), now_ts, now_ts + ttl, reason[:160], isin))
     try:
-        conn.executemany("INSERT INTO trash_memory(ticker,rejected_at,expires_at,reason,isin) VALUES(?,?,?,?,?) ON CONFLICT(ticker) DO UPDATE SET rejected_at=excluded.rejected_at, expires_at=excluded.expires_at, reason=excluded.reason, isin=excluded.isin", [(ticker.upper(), now_ts, now_ts + 30 * 86400, reason[:160], isin) for ticker, (reason, isin) in entries.items()])
+        conn.executemany("INSERT INTO trash_memory(ticker,rejected_at,expires_at,reason,isin) VALUES(?,?,?,?,?) ON CONFLICT(ticker) DO UPDATE SET rejected_at=excluded.rejected_at, expires_at=excluded.expires_at, reason=excluded.reason, isin=excluded.isin", rows)
         conn.commit()
     finally:
         conn.close()
@@ -473,6 +497,11 @@ def github_write(name, data, message, sha=None):
             time.sleep(1 + attempt)
             continue
         if response.status_code in (200, 201):
+            # Copie locale systématique : le bloc `git add` du workflow Run 2
+            # s'appuie sur une copie locale alignée avec le remote. Sans cette
+            # ligne, memoire_alertes.json / memoire_rejets_24h.json /
+            # derniere_execution.json ne seraient à jour que côté GitHub.
+            atomic_json(ROOT / name, data)
             return True
         if response.status_code in (409, 422) and attempt < 4:
             time.sleep(1 + attempt)
@@ -502,6 +531,9 @@ def save_memory(memory):
         LOG.warning("save_memory fallback local (%s)", type(exc).__name__)
         atomic_json(MEMORY_FILE, cleaned)
 
+# ATTENTION : le nom du fichier est HISTORIQUE. Le TTL réel est de 30 jours
+# (REJECTION_TTL_HOURS), pas 24h. Ne pas se fier au suffixe "_24h".
+# Ne pas renommer sans coordination avec les workflows et les tests.
 REJECTION_FILE = ROOT / "memoire_rejets_24h.json"
 REJECTION_TTL_HOURS = 30 * 24
 
@@ -969,7 +1001,8 @@ def _isin_for_quote(quote, symbol, isin_registry, lookup_cache):
     return candidate, f"referentiel_{status}"
 
 def screener_bands():
-    return [(a, b) for a, b in [(CFG.price_min, 5), (5, 15), (15, 30), (30, 60), (60, 120), (120, CFG.price_max)] if a < b]
+    raw = [(CFG.price_min, 5), (5, 15), (15, 30), (30, 60), (60, 120), (120, CFG.price_max)]
+    return [(a, b) for a, b in raw if a < b and b > CFG.price_min and a < CFG.price_max]
 
 def _dedupe_by_isin(symbols, diagnostics=None):
     by_isin = {}
@@ -1408,7 +1441,6 @@ def download_histories(tickers):
     missing = []
     attempted = 0
     conn = cache_connection()
-    _purge_parquet_cache()
     try:
         initial = []
         incremental = []
