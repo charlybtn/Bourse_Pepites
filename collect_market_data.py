@@ -110,13 +110,14 @@ def _set_universe_membership(primary, secondary, reasons, review=None, trash=Non
     finally:
         conn.close()
 
-def export_cumulative_cache(output):
+def export_cumulative_cache(output, incomplete_symbols=None):
     primary_dir = output / "histories"
     secondary_dir = output / "histories_secondary"
     for directory in (primary_dir, secondary_dir):
         directory.mkdir(parents=True, exist_ok=True)
         for old_file in directory.glob("*.csv.gz"):
             old_file.unlink(missing_ok=True)
+    incomplete_symbols = incomplete_symbols or {}
     conn = bp.cache_connection()
     primary_count = secondary_count = duplicate_history_excluded = 0
     metadata = {}
@@ -187,6 +188,16 @@ def export_cumulative_cache(output):
                 pass
     finally:
         conn.close()
+    # Propagation des flags incomplete issus de la découverte
+    for symbol in list(metadata.keys()):
+        if symbol in incomplete_symbols:
+            metadata[symbol]["incomplete"] = True
+            metadata[symbol]["incomplete_reasons"] = list(incomplete_symbols[symbol])
+        else:
+            metadata[symbol]["incomplete"] = False
+    for symbol, reasons in incomplete_symbols.items():
+        if symbol not in metadata:
+            metadata[symbol] = {"incomplete": True, "incomplete_reasons": list(reasons)}
     (output / "metadata.json").write_text(json.dumps(metadata, ensure_ascii=False, default=str), encoding="utf-8")
     return primary_count, secondary_count, len(metadata), duplicate_history_excluded
 
@@ -195,9 +206,9 @@ def run_discovery(args, output):
     payload = bp.build_universe_payload(state)
     (output / "universe.json").write_text(json.dumps(payload, ensure_ascii=False), encoding="utf-8")
     summary = {k: payload.get(k) for k in ("generation_id", "created_at", "updated_at", "discovery_status", "collection_complete", "reused", "resume_count", "total_bands", "completed_bands", "incomplete_bands", "last_band", "partial_band", "last_offset_confirmed", "pages_received", "diagnostics")}
-    summary.update({"candidates_count": len(payload["candidates"]), "review_count": len(payload["review"]), "trash_rows": len(payload["memory"]["trash"]), "yahoo_requests": bp.STATS.get("yahoo_requests", 0), "yahoo_pauses": bp.STATS.get("yahoo_pauses", 0), "yahoo_wait_seconds": bp.STATS.get("yahoo_wait_seconds", 0), "yahoo_circuit_open": bool(bp.yahoo_circuit_is_open())})
+    summary.update({"candidates_count": len(payload["candidates"]), "review_count": len(payload["review"]), "incomplete_count": len(payload.get("incomplete_symbols") or {}), "trash_rows": len(payload["memory"]["trash"]), "yahoo_requests": bp.STATS.get("yahoo_requests", 0), "yahoo_pauses": bp.STATS.get("yahoo_pauses", 0), "yahoo_wait_seconds": bp.STATS.get("yahoo_wait_seconds", 0), "yahoo_circuit_open": bool(bp.yahoo_circuit_is_open())})
     (output / "universe_manifest.json").write_text(json.dumps(summary, ensure_ascii=False, indent=2), encoding="utf-8")
-    LOG.info("Univers commun %s : statut=%s, %d titres prioritaires, %d à vérifier (les incomplets sont désormais promus dans candidats)", summary["generation_id"], summary["discovery_status"], summary["candidates_count"], summary["review_count"])
+    LOG.info("Univers commun %s : statut=%s, %d titres prioritaires (dont %d incomplets), %d à vérifier (les incomplets sont désormais promus dans candidats)", summary["generation_id"], summary["discovery_status"], summary["candidates_count"], summary["incomplete_count"], summary["review_count"])
     return 0 if (payload["candidates"] or payload["review"]) else 1
 
 def main():
@@ -254,20 +265,14 @@ def main():
     state["raisons_secondaires"] = {}
     _set_universe_membership(primary, secondary, secondary_reasons, trash=active_trash)
     cursor = max(0, min(int(cursor), len(primary)))
-    # Règle 2026-12-18 : plus de file a_reessayer ni de file a_verifier.
-    # Les échecs de téléchargement sont comptés dans la télémétrie mais ne sont
-    # pas rejoués au prochain cycle.
-    primary_retries = []
     secondary_cursor = 0
     secondary_retries = []
     if cursor < len(primary):
         phase = "primary"
-        phase_retries = []
         phase_cursor = cursor
         phase_universe = primary
     else:
         phase = "complete"
-        phase_retries = []
         phase_cursor = 0
         phase_universe = []
     if not phase_universe and phase != "complete":
@@ -275,7 +280,8 @@ def main():
         return 1
     remaining = phase_universe[phase_cursor:]
     tickers = list(remaining)
-    LOG.info("Phase %s : %d titres à traiter (aucune reprise : file a_reessayer vidée par règle 2026-12-18). Prioritaires=%d", phase, len(tickers), len(primary))
+    incomplete_symbols = state.get("incomplete_symbols") if isinstance(state.get("incomplete_symbols"), dict) else {}
+    LOG.info("Phase %s : %d titres à traiter (aucune reprise : file a_reessayer vidée par règle 2026-12-18). Prioritaires=%d | incomplets=%d", phase, len(tickers), len(primary), len(incomplete_symbols))
     batch_size = max(1, min(bp.CFG.batch_size, 50))
     attempted_total = valid_total = 0
     volume_quality_rejected = 0
@@ -362,7 +368,12 @@ def main():
                         LOG.debug("Enregistrement du profil enrichi impossible pour %s", symbol)
                 company_name = str(fundamentals.get("longName") or fundamentals.get("shortName") or "")
                 news = fetch_news(symbol, company_name)
-                metadata[symbol] = {"fundamentals": fundamentals, "news": news}
+                metadata[symbol] = {
+                    "fundamentals": fundamentals,
+                    "news": news,
+                    "incomplete": symbol in incomplete_symbols,
+                    "incomplete_reasons": list(incomplete_symbols.get(symbol, [])),
+                }
                 if fundamentals_failed:
                     failed.append(symbol)
                 if bp.YAHOO_CIRCUIT_OPEN or YAHOO_CIRCUIT_OPEN:
@@ -389,7 +400,7 @@ def main():
             break
     failed = list(dict.fromkeys(failed))
     primary_complete = next_cursor >= len(primary)
-    primary_histories, secondary_histories, metadata_count, duplicate_isin_excluded = export_cumulative_cache(output)
+    primary_histories, secondary_histories, metadata_count, duplicate_isin_excluded = export_cumulative_cache(output, incomplete_symbols=incomplete_symbols)
     conn = bp.cache_connection()
     try:
         primary_cached = conn.execute("SELECT COUNT(*) FROM histories h JOIN universe_membership u ON u.ticker=h.ticker WHERE u.tier='primary'").fetchone()[0]
@@ -431,6 +442,10 @@ def main():
         "screener_incomplete_accepted": int((state.get("screener_diagnostics") or {}).get("incomplete_accepted", 0)),
         "screener_liquidity_unknown_promoted": int((state.get("screener_diagnostics") or {}).get("liquidity_unknown_promoted", 0)),
         "screener_spread_unknown_promoted": int((state.get("screener_diagnostics") or {}).get("spread_unknown_promoted", 0)),
+        "screener_duplicate_name": int((state.get("screener_diagnostics") or {}).get("duplicate_name", 0)),
+        "screener_rejected_currency_unknown": int((state.get("screener_diagnostics") or {}).get("rejected_currency_unknown", 0)),
+        "screener_rejected_currency": int((state.get("screener_diagnostics") or {}).get("rejected_currency", 0)),
+        "screener_rejected_type": int((state.get("screener_diagnostics") or {}).get("rejected_type", 0)),
         "screener_review_count": 0,
         "screener_review_symbols": [],
         "review_verification": {},
@@ -444,6 +459,7 @@ def main():
         "scanner_uses_secondary": False,
         "review_queue_disabled": True,
         "retry_queue_disabled": True,
+        "incomplete_symbols_count": len(incomplete_symbols),
         "shard": args.shard,
         "total_shards": args.total_shards,
         "universe_generation_id": state.get("universe_generation_id"),
@@ -469,7 +485,7 @@ def main():
             enregistrer_collecte(bp.now().isoformat())
         except Exception as exc:
             LOG.warning("Enregistrement de la date de collecte indisponible (%s)", type(exc).__name__)
-    LOG.info("Artefact cumulatif : %d historiques prioritaires, %d fiches fondamentales/actualités ; phase=%s ; échecs non rejoués=%d", primary_histories, metadata_count, phase, len(failed))
+    LOG.info("Artefact cumulatif : %d historiques prioritaires, %d fiches fondamentales/actualités ; phase=%s ; échecs non rejoués=%d ; incomplets=%d", primary_histories, metadata_count, phase, len(failed), len(incomplete_symbols))
     return 0 if primary_histories > 0 else 1
 
 if __name__ == "__main__":
