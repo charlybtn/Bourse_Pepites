@@ -126,15 +126,15 @@
     "VOW.F"
   ],
   "a_reessayer": [
+    "6VO.SG",
+    "NBIS.VI",
     "1AST.DE",
     "4BD0.F",
     "68F.DE",
     "AP4N.DE",
     "N9B.F",
     "RXL.VI",
-    "X4Z.DE",
-    "6VO.SG",
-    "NBIS.VI"
+    "X4Z.DE"
   ],
   "a_verifier": [
     "013A.SG",
@@ -5315,7 +5315,7 @@
   "universe_generation_id": "20261217T150139-f732d6",
   "universe_discovery_status": "complete",
   "memoire_decouverte": "20261217T150139-f732d6",
-  "mis_a_jour": "2026-12-18T10:18:38.109576+01:00",
+  "mis_a_jour": "2026-12-18T12:02:32.656500+01:00",
   "history_retry": {
     "1AST.DE": {
       "attempts": 2,
