@@ -65,14 +65,29 @@ def test_unknown_spread_is_promoted_without_trash(cache, monkeypatch):
     assert "SPR.PA" not in trash_tickers()
 
 
-def test_unknown_fundamentals_are_not_trashed(cache, monkeypatch):
-    quotes = [quote("CAP.PA", marketCap=None), quote("PRX.PA", regularMarketPrice=None), quote("VOL.PA", averageDailyVolume3Month=None), quote("TYP.PA", quoteType=None), quote("OK.PA")]
+def test_unknown_data_are_accepted_as_incomplete_not_trashed(cache, monkeypatch):
+    """Règle 2026-12-18 : les données inconnues sont acceptées avec un flag incomplete, jamais en trash, jamais en review."""
+    quotes = [
+        quote("CAP.PA", marketCap=None),
+        quote("PRX.PA", regularMarketPrice=None),
+        quote("VOL.PA", averageDailyVolume3Month=None),
+        quote("TYP.PA", quoteType=None),
+        quote("OK.PA"),
+    ]
     kept = run_screener(monkeypatch, quotes)
-    assert kept == ["OK.PA"]
-    assert {"CAP.PA", "PRX.PA", "VOL.PA", "TYP.PA"} <= set(bp.SCREENER_REVIEW_SYMBOLS)
+    # Tous les titres sont acceptés, aucun n'est rejeté ni mis en review
+    assert set(kept) == {"CAP.PA", "PRX.PA", "VOL.PA", "TYP.PA", "OK.PA"}
+    # Rien dans la poubelle
     assert not ({"CAP.PA", "PRX.PA", "VOL.PA", "TYP.PA"} & trash_tickers())
-    assert bp.SCREENER_REVIEW_REASONS["CAP.PA"] == "capitalisation_inconnue"
-    assert bp.SCREENER_REVIEW_REASONS["TYP.PA"] == "type_ou_devise_inconnu"
+    # La file de review est vide (règle 2026-12-18)
+    assert bp.SCREENER_REVIEW_SYMBOLS == []
+    # Les raisons incomplètes sont conservées dans SCREENER_LAST_SYMBOLS
+    assert bp.SCREENER_LAST_SYMBOLS["CAP.PA"]["incomplete"] is True
+    assert "capitalisation_inconnue" in bp.SCREENER_LAST_SYMBOLS["CAP.PA"]["incomplete_reasons"]
+    assert bp.SCREENER_LAST_SYMBOLS["TYP.PA"]["incomplete"] is True
+    assert "type_ou_devise_inconnu" in bp.SCREENER_LAST_SYMBOLS["TYP.PA"]["incomplete_reasons"]
+    assert bp.SCREENER_LAST_SYMBOLS["OK.PA"]["incomplete"] is False
+    assert bp.SCREENER_LAST_SYMBOLS["OK.PA"]["incomplete_reasons"] == []
 
 
 def test_confirmed_out_of_scope_quotes_are_trashed(cache, monkeypatch):
@@ -88,6 +103,7 @@ def test_missing_isin_does_not_block_and_duplicates_are_merged(cache, monkeypatc
 
 
 def test_three_history_failures_remain_retryable(cache, monkeypatch):
+    """Fonctions retry_* conservées pour compatibilité ; elles ne sont plus utilisées en prod (règle 2026-12-18)."""
     retry = {}
     for _ in range(3):
         bp.retry_register(retry, "FAIL.PA", "historique_indisponible")
@@ -96,15 +112,6 @@ def test_three_history_failures_remain_retryable(cache, monkeypatch):
     assert bp.retry_delay_hours(1) < bp.retry_delay_hours(2) < bp.retry_delay_hours(3)
     assert "FAIL.PA" not in trash_tickers()
     assert "donnees_introuvables_3_tentatives" not in (ROOT / "collect_market_data.py").read_text(encoding="utf-8")
-
-
-def test_incomplete_responses_never_reach_trash(cache, monkeypatch):
-    monkeypatch.setattr(bp, "DEADLINE", time.monotonic() + 1000)
-    monkeypatch.setattr(bp, "get_fundamental_info", lambda symbol: {"quoteType": "EQUITY", "currency": "EUR", "currentPrice": 10.0, "averageDailyVolume3Month": 100000})
-    for _ in range(3):
-        promoted, unresolved, _checked, _rejected, incomplete = collect.verify_review_tickers(["INC.PA"], 10)
-        assert promoted == [] and unresolved == ["INC.PA"] and incomplete == {"INC.PA"}
-    assert "INC.PA" not in trash_tickers()
 
 
 def fake_bands(monkeypatch, failing=None, calls=None):
@@ -143,20 +150,48 @@ def test_incomplete_discovery_is_not_cached_as_complete_and_resumes(cache, monke
 def test_single_universe_discovery_shared_by_shards(cache, monkeypatch, tmp_path):
     monkeypatch.setattr(bp, "screener", lambda *a, **k: (_ for _ in ()).throw(AssertionError("screener appelé par un shard")))
     monkeypatch.setattr(bp, "github_read", lambda name: (_ for _ in ()).throw(RuntimeError("hors ligne")))
-    universe = {"generation_id": "G1", "discovery_status": "complete", "candidates": [f"C{i}.PA" for i in range(60)], "review": [f"R{i}.PA" for i in range(40)], "review_reasons": {}, "memory": {}}
-    seen_c, seen_r = [], []
+    universe = {
+        "generation_id": "G1",
+        "discovery_status": "complete",
+        "candidates": [f"C{i}.PA" for i in range(60)],
+        "review": [],
+        "incomplete_symbols": {"C0.PA": ["capitalisation_inconnue"], "C1.PA": ["spread_inconnu"]},
+        "review_reasons": {},
+        "memory": {},
+    }
+    seen_c = []
     for shard in range(3):
         monkeypatch.setattr(bp, "STATE_FILE", tmp_path / f"state{shard}.json")
         _tickers, cursor, state = bp.load_shard_universe(universe, shard, 3)
         assert state["universe_generation_id"] == "G1" and cursor == 0
         seen_c += state["candidats"]
-        seen_r += state["a_verifier"]
+        # Règle 2026-12-18 : les files review et retry sont toujours vides
+        assert state["a_verifier"] == []
+        assert state["a_reessayer"] == []
     assert sorted(seen_c) == sorted(universe["candidates"]) and len(seen_c) == len(set(seen_c))
-    assert sorted(seen_r) == sorted(universe["review"]) and len(seen_r) == len(set(seen_r))
     jobs = job_sections(".github/workflows/bourse-pepites-memoire.yml")
     assert "--discover-only" in jobs["discover-universe"] and "--discover-only" not in jobs["collect"]
     assert "--universe-file" in jobs["collect"] and "--reset-universe" not in jobs["collect"]
     assert "needs: discover-universe" in jobs["collect"] and "max-parallel: 12" in jobs["collect"]
+
+
+def test_load_shard_universe_never_populates_review_or_retry(cache, monkeypatch, tmp_path):
+    """Règle 2026-12-18 : aucune file de reprise ni de vérification ne doit être alimentée."""
+    monkeypatch.setattr(bp, "github_read", lambda name: (None, None))
+    monkeypatch.setattr(bp, "STATE_FILE", tmp_path / "state.json")
+    universe = {
+        "generation_id": "G2",
+        "discovery_status": "complete",
+        "candidates": ["AAA.PA", "BBB.PA"],
+        "review": [],
+        "incomplete_symbols": {"AAA.PA": ["capitalisation_inconnue"]},
+        "memory": {},
+    }
+    _tickers, _cursor, state = bp.load_shard_universe(universe, 0, 1)
+    assert state["a_verifier"] == []
+    assert state["a_reessayer"] == []
+    assert sorted(state["candidats"]) == ["AAA.PA", "BBB.PA"]
+    assert state["incomplete_symbols"].get("AAA.PA") == ["capitalisation_inconnue"]
 
 
 def test_shard_without_universe_file_fails_without_fallback(monkeypatch, tmp_path):
