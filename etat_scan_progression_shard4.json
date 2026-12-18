@@ -1,7 +1,7 @@
 {
   "version": 4,
   "cree_le": "2026-12-17T16:00:46.488929+01:00",
-  "curseur": 110,
+  "curseur": 114,
   "candidats": [
     "0A0F.IL",
     "0ROY.IL",
@@ -5363,7 +5363,7 @@
   "universe_generation_id": "20261217T150139-f732d6",
   "universe_discovery_status": "complete",
   "memoire_decouverte": "20261217T150139-f732d6",
-  "mis_a_jour": "2026-12-18T03:04:47.131197+01:00",
+  "mis_a_jour": "2026-12-18T03:04:51.831496+01:00",
   "history_retry": {
     "1B8.DE": {
       "attempts": 2,
