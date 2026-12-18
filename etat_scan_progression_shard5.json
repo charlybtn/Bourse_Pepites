@@ -1,7 +1,7 @@
 {
   "version": 6,
   "cree_le": "2026-12-18T21:28:54.602915+01:00",
-  "curseur": 506,
+  "curseur": 531,
   "candidats": [
     "0L91.IL",
     "0MKQ.L",
@@ -2904,5 +2904,5 @@
   "universe_generation_id": "20261218T202942-eb87a4",
   "universe_discovery_status": "incomplete",
   "memoire_decouverte": "20261218T202942-eb87a4",
-  "mis_a_jour": "2026-12-18T22:35:46.469300+01:00"
+  "mis_a_jour": "2026-12-18T22:35:49.257934+01:00"
 }
