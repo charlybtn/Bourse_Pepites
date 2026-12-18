@@ -105,7 +105,7 @@ def test_exchange_query_values_are_valid_for_pinned_yfinance():
 
 def test_collector_advances_cursor_without_recounting_previous_batches():
     source = (ROOT / "collect_market_data.py").read_text(encoding="utf-8")
-    assert "new_processed_in_batch = sum(1 for symbol in batch" in source
+    assert "new_processed_in_batch = len(batch)" in source
     assert "new_processed_total += new_processed_in_batch" in source
     assert "cursor + new_processed_total" in source
 
@@ -129,11 +129,14 @@ def test_scanner_is_manual_and_uses_a_recent_memory_artifact():
     assert "listWorkflowRuns" in source
 
 
-def test_collector_never_skips_histories_due_to_rejection_memory():
+def test_collector_has_no_retry_or_review_queue():
     collector = (ROOT / "collect_market_data.py").read_text(encoding="utf-8")
     assert "bp.load_rejection_memory()" not in collector
-    assert "phase_retries = primary_retries" in collector
-    assert "phase_retries = secondary_retries" in collector
+    assert "verify_review_tickers" not in collector
+    assert "retry_is_due" not in collector
+    assert "retry_register" not in collector
+    assert '"review_queue_disabled": True' in collector
+    assert '"retry_queue_disabled": True' in collector
 
 
 def test_scanner_accepts_partial_memory_when_histories_exist():
@@ -227,7 +230,9 @@ def test_yahoo_calls_share_a_minimum_interval():
 def test_isin_is_validated_and_missing_data_is_not_trashed():
     source = (ROOT / "agents_bourse.py").read_text(encoding="utf-8")
     assert 'extra_sources._valid_isin(isin)' in source
-    assert 'review_symbols.add(symbol)' in source
+    # Règle 2026-12-18 : les données inconnues ne vont plus dans une file de review
+    assert 'incomplete_reasons.append("type_ou_devise_inconnu")' in source
+    assert 'SCREENER_REVIEW_SYMBOLS = sorted(review_symbols)' in source
 
 
 def test_free_external_sources_are_optional_and_rate_limited():
@@ -346,16 +351,21 @@ def test_sort_index_is_stable():
     assert 'sort_index(kind="mergesort")' in source
 
 
-def test_load_scan_universe_restarts_with_review_queue():
+def test_load_scan_universe_restarts_cleanly():
     source = (ROOT / "agents_bourse.py").read_text(encoding="utf-8")
-    assert "Univers prioritaire et réserve terminés : nouveau cycle" in source
-    assert "file de vérification non vide" in source
+    assert "Univers prioritaire terminé : nouveau cycle" in source
+    # Règle 2026-12-18 : plus de file de vérification
+    assert "file de vérification non vide" not in source
 
 
-def test_verification_counts_only_incomplete_responses():
-    source = (ROOT / "collect_market_data.py").read_text(encoding="utf-8")
-    assert "incomplete.add(symbol)" in source
-    assert "review_incomplete" in source
+def test_no_retry_or_review_queue_rule_enforced():
+    """Règle 2026-12-18 : aucune file de reprise ni de vérification."""
+    bp_source = (ROOT / "agents_bourse.py").read_text(encoding="utf-8")
+    collector = (ROOT / "collect_market_data.py").read_text(encoding="utf-8")
+    assert 'state["a_reessayer"] = []' in bp_source
+    assert 'state["a_verifier"] = []' in bp_source
+    assert "def verify_review_tickers" not in collector
+    assert "verify_review_tickers" not in collector
 
 
 def test_download_uses_multi_level_index_false_on_split():
