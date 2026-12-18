@@ -1,9 +1,8 @@
 {
   "version": 4,
   "cree_le": "2026-12-17T16:00:55.196037+01:00",
-  "curseur": 138,
+  "curseur": 137,
   "candidats": [
-    "0QTI.IL",
     "0R4Y.IL",
     "0RPI.IL",
     "0UB.DE",
@@ -143,11 +142,11 @@
     "Y1A.F"
   ],
   "a_reessayer": [
+    "1S2.DE",
+    "49G.DE",
     "BW9.SG",
     "REY.VI",
-    "Y1A.F",
-    "1S2.DE",
-    "49G.DE"
+    "Y1A.F"
   ],
   "a_verifier": [
     "0HM0.L",
@@ -5262,7 +5261,7 @@
   "universe_generation_id": "20261217T150139-f732d6",
   "universe_discovery_status": "complete",
   "memoire_decouverte": "20261217T150139-f732d6",
-  "mis_a_jour": "2026-12-18T00:30:44.877375+01:00",
+  "mis_a_jour": "2026-12-18T03:02:34.191581+01:00",
   "history_retry": {
     "1S2.DE": {
       "attempts": 2,
