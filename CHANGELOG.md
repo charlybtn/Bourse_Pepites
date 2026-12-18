@@ -1,5 +1,16 @@
 # CHANGELOG — Bourse Pépites
 
+## [2026-12-17 soir] — TTL différencié, bandes filtrées, merge strict, doc alignée
+
+- **TTL poubelle différencié** (`agents_bourse.TRASH_TTL_BY_REASON`) : 7 j pour les raisons volatiles (prix, spread, liquidité), 14 j pour la capitalisation, 30 j pour le reste. Évite d'exclure durablement un titre sur une valeur transitoire.
+- **`screener_bands()` filtré contre `CFG.price_min`/`price_max`** : les bandes hors plage ne sont plus interrogées (économie de quota Yahoo).
+- **`github_write` : copie locale systématique** au succès API → la chaîne `github_write` + `git add` en Run 2 devient linéaire (plus de dépendance tacite).
+- **`merge_shards.py`** : `history_refresh_hours` lu depuis `agents_bourse.HISTORY_REFRESH_HOURS` (plus de hardcode 3.0) ; retour `2` si `count_mismatches` sur 12/12 (échec au merge, pas au run 2).
+- **`collect_market_data.py`** : `_purge_parquet_cache()` appelée une seule fois au démarrage (au lieu de chaque `download_histories`) ; `exchange.strip()` dans `verify_review_tickers`.
+- **`memoire_rejets_24h.json`** : commentaire ajouté précisant que le nom est historique (TTL réel 30 j). Ne pas renommer.
+- **Documentation** : `GUIDE_COMPLET_DEPOT.md` réécrit (valeurs 185 min, 2 s, 2 000 vérifs, note de source de vérité) ; bandeau `[OBSOLÈTE]` dans `RAPPORT_CORRECTIONS.md` ; `README.md` et `AGENTS.md` mis à jour pour le TTL différencié.
+- **Tests ajoutés** : `test_screener_uses_differentiated_trash_ttl`, `test_volatile_trash_reasons_have_shorter_ttl`, `test_screener_bands_filter_cfg_bounds`, `test_screener_bands_default_unchanged`, `test_github_write_writes_local_copy_on_success`.
+
 ## [2026-12-17] — Découverte unique, reprise exacte, mémoire sécurisée, fusion contrôlée
 
 - Nouveau job `discover-universe` : une seule découverte par cycle, génération `universe_generation_id`, statut complet ou incomplet, reprise par tranche de prix, TTL de 30 jours appliqué aux seules générations complètes. Les shards consomment l'artefact (`--universe-file`) et ne lancent plus le screener ; artefact absent ou invalide = échec sans découverte de secours.
