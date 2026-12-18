@@ -1,14 +1,11 @@
 {
   "version": 6,
   "cree_le": "2026-12-18T21:28:50.491562+01:00",
-  "curseur": 351,
+  "curseur": 370,
   "candidats": [
     "0ABE.IL",
     "0NE1.IL",
     "1SB.SG",
-    "21P.SG",
-    "2HX.SG",
-    "4BY.SG",
     "A1C0.SG",
     "ADMIE.AT",
     "ADOC.PA",
@@ -111,7 +108,6 @@
     "FE4QUS.MI",
     "FE4XQ1.MI",
     "FE5Z2M.MI",
-    "FWF.SG",
     "GLINT.LS",
     "GP6.F",
     "GRF.MC",
@@ -119,7 +115,6 @@
     "IGV.MI",
     "KEMPOWR.HE",
     "LHL.F",
-    "M3P.SG",
     "M44.F",
     "MSTY.PA",
     "N0XA.DE",
@@ -197,7 +192,6 @@
     "P438M2.MI",
     "P43KO3.MI",
     "P43UP9.MI",
-    "PHGN.DE",
     "PRC.PA",
     "RTO1.DE",
     "S43577.MI",
@@ -353,7 +347,358 @@
     "UR4M15.MI",
     "UR4S8W.MI",
     "WI4.SG",
-    "XE3.DE"
+    "XE3.DE",
+    "0FNZ.L",
+    "0FRI.L",
+    "0G29.L",
+    "0JBJ.L",
+    "0K9U.L",
+    "0KDK.IL",
+    "0NCA.L",
+    "0P0.SG",
+    "0RFM.L",
+    "0RL9.L",
+    "0VD.SG",
+    "1103P.PA",
+    "1105P.PA",
+    "1U1.DE",
+    "3NFE.DE",
+    "3NFL.AS",
+    "3NVD.AS",
+    "42GG.DE",
+    "4IH.SG",
+    "4OQ1.MU",
+    "4RQAB.PA",
+    "7RM.F",
+    "8XPA.SG",
+    "99U.DE",
+    "9ZX0.SG",
+    "A5G.IR",
+    "A7A.HM",
+    "ACE.MI",
+    "ALGIL.PA",
+    "ALI1.SG",
+    "ALMDG.PA",
+    "ALVAZ.PA",
+    "ALVU.PA",
+    "ARVEN.PA",
+    "ASPO.HE",
+    "AT0000A3PZY9.VI",
+    "AT0000A3U0N0.VI",
+    "AT0000A3VXH7.VI",
+    "AT0000A3Y162.VI",
+    "AY7A.SG",
+    "BABY.AS",
+    "BSP.DE",
+    "BY6.HM",
+    "CAO.DE",
+    "CAR.SG",
+    "CONSTI.HE",
+    "CY4.MI",
+    "EDME.DU",
+    "EFCUPFFT.TL",
+    "ENI.MI",
+    "EVROF.AT",
+    "F68816.MI",
+    "F68849.MI",
+    "F69004.MI",
+    "F69117.MI",
+    "F70177.MI",
+    "F71890.MI",
+    "F75264.MI",
+    "F78590.MI",
+    "F83958.MI",
+    "F83960.MI",
+    "F83965.MI",
+    "F84641.MI",
+    "F87445.MI",
+    "F89052.MI",
+    "F90892.MI",
+    "F93097.MI",
+    "F94584.MI",
+    "F95270.MI",
+    "F95520.MI",
+    "F97142.MI",
+    "F97791.MI",
+    "F98141.MI",
+    "F98432.MI",
+    "F99184.MI",
+    "FAA.DE",
+    "FD0H9P.MI",
+    "FD1TAR.MI",
+    "FD3BDC.MI",
+    "FD55KG.MI",
+    "FD7U6Q.MI",
+    "FD94X0.MI",
+    "FD99SZ.MI",
+    "FE151W.MI",
+    "FE2BKS.MI",
+    "FE2V04.MI",
+    "FE3WME.MI",
+    "FE4PU0.MI",
+    "FE4PVB.MI",
+    "FE4PVG.MI",
+    "FE4PVH.MI",
+    "FE4Q2V.MI",
+    "FE4Q3C.MI",
+    "FE4QS3.MI",
+    "FE4RLM.MI",
+    "FE5Z1T.MI",
+    "FE6DVA.MI",
+    "FE6DVR.MI",
+    "FE7X4U.MI",
+    "FNAC.PA",
+    "FNGTE.DE",
+    "FPH0.HM",
+    "FTS3S.DE",
+    "FVETH.DE",
+    "GPI.MI",
+    "GRM.DE",
+    "HAE1T.TL",
+    "HAW.DE",
+    "HBC1.SG",
+    "IBE1.DE",
+    "IBS.LS",
+    "IE000HSGQWC8.SG",
+    "INR.SG",
+    "JCA.SG",
+    "JMT.LS",
+    "LHA.MU",
+    "LYI.SG",
+    "METK.AT",
+    "MGYB.MU",
+    "MLP.DE",
+    "MMT.PA",
+    "MRVY.DE",
+    "MUCY.DE",
+    "MYD.SG",
+    "NDA-FI.HE",
+    "NOH1.SG",
+    "NXTE.DE",
+    "OPM.PA",
+    "P2KXJ1.MI",
+    "P2MCE2.MI",
+    "P2MIP5.MI",
+    "P2PSJ0.MI",
+    "P2Q8G2.MI",
+    "P2TWJ4.MI",
+    "P30UQ4.MI",
+    "P31N44.MI",
+    "P31XT0.MI",
+    "P32I99.MI",
+    "P33PC8.MI",
+    "P36YF6.MI",
+    "P3C1K4.MI",
+    "P3DY56.MI",
+    "P3FK43.MI",
+    "P3GDX0.MI",
+    "P3K438.MI",
+    "P3K701.MI",
+    "P3KBM9.MI",
+    "P3KKI8.MI",
+    "P3KZS5.MI",
+    "P3M2P9.MI",
+    "P3MGR3.MI",
+    "P3NUC4.MI",
+    "P3QAD7.MI",
+    "P3QRX9.MI",
+    "P3RCC3.MI",
+    "P3RHQ2.MI",
+    "P3RHS8.MI",
+    "P3SQQ1.MI",
+    "P3SUJ8.MI",
+    "P3SVQ1.MI",
+    "P3T7P1.MI",
+    "P3TUM0.MI",
+    "P3TWA1.MI",
+    "P3TWE3.MI",
+    "P3U0M0.MI",
+    "P3UGY2.MI",
+    "P3UP72.MI",
+    "P3WWR9.MI",
+    "P3X2N1.MI",
+    "P3XPG4.MI",
+    "P3XPO8.MI",
+    "P3XQO6.MI",
+    "P3XRD7.MI",
+    "P3Y0R5.MI",
+    "P3Y660.MI",
+    "P3YOT8.MI",
+    "P3YQO4.MI",
+    "P3Z4Y2.MI",
+    "P3Z8S5.MI",
+    "P3Z8T3.MI",
+    "P3Z9L8.MI",
+    "P3ZJN8.MI",
+    "P3ZNN0.MI",
+    "P3ZOF4.MI",
+    "P40R49.MI",
+    "P41HX4.MI",
+    "P41KY6.MI",
+    "P41QG0.MI",
+    "P41QU1.MI",
+    "P41R89.MI",
+    "P429I9.MI",
+    "P429J7.MI",
+    "P42C36.MI",
+    "P42FY4.MI",
+    "P42I14.MI",
+    "P42QL8.MI",
+    "P42UP1.MI",
+    "P42UZ0.MI",
+    "P42W24.MI",
+    "P42XG4.MI",
+    "P42XI0.MI",
+    "P43K19.MI",
+    "P43MU6.MI",
+    "P43VM4.MI",
+    "PAL.VI",
+    "PLX.PA",
+    "PON1V.HE",
+    "QRF.BR",
+    "QUEST.AT",
+    "R0YE.DU",
+    "RI7.SG",
+    "RQ0.DE",
+    "RRU.DE",
+    "RV1.SG",
+    "S43446.MI",
+    "S43546.MI",
+    "S43627.MI",
+    "S43785.MI",
+    "S44031.MI",
+    "S44103.MI",
+    "S44441.MI",
+    "S44890.MI",
+    "S45025.MI",
+    "S45078.MI",
+    "S45083.MI",
+    "S45449.MI",
+    "S45462.MI",
+    "S45676.MI",
+    "S45678.MI",
+    "S45734.MI",
+    "S45777.MI",
+    "S45829.MI",
+    "S45902.MI",
+    "S45945.MI",
+    "S45961.MI",
+    "S45974.MI",
+    "S46165.MI",
+    "S47163.MI",
+    "S47477.MI",
+    "S47667.MI",
+    "S47844.MI",
+    "S48045.MI",
+    "S48135.MI",
+    "S48147.MI",
+    "S48179.MI",
+    "S48409.MI",
+    "S48620.MI",
+    "S48777.MI",
+    "S48778.MI",
+    "S48805.MI",
+    "S49104.MI",
+    "S49222.MI",
+    "S49223.MI",
+    "S49245.MI",
+    "S49292.MI",
+    "S49306.MI",
+    "S49638.MI",
+    "S49990.MI",
+    "S50422.MI",
+    "S50561.MI",
+    "S50796.MI",
+    "S51050.MI",
+    "S51082.MI",
+    "S51338.MI",
+    "S51399.MI",
+    "S51534.MI",
+    "S51639.MI",
+    "S51853.MI",
+    "S52054.MI",
+    "S52069.MI",
+    "S52361.MI",
+    "S52633.MI",
+    "S53377.MI",
+    "S53545.MI",
+    "S53838.MI",
+    "S54128.MI",
+    "S54164.MI",
+    "S54181.MI",
+    "S54189.MI",
+    "SCCX.DU",
+    "SLL.SG",
+    "SMC2.VI",
+    "STES3L.MI",
+    "STM.DE",
+    "U74548.MI",
+    "U74781.MI",
+    "U74844.MI",
+    "U75009.MI",
+    "U75087.MI",
+    "U75188.MI",
+    "U75261.MI",
+    "U75281.MI",
+    "UBS.VI",
+    "UC63FS.MI",
+    "UD0SA1.MI",
+    "UD2SU7.MI",
+    "UD6W2T.MI",
+    "UD7NKR.MI",
+    "UG1EFT.MI",
+    "UG31EG.MI",
+    "UG52M5.MI",
+    "UG532Z.MI",
+    "UG5G14.MI",
+    "UG5WZ8.MI",
+    "UG67DT.MI",
+    "UG6N1D.MI",
+    "UG7UKG.MI",
+    "UG83LC.MI",
+    "UN01NF.MI",
+    "UN2JSG.MI",
+    "UN2YW7.MI",
+    "UN3BP6.MI",
+    "UN3BPA.MI",
+    "UN3K6R.MI",
+    "UN5X20.MI",
+    "UN74MB.MI",
+    "UN7E11.MI",
+    "UN7T23.MI",
+    "UN96N6.MI",
+    "UN9L5Y.MI",
+    "UN9QSC.MI",
+    "UR0GLA.MI",
+    "UR0YP4.MI",
+    "UR16DX.MI",
+    "UR216B.MI",
+    "UR218Y.MI",
+    "UR2A6B.MI",
+    "UR2A7A.MI",
+    "UR2ZDJ.MI",
+    "UR32TU.MI",
+    "UR32W8.MI",
+    "UR32WA.MI",
+    "UR32XA.MI",
+    "UR3VAT.MI",
+    "UR3WU1.MI",
+    "UR3YVQ.MI",
+    "UR40R0.MI",
+    "UR470C.MI",
+    "UR470Z.MI",
+    "UR4C4H.MI",
+    "UR4C4K.MI",
+    "UR4H5U.MI",
+    "UR4J86.MI",
+    "UR4WNJ.MI",
+    "VIB3.DE",
+    "VY89S0.MI",
+    "VY89S4.MI",
+    "WIB.DE",
+    "WIE.VI",
+    "WRT1V.HE",
+    "ZAL.DE"
   ],
   "a_reessayer": [],
   "a_verifier": [],
@@ -1462,10 +1807,1045 @@
     ],
     "BNJ.AS": [
       "spread_inconnu"
+    ],
+    "METK.AT": [
+      "spread_inconnu"
+    ],
+    "MED.DE": [
+      "spread_inconnu"
+    ],
+    "ALMDG.PA": [
+      "spread_inconnu"
+    ],
+    "0JBJ.L": [
+      "capitalisation_inconnue",
+      "spread_inconnu"
+    ],
+    "EFCUPFFT.TL": [
+      "capitalisation_inconnue"
+    ],
+    "4OQ1.MU": [
+      "capitalisation_inconnue"
+    ],
+    "4RQAB.PA": [
+      "capitalisation_inconnue",
+      "spread_inconnu"
+    ],
+    "8XPA.SG": [
+      "capitalisation_inconnue"
+    ],
+    "ALI1.SG": [
+      "capitalisation_inconnue"
+    ],
+    "AT0000A3PZY9.VI": [
+      "liquidite_inconnue",
+      "capitalisation_inconnue",
+      "spread_inconnu"
+    ],
+    "AT0000A3U0N0.VI": [
+      "liquidite_inconnue",
+      "capitalisation_inconnue",
+      "spread_inconnu"
+    ],
+    "AT0000A3VXH7.VI": [
+      "liquidite_inconnue",
+      "capitalisation_inconnue",
+      "spread_inconnu"
+    ],
+    "AT0000A3Y162.VI": [
+      "liquidite_inconnue",
+      "capitalisation_inconnue",
+      "spread_inconnu"
+    ],
+    "BY6.HM": [
+      "capitalisation_inconnue"
+    ],
+    "EDME.DU": [
+      "liquidite_inconnue",
+      "capitalisation_inconnue"
+    ],
+    "F69004.MI": [
+      "capitalisation_inconnue"
+    ],
+    "F69117.MI": [
+      "capitalisation_inconnue"
+    ],
+    "F70177.MI": [
+      "capitalisation_inconnue"
+    ],
+    "F71890.MI": [
+      "capitalisation_inconnue",
+      "spread_inconnu"
+    ],
+    "F75264.MI": [
+      "capitalisation_inconnue"
+    ],
+    "F78590.MI": [
+      "capitalisation_inconnue"
+    ],
+    "F83958.MI": [
+      "capitalisation_inconnue"
+    ],
+    "F83960.MI": [
+      "capitalisation_inconnue"
+    ],
+    "F83965.MI": [
+      "capitalisation_inconnue"
+    ],
+    "F84641.MI": [
+      "capitalisation_inconnue"
+    ],
+    "F89052.MI": [
+      "capitalisation_inconnue"
+    ],
+    "F95270.MI": [
+      "capitalisation_inconnue"
+    ],
+    "F98141.MI": [
+      "capitalisation_inconnue",
+      "spread_inconnu"
+    ],
+    "F98432.MI": [
+      "capitalisation_inconnue"
+    ],
+    "F99184.MI": [
+      "capitalisation_inconnue"
+    ],
+    "FD0H9P.MI": [
+      "capitalisation_inconnue"
+    ],
+    "FD1TAR.MI": [
+      "capitalisation_inconnue"
+    ],
+    "FD3BDC.MI": [
+      "capitalisation_inconnue"
+    ],
+    "FD55KG.MI": [
+      "capitalisation_inconnue"
+    ],
+    "FD7U6Q.MI": [
+      "capitalisation_inconnue"
+    ],
+    "FD94X0.MI": [
+      "capitalisation_inconnue"
+    ],
+    "FD99SZ.MI": [
+      "capitalisation_inconnue"
+    ],
+    "FE151W.MI": [
+      "capitalisation_inconnue"
+    ],
+    "FE2BKS.MI": [
+      "capitalisation_inconnue"
+    ],
+    "FE2V04.MI": [
+      "capitalisation_inconnue"
+    ],
+    "FE3WME.MI": [
+      "capitalisation_inconnue"
+    ],
+    "FE4PU0.MI": [
+      "capitalisation_inconnue"
+    ],
+    "FE4PVB.MI": [
+      "capitalisation_inconnue"
+    ],
+    "FE4PVG.MI": [
+      "capitalisation_inconnue"
+    ],
+    "FE4PVH.MI": [
+      "capitalisation_inconnue"
+    ],
+    "FE4Q2V.MI": [
+      "capitalisation_inconnue"
+    ],
+    "FE4Q3C.MI": [
+      "capitalisation_inconnue"
+    ],
+    "FE4QS3.MI": [
+      "capitalisation_inconnue"
+    ],
+    "FE4RLM.MI": [
+      "capitalisation_inconnue"
+    ],
+    "FE5Z1T.MI": [
+      "capitalisation_inconnue"
+    ],
+    "FE6DVR.MI": [
+      "capitalisation_inconnue"
+    ],
+    "FE7X4U.MI": [
+      "capitalisation_inconnue"
+    ],
+    "FNGTE.DE": [
+      "capitalisation_inconnue"
+    ],
+    "FTS3S.DE": [
+      "capitalisation_inconnue"
+    ],
+    "FVETH.DE": [
+      "capitalisation_inconnue"
+    ],
+    "GU81.SG": [
+      "capitalisation_inconnue"
+    ],
+    "IE000HSGQWC8.SG": [
+      "liquidite_inconnue",
+      "capitalisation_inconnue"
+    ],
+    "INR.SG": [
+      "capitalisation_inconnue"
+    ],
+    "LHA.MU": [
+      "capitalisation_inconnue"
+    ],
+    "LYI.SG": [
+      "capitalisation_inconnue"
+    ],
+    "MGYB.MU": [
+      "capitalisation_inconnue"
+    ],
+    "MRVY.DE": [
+      "capitalisation_inconnue"
+    ],
+    "MUCY.DE": [
+      "capitalisation_inconnue"
+    ],
+    "MYD.SG": [
+      "capitalisation_inconnue"
+    ],
+    "NOH1.SG": [
+      "capitalisation_inconnue"
+    ],
+    "P2MIP5.MI": [
+      "capitalisation_inconnue"
+    ],
+    "P2PSJ0.MI": [
+      "capitalisation_inconnue"
+    ],
+    "P2Q8G2.MI": [
+      "capitalisation_inconnue"
+    ],
+    "P2TWJ4.MI": [
+      "capitalisation_inconnue"
+    ],
+    "P31N44.MI": [
+      "capitalisation_inconnue"
+    ],
+    "P31XT0.MI": [
+      "capitalisation_inconnue"
+    ],
+    "P36YF6.MI": [
+      "capitalisation_inconnue"
+    ],
+    "P3DY56.MI": [
+      "capitalisation_inconnue"
+    ],
+    "P3GDX0.MI": [
+      "capitalisation_inconnue"
+    ],
+    "P3KBM9.MI": [
+      "capitalisation_inconnue"
+    ],
+    "P3KZS5.MI": [
+      "capitalisation_inconnue"
+    ],
+    "P3M2P9.MI": [
+      "capitalisation_inconnue",
+      "spread_inconnu"
+    ],
+    "P3MGR3.MI": [
+      "capitalisation_inconnue"
+    ],
+    "P3QAD7.MI": [
+      "capitalisation_inconnue"
+    ],
+    "P3QRX9.MI": [
+      "capitalisation_inconnue"
+    ],
+    "P3RCC3.MI": [
+      "capitalisation_inconnue"
+    ],
+    "P3RHQ2.MI": [
+      "capitalisation_inconnue"
+    ],
+    "P3SQQ1.MI": [
+      "capitalisation_inconnue"
+    ],
+    "P3SUJ8.MI": [
+      "capitalisation_inconnue",
+      "spread_inconnu"
+    ],
+    "P3SVQ1.MI": [
+      "capitalisation_inconnue"
+    ],
+    "P3T7P1.MI": [
+      "capitalisation_inconnue",
+      "spread_inconnu"
+    ],
+    "P3TUM0.MI": [
+      "capitalisation_inconnue"
+    ],
+    "P3TWA1.MI": [
+      "capitalisation_inconnue"
+    ],
+    "P3U0M0.MI": [
+      "capitalisation_inconnue"
+    ],
+    "P3UP72.MI": [
+      "capitalisation_inconnue",
+      "spread_inconnu"
+    ],
+    "P3WWR9.MI": [
+      "capitalisation_inconnue"
+    ],
+    "P3XPG4.MI": [
+      "capitalisation_inconnue"
+    ],
+    "P3XPO8.MI": [
+      "capitalisation_inconnue"
+    ],
+    "P3XQO6.MI": [
+      "capitalisation_inconnue"
+    ],
+    "P3Y0R5.MI": [
+      "capitalisation_inconnue"
+    ],
+    "P3Y660.MI": [
+      "capitalisation_inconnue"
+    ],
+    "P3YOT8.MI": [
+      "capitalisation_inconnue"
+    ],
+    "P3YQO4.MI": [
+      "capitalisation_inconnue"
+    ],
+    "P3Z8T3.MI": [
+      "capitalisation_inconnue"
+    ],
+    "P3Z9L8.MI": [
+      "capitalisation_inconnue"
+    ],
+    "P3ZNN0.MI": [
+      "capitalisation_inconnue"
+    ],
+    "P3ZOF4.MI": [
+      "capitalisation_inconnue"
+    ],
+    "P40R49.MI": [
+      "capitalisation_inconnue"
+    ],
+    "P41HX4.MI": [
+      "capitalisation_inconnue"
+    ],
+    "P41KY6.MI": [
+      "capitalisation_inconnue"
+    ],
+    "P41QG0.MI": [
+      "capitalisation_inconnue"
+    ],
+    "P41QU1.MI": [
+      "capitalisation_inconnue"
+    ],
+    "P41R89.MI": [
+      "capitalisation_inconnue"
+    ],
+    "P429I9.MI": [
+      "capitalisation_inconnue"
+    ],
+    "P42C36.MI": [
+      "capitalisation_inconnue"
+    ],
+    "P42UP1.MI": [
+      "capitalisation_inconnue"
+    ],
+    "P42UZ0.MI": [
+      "capitalisation_inconnue"
+    ],
+    "P42W24.MI": [
+      "capitalisation_inconnue"
+    ],
+    "P42XG4.MI": [
+      "capitalisation_inconnue"
+    ],
+    "P43K19.MI": [
+      "capitalisation_inconnue"
+    ],
+    "P43MU6.MI": [
+      "capitalisation_inconnue"
+    ],
+    "R0YE.DU": [
+      "liquidite_inconnue",
+      "capitalisation_inconnue"
+    ],
+    "RI7.SG": [
+      "capitalisation_inconnue"
+    ],
+    "RQ0.DE": [
+      "capitalisation_inconnue",
+      "spread_inconnu"
+    ],
+    "S43446.MI": [
+      "capitalisation_inconnue"
+    ],
+    "S43546.MI": [
+      "capitalisation_inconnue"
+    ],
+    "S43627.MI": [
+      "capitalisation_inconnue"
+    ],
+    "S43785.MI": [
+      "capitalisation_inconnue"
+    ],
+    "S44031.MI": [
+      "capitalisation_inconnue"
+    ],
+    "S44103.MI": [
+      "capitalisation_inconnue"
+    ],
+    "S44890.MI": [
+      "capitalisation_inconnue"
+    ],
+    "S45025.MI": [
+      "capitalisation_inconnue"
+    ],
+    "S45078.MI": [
+      "capitalisation_inconnue",
+      "spread_inconnu"
+    ],
+    "S45083.MI": [
+      "capitalisation_inconnue"
+    ],
+    "S45449.MI": [
+      "capitalisation_inconnue"
+    ],
+    "S45462.MI": [
+      "capitalisation_inconnue"
+    ],
+    "S45676.MI": [
+      "capitalisation_inconnue",
+      "spread_inconnu"
+    ],
+    "S45678.MI": [
+      "capitalisation_inconnue"
+    ],
+    "S45734.MI": [
+      "capitalisation_inconnue"
+    ],
+    "S45945.MI": [
+      "capitalisation_inconnue"
+    ],
+    "S45961.MI": [
+      "capitalisation_inconnue"
+    ],
+    "S46165.MI": [
+      "capitalisation_inconnue"
+    ],
+    "S47163.MI": [
+      "capitalisation_inconnue"
+    ],
+    "S47477.MI": [
+      "capitalisation_inconnue"
+    ],
+    "S47667.MI": [
+      "capitalisation_inconnue"
+    ],
+    "S47844.MI": [
+      "capitalisation_inconnue"
+    ],
+    "S48045.MI": [
+      "capitalisation_inconnue"
+    ],
+    "S48135.MI": [
+      "capitalisation_inconnue"
+    ],
+    "S48147.MI": [
+      "capitalisation_inconnue",
+      "spread_inconnu"
+    ],
+    "S48179.MI": [
+      "capitalisation_inconnue"
+    ],
+    "S48409.MI": [
+      "capitalisation_inconnue"
+    ],
+    "S48620.MI": [
+      "capitalisation_inconnue"
+    ],
+    "S48777.MI": [
+      "capitalisation_inconnue"
+    ],
+    "S48778.MI": [
+      "capitalisation_inconnue"
+    ],
+    "S48805.MI": [
+      "capitalisation_inconnue"
+    ],
+    "S49104.MI": [
+      "capitalisation_inconnue"
+    ],
+    "S49245.MI": [
+      "capitalisation_inconnue"
+    ],
+    "S49292.MI": [
+      "capitalisation_inconnue"
+    ],
+    "S49306.MI": [
+      "capitalisation_inconnue"
+    ],
+    "S49638.MI": [
+      "capitalisation_inconnue"
+    ],
+    "S49990.MI": [
+      "capitalisation_inconnue"
+    ],
+    "S50561.MI": [
+      "capitalisation_inconnue"
+    ],
+    "S50796.MI": [
+      "capitalisation_inconnue"
+    ],
+    "S51050.MI": [
+      "capitalisation_inconnue"
+    ],
+    "S51082.MI": [
+      "capitalisation_inconnue"
+    ],
+    "S51338.MI": [
+      "capitalisation_inconnue"
+    ],
+    "S51534.MI": [
+      "capitalisation_inconnue"
+    ],
+    "S51639.MI": [
+      "capitalisation_inconnue"
+    ],
+    "S51853.MI": [
+      "capitalisation_inconnue"
+    ],
+    "S52361.MI": [
+      "capitalisation_inconnue"
+    ],
+    "S53377.MI": [
+      "capitalisation_inconnue"
+    ],
+    "S53545.MI": [
+      "capitalisation_inconnue",
+      "spread_inconnu"
+    ],
+    "S53838.MI": [
+      "capitalisation_inconnue"
+    ],
+    "S54128.MI": [
+      "capitalisation_inconnue",
+      "spread_inconnu"
+    ],
+    "S54164.MI": [
+      "capitalisation_inconnue"
+    ],
+    "S54181.MI": [
+      "capitalisation_inconnue"
+    ],
+    "S54189.MI": [
+      "capitalisation_inconnue"
+    ],
+    "STES3L.MI": [
+      "capitalisation_inconnue"
+    ],
+    "U74548.MI": [
+      "capitalisation_inconnue"
+    ],
+    "U74781.MI": [
+      "capitalisation_inconnue"
+    ],
+    "U75009.MI": [
+      "capitalisation_inconnue"
+    ],
+    "U75087.MI": [
+      "capitalisation_inconnue"
+    ],
+    "U75188.MI": [
+      "capitalisation_inconnue"
+    ],
+    "U75261.MI": [
+      "capitalisation_inconnue"
+    ],
+    "U75281.MI": [
+      "capitalisation_inconnue"
+    ],
+    "UD6W2T.MI": [
+      "capitalisation_inconnue"
+    ],
+    "UG31EG.MI": [
+      "capitalisation_inconnue"
+    ],
+    "UG52M5.MI": [
+      "capitalisation_inconnue"
+    ],
+    "UG532Z.MI": [
+      "capitalisation_inconnue"
+    ],
+    "UG5WZ8.MI": [
+      "capitalisation_inconnue"
+    ],
+    "UG6N1D.MI": [
+      "capitalisation_inconnue"
+    ],
+    "UN3BP6.MI": [
+      "capitalisation_inconnue"
+    ],
+    "UN5X20.MI": [
+      "capitalisation_inconnue"
+    ],
+    "UN74MB.MI": [
+      "capitalisation_inconnue"
+    ],
+    "UN7E11.MI": [
+      "capitalisation_inconnue"
+    ],
+    "UN7T23.MI": [
+      "capitalisation_inconnue"
+    ],
+    "UN96N6.MI": [
+      "capitalisation_inconnue"
+    ],
+    "UN9QSC.MI": [
+      "capitalisation_inconnue"
+    ],
+    "UR0GLA.MI": [
+      "capitalisation_inconnue"
+    ],
+    "UR0YP4.MI": [
+      "capitalisation_inconnue"
+    ],
+    "UR216B.MI": [
+      "capitalisation_inconnue"
+    ],
+    "UR218Y.MI": [
+      "capitalisation_inconnue"
+    ],
+    "UR2A6B.MI": [
+      "capitalisation_inconnue"
+    ],
+    "UR2A7A.MI": [
+      "capitalisation_inconnue"
+    ],
+    "UR2ZDJ.MI": [
+      "capitalisation_inconnue"
+    ],
+    "UR32TU.MI": [
+      "capitalisation_inconnue"
+    ],
+    "UR32W8.MI": [
+      "capitalisation_inconnue"
+    ],
+    "UR32WA.MI": [
+      "capitalisation_inconnue"
+    ],
+    "UR32XA.MI": [
+      "capitalisation_inconnue"
+    ],
+    "UR3VAT.MI": [
+      "capitalisation_inconnue"
+    ],
+    "UR3WU1.MI": [
+      "capitalisation_inconnue"
+    ],
+    "UR3YVQ.MI": [
+      "capitalisation_inconnue"
+    ],
+    "UR40R0.MI": [
+      "capitalisation_inconnue"
+    ],
+    "UR470C.MI": [
+      "capitalisation_inconnue"
+    ],
+    "UR470Z.MI": [
+      "capitalisation_inconnue"
+    ],
+    "UR4C4K.MI": [
+      "capitalisation_inconnue"
+    ],
+    "UR4J86.MI": [
+      "capitalisation_inconnue"
+    ],
+    "UR4WNJ.MI": [
+      "capitalisation_inconnue"
+    ],
+    "VY89S0.MI": [
+      "capitalisation_inconnue"
+    ],
+    "VY89S4.MI": [
+      "capitalisation_inconnue"
+    ],
+    "CLN.VI": [
+      "spread_inconnu"
+    ],
+    "WIE.VI": [
+      "spread_inconnu"
+    ],
+    "MMT.PA": [
+      "spread_inconnu"
+    ],
+    "0RL9.L": [
+      "capitalisation_inconnue",
+      "spread_inconnu"
+    ],
+    "0RFM.L": [
+      "capitalisation_inconnue",
+      "spread_inconnu"
+    ],
+    "0G29.L": [
+      "capitalisation_inconnue",
+      "spread_inconnu"
+    ],
+    "QRF.BR": [
+      "spread_inconnu"
+    ],
+    "UBS.VI": [
+      "spread_inconnu"
+    ],
+    "NXTE.DE": [
+      "capitalisation_inconnue"
+    ],
+    "0P0.SG": [
+      "capitalisation_inconnue"
+    ],
+    "1103P.PA": [
+      "capitalisation_inconnue",
+      "spread_inconnu"
+    ],
+    "99U.DE": [
+      "capitalisation_inconnue"
+    ],
+    "9ZX0.SG": [
+      "capitalisation_inconnue"
+    ],
+    "A7A.HM": [
+      "capitalisation_inconnue"
+    ],
+    "AY7A.SG": [
+      "capitalisation_inconnue"
+    ],
+    "CAR.SG": [
+      "capitalisation_inconnue"
+    ],
+    "F68816.MI": [
+      "capitalisation_inconnue"
+    ],
+    "F68849.MI": [
+      "capitalisation_inconnue"
+    ],
+    "F87445.MI": [
+      "capitalisation_inconnue"
+    ],
+    "F90892.MI": [
+      "capitalisation_inconnue"
+    ],
+    "F93097.MI": [
+      "capitalisation_inconnue"
+    ],
+    "F94584.MI": [
+      "capitalisation_inconnue"
+    ],
+    "F95520.MI": [
+      "capitalisation_inconnue"
+    ],
+    "F97142.MI": [
+      "capitalisation_inconnue"
+    ],
+    "F97791.MI": [
+      "capitalisation_inconnue"
+    ],
+    "FE6DVA.MI": [
+      "capitalisation_inconnue"
+    ],
+    "HBC1.SG": [
+      "capitalisation_inconnue"
+    ],
+    "P2KXJ1.MI": [
+      "capitalisation_inconnue"
+    ],
+    "P2MCE2.MI": [
+      "capitalisation_inconnue"
+    ],
+    "P30UQ4.MI": [
+      "capitalisation_inconnue"
+    ],
+    "P32I99.MI": [
+      "capitalisation_inconnue"
+    ],
+    "P33PC8.MI": [
+      "capitalisation_inconnue"
+    ],
+    "P3C1K4.MI": [
+      "capitalisation_inconnue"
+    ],
+    "P3FK43.MI": [
+      "capitalisation_inconnue"
+    ],
+    "P3K438.MI": [
+      "capitalisation_inconnue",
+      "spread_inconnu"
+    ],
+    "P3K701.MI": [
+      "capitalisation_inconnue"
+    ],
+    "P3KKI8.MI": [
+      "capitalisation_inconnue"
+    ],
+    "P3NUC4.MI": [
+      "capitalisation_inconnue"
+    ],
+    "P3RHS8.MI": [
+      "capitalisation_inconnue"
+    ],
+    "P3TWE3.MI": [
+      "capitalisation_inconnue"
+    ],
+    "P3UGY2.MI": [
+      "capitalisation_inconnue"
+    ],
+    "P3X2N1.MI": [
+      "capitalisation_inconnue"
+    ],
+    "P3XRD7.MI": [
+      "capitalisation_inconnue"
+    ],
+    "P3Z4Y2.MI": [
+      "capitalisation_inconnue"
+    ],
+    "P3Z8S5.MI": [
+      "capitalisation_inconnue"
+    ],
+    "P3ZJN8.MI": [
+      "capitalisation_inconnue"
+    ],
+    "P429J7.MI": [
+      "capitalisation_inconnue"
+    ],
+    "P42FY4.MI": [
+      "capitalisation_inconnue"
+    ],
+    "P42I14.MI": [
+      "capitalisation_inconnue"
+    ],
+    "P42QL8.MI": [
+      "capitalisation_inconnue"
+    ],
+    "P42XI0.MI": [
+      "capitalisation_inconnue"
+    ],
+    "P43VM4.MI": [
+      "capitalisation_inconnue"
+    ],
+    "RV1.SG": [
+      "capitalisation_inconnue"
+    ],
+    "S44441.MI": [
+      "capitalisation_inconnue"
+    ],
+    "S45777.MI": [
+      "capitalisation_inconnue"
+    ],
+    "S45829.MI": [
+      "capitalisation_inconnue"
+    ],
+    "S45902.MI": [
+      "capitalisation_inconnue"
+    ],
+    "S45974.MI": [
+      "capitalisation_inconnue"
+    ],
+    "S49222.MI": [
+      "capitalisation_inconnue"
+    ],
+    "S49223.MI": [
+      "capitalisation_inconnue"
+    ],
+    "S50422.MI": [
+      "capitalisation_inconnue"
+    ],
+    "S51399.MI": [
+      "capitalisation_inconnue"
+    ],
+    "S52054.MI": [
+      "capitalisation_inconnue",
+      "spread_inconnu"
+    ],
+    "S52069.MI": [
+      "capitalisation_inconnue"
+    ],
+    "S52633.MI": [
+      "capitalisation_inconnue"
+    ],
+    "SCCX.DU": [
+      "liquidite_inconnue",
+      "capitalisation_inconnue",
+      "spread_inconnu"
+    ],
+    "U74844.MI": [
+      "capitalisation_inconnue"
+    ],
+    "UC63FS.MI": [
+      "capitalisation_inconnue"
+    ],
+    "UD0SA1.MI": [
+      "capitalisation_inconnue"
+    ],
+    "UD2SU7.MI": [
+      "capitalisation_inconnue",
+      "spread_inconnu"
+    ],
+    "UD7NKR.MI": [
+      "capitalisation_inconnue"
+    ],
+    "UG1EFT.MI": [
+      "capitalisation_inconnue"
+    ],
+    "UG5G14.MI": [
+      "capitalisation_inconnue"
+    ],
+    "UG67DT.MI": [
+      "capitalisation_inconnue"
+    ],
+    "UG7UKG.MI": [
+      "capitalisation_inconnue"
+    ],
+    "UG83LC.MI": [
+      "capitalisation_inconnue"
+    ],
+    "UN01NF.MI": [
+      "capitalisation_inconnue"
+    ],
+    "UN2JSG.MI": [
+      "capitalisation_inconnue"
+    ],
+    "UN2YW7.MI": [
+      "capitalisation_inconnue"
+    ],
+    "UN3BPA.MI": [
+      "capitalisation_inconnue"
+    ],
+    "UN3K6R.MI": [
+      "capitalisation_inconnue"
+    ],
+    "UN9L5Y.MI": [
+      "capitalisation_inconnue"
+    ],
+    "UR16DX.MI": [
+      "capitalisation_inconnue"
+    ],
+    "UR4C4H.MI": [
+      "capitalisation_inconnue"
+    ],
+    "UR4H5U.MI": [
+      "capitalisation_inconnue"
+    ],
+    "RRU.DE": [
+      "spread_inconnu"
+    ],
+    "SLL.SG": [
+      "capitalisation_inconnue"
+    ],
+    "SMC2.VI": [
+      "spread_inconnu"
+    ],
+    "SIGN.VI": [
+      "spread_inconnu"
+    ],
+    "0KDK.IL": [
+      "spread_inconnu"
+    ],
+    "PAL.VI": [
+      "spread_inconnu"
+    ],
+    "0FNZ.L": [
+      "capitalisation_inconnue",
+      "spread_inconnu"
+    ],
+    "0FRI.L": [
+      "capitalisation_inconnue",
+      "spread_inconnu"
+    ],
+    "0NCA.L": [
+      "capitalisation_inconnue",
+      "spread_inconnu"
+    ],
+    "ALGIL.PA": [
+      "spread_inconnu"
+    ],
+    "4IH.SG": [
+      "capitalisation_inconnue"
+    ],
+    "FAA.DE": [
+      "spread_inconnu"
+    ],
+    "ALVU.PA": [
+      "spread_inconnu"
+    ],
+    "SABE.PA": [
+      "spread_inconnu"
+    ],
+    "ALVAZ.PA": [
+      "spread_inconnu"
+    ],
+    "0K9U.L": [
+      "capitalisation_inconnue",
+      "spread_inconnu"
+    ],
+    "3NFE.DE": [
+      "capitalisation_inconnue"
+    ],
+    "FPH0.HM": [
+      "capitalisation_inconnue"
+    ],
+    "1105P.PA": [
+      "capitalisation_inconnue",
+      "spread_inconnu"
+    ],
+    "42GG.DE": [
+      "capitalisation_inconnue"
+    ],
+    "OPM.PA": [
+      "spread_inconnu"
+    ],
+    "IBS.LS": [
+      "spread_inconnu"
+    ],
+    "ARVEN.PA": [
+      "spread_inconnu"
+    ],
+    "3NVD.AS": [
+      "capitalisation_inconnue",
+      "spread_inconnu"
+    ],
+    "MRL.LS": [
+      "spread_inconnu"
+    ],
+    "PLX.PA": [
+      "spread_inconnu"
+    ],
+    "BABY.AS": [
+      "capitalisation_inconnue",
+      "spread_inconnu"
+    ],
+    "JMT.LS": [
+      "spread_inconnu"
+    ],
+    "FNAC.PA": [
+      "spread_inconnu"
+    ],
+    "PAR.PA": [
+      "spread_inconnu"
+    ],
+    "3NFL.AS": [
+      "capitalisation_inconnue",
+      "spread_inconnu"
     ]
   },
   "universe_generation_id": "20261218T202942-eb87a4",
   "universe_discovery_status": "incomplete",
   "memoire_decouverte": "20261218T202942-eb87a4",
-  "mis_a_jour": "2026-12-18T21:31:57.228171+01:00"
+  "mis_a_jour": "2026-12-18T22:35:09.333806+01:00"
 }
