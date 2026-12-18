@@ -189,7 +189,7 @@ def verify_review_tickers(symbols, limit):
                 rejected[symbol] = ("spread_trop_eleve", "")
                 continue
             isin, source = bp._isin_for_quote(info, symbol, registry, lookup_cache)
-            exchange = str(info.get("exchange") or info.get("exchangeCode") or "").upper()
+            exchange = str(info.get("exchange") or info.get("exchangeCode") or "").strip().upper()
             if not isin:
                 if source == "referentiel_confirmed_missing":
                     isin_lookup_updates[(symbol, exchange)] = ("", "confirmed_missing", 30 * 86400)
@@ -319,6 +319,7 @@ def main():
     YAHOO_CIRCUIT_OPEN = False
     NEWS_FETCH_FAILED = set()
     bp.DEADLINE = time.monotonic() + args.max_runtime * 60 - bp.CFG.safety_seconds
+    bp._purge_parquet_cache()
     output = args.output_dir
     if args.discover_only:
         output.mkdir(parents=True, exist_ok=True)
