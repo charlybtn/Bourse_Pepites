@@ -178,17 +178,17 @@
     "YCP.DE"
   ],
   "a_reessayer": [
+    "1ANT.F",
+    "AW8.F",
+    "BW9.F",
+    "OL6.DE",
     "48CA.DE",
     "813.DE",
     "ALDAT.PA",
     "AYB.DE",
     "ET9.DE",
     "RUI.VI",
-    "SPIE.VI",
-    "1ANT.F",
-    "AW8.F",
-    "BW9.F",
-    "OL6.DE"
+    "SPIE.VI"
   ],
   "a_verifier": [
     "00XJ.HM",
@@ -5276,7 +5276,7 @@
   "universe_generation_id": "20261217T150139-f732d6",
   "universe_discovery_status": "complete",
   "memoire_decouverte": "20261217T150139-f732d6",
-  "mis_a_jour": "2026-12-18T10:18:07.872494+01:00",
+  "mis_a_jour": "2026-12-18T12:02:43.827474+01:00",
   "history_retry": {
     "48CA.DE": {
       "attempts": 2,
