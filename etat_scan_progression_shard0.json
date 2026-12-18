@@ -5232,27 +5232,27 @@
   "universe_generation_id": "20261217T150139-f732d6",
   "universe_discovery_status": "complete",
   "memoire_decouverte": "20261217T150139-f732d6",
-  "mis_a_jour": "2026-12-18T12:02:42.607841+01:00",
+  "mis_a_jour": "2026-12-18T12:02:56.897745+01:00",
   "history_retry": {
     "3ZU0.DE": {
-      "attempts": 2,
-      "last_attempt": "2026-12-18T00:02:29.323616+01:00",
+      "attempts": 3,
+      "last_attempt": "2026-12-18T12:02:55.407118+01:00",
       "last_error": "historique_indisponible",
-      "next_retry": "2026-12-18T12:02:29.323616+01:00",
+      "next_retry": "2026-12-19T12:02:55.407118+01:00",
       "status": "history_unavailable_retry"
     },
     "9B60.F": {
-      "attempts": 2,
-      "last_attempt": "2026-12-18T00:02:29.323644+01:00",
+      "attempts": 3,
+      "last_attempt": "2026-12-18T12:02:55.407153+01:00",
       "last_error": "historique_indisponible",
-      "next_retry": "2026-12-18T12:02:29.323644+01:00",
+      "next_retry": "2026-12-19T12:02:55.407153+01:00",
       "status": "history_unavailable_retry"
     },
     "AB2.DE": {
-      "attempts": 2,
-      "last_attempt": "2026-12-18T00:02:29.323651+01:00",
+      "attempts": 3,
+      "last_attempt": "2026-12-18T12:02:55.407170+01:00",
       "last_error": "historique_indisponible",
-      "next_retry": "2026-12-18T12:02:29.323651+01:00",
+      "next_retry": "2026-12-19T12:02:55.407170+01:00",
       "status": "history_unavailable_retry"
     },
     "1170.DE": {
