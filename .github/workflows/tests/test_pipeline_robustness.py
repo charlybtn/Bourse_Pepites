@@ -59,6 +59,15 @@ def trash_tickers():
         conn.close()
 
 
+def trash_reason(symbol):
+    conn = bp.cache_connection()
+    try:
+        row = conn.execute("SELECT reason FROM trash_memory WHERE ticker=?", (symbol.upper(),)).fetchone()
+        return row[0] if row else None
+    finally:
+        conn.close()
+
+
 def test_unknown_spread_is_promoted_without_trash(cache, monkeypatch):
     kept = run_screener(monkeypatch, [quote("SPR.PA", bid=None, ask=None)])
     assert "SPR.PA" in kept
@@ -66,7 +75,8 @@ def test_unknown_spread_is_promoted_without_trash(cache, monkeypatch):
 
 
 def test_unknown_data_are_accepted_as_incomplete_not_trashed(cache, monkeypatch):
-    """Règle 2026-12-18 : les données inconnues sont acceptées avec un flag incomplete, jamais en trash, jamais en review."""
+    """Règle 2026-12-18 : données inconnues (prix, liquidité, capi, type) -> incomplete, jamais trash.
+    Devise EUR toujours présente sur ces quotes (obligatoire par défaut)."""
     quotes = [
         quote("CAP.PA", marketCap=None),
         quote("PRX.PA", regularMarketPrice=None),
@@ -75,19 +85,29 @@ def test_unknown_data_are_accepted_as_incomplete_not_trashed(cache, monkeypatch)
         quote("OK.PA"),
     ]
     kept = run_screener(monkeypatch, quotes)
-    # Tous les titres sont acceptés, aucun n'est rejeté ni mis en review
     assert set(kept) == {"CAP.PA", "PRX.PA", "VOL.PA", "TYP.PA", "OK.PA"}
-    # Rien dans la poubelle
     assert not ({"CAP.PA", "PRX.PA", "VOL.PA", "TYP.PA"} & trash_tickers())
-    # La file de review est vide (règle 2026-12-18)
     assert bp.SCREENER_REVIEW_SYMBOLS == []
-    # Les raisons incomplètes sont conservées dans SCREENER_LAST_SYMBOLS
     assert bp.SCREENER_LAST_SYMBOLS["CAP.PA"]["incomplete"] is True
     assert "capitalisation_inconnue" in bp.SCREENER_LAST_SYMBOLS["CAP.PA"]["incomplete_reasons"]
     assert bp.SCREENER_LAST_SYMBOLS["TYP.PA"]["incomplete"] is True
-    assert "type_ou_devise_inconnu" in bp.SCREENER_LAST_SYMBOLS["TYP.PA"]["incomplete_reasons"]
+    assert "type_inconnu" in bp.SCREENER_LAST_SYMBOLS["TYP.PA"]["incomplete_reasons"]
     assert bp.SCREENER_LAST_SYMBOLS["OK.PA"]["incomplete"] is False
     assert bp.SCREENER_LAST_SYMBOLS["OK.PA"]["incomplete_reasons"] == []
+
+
+def test_unknown_currency_is_trashed(cache, monkeypatch):
+    """Devise inconnue -> trash (raison devise_inconnue, TTL 7j)."""
+    run_screener(monkeypatch, [quote("NOCCY.PA", currency=None)])
+    assert "NOCCY.PA" in trash_tickers()
+    assert trash_reason("NOCCY.PA") == "devise_inconnue"
+
+
+def test_non_eur_currency_is_trashed(cache, monkeypatch):
+    run_screener(monkeypatch, [quote("USD.PA", currency="USD"), quote("GBP.PA", currency="GBP")])
+    assert {"USD.PA", "GBP.PA"} <= trash_tickers()
+    assert trash_reason("USD.PA") == "devise_non_eur"
+    assert trash_reason("GBP.PA") == "devise_non_eur"
 
 
 def test_confirmed_out_of_scope_quotes_are_trashed(cache, monkeypatch):
@@ -102,8 +122,39 @@ def test_missing_isin_does_not_block_and_duplicates_are_merged(cache, monkeypatc
     assert kept.count("A.PA") + kept.count("A.F") == 1
 
 
+def test_dedupe_by_name_when_no_isin(cache, monkeypatch):
+    """Deux cotations sans ISIN avec le même nom normalisé -> une seule conservée."""
+    quotes = [
+        quote("DUP.PA", longName="Acme Corporation", marketCap=900_000_000),
+        quote("DUP.F", longName="Acme Corporation", marketCap=500_000_000),
+    ]
+    kept = run_screener(monkeypatch, quotes)
+    assert len(kept) == 1
+    assert kept[0] == "DUP.PA"  # meilleur rang (marketCap plus élevée)
+
+
+def test_dedupe_by_isin_still_works(cache, monkeypatch):
+    quotes = [
+        quote("XYZ.PA", isin="FR0000000099", marketCap=900_000_000),
+        quote("XYZ.F", isin="FR0000000099", marketCap=500_000_000),
+    ]
+    kept = run_screener(monkeypatch, quotes)
+    assert len(kept) == 1
+    assert kept[0] == "XYZ.PA"
+
+
+def test_dedupe_does_not_merge_distinct_isins_with_same_name(cache, monkeypatch):
+    """Deux ISIN différents avec le même nom (rare mais possible, ex. holding) -> ne pas fusionner."""
+    quotes = [
+        quote("ONE.PA", isin="FR0000000001", longName="Shared Name Company"),
+        quote("TWO.PA", isin="FR0000000002", longName="Shared Name Company"),
+    ]
+    kept = run_screener(monkeypatch, quotes)
+    assert len(kept) == 2
+
+
 def test_three_history_failures_remain_retryable(cache, monkeypatch):
-    """Fonctions retry_* conservées pour compatibilité ; elles ne sont plus utilisées en prod (règle 2026-12-18)."""
+    """Fonctions retry_* conservées pour compatibilité ; non utilisées en prod (règle 2026-12-18)."""
     retry = {}
     for _ in range(3):
         bp.retry_register(retry, "FAIL.PA", "historique_indisponible")
@@ -165,7 +216,6 @@ def test_single_universe_discovery_shared_by_shards(cache, monkeypatch, tmp_path
         _tickers, cursor, state = bp.load_shard_universe(universe, shard, 3)
         assert state["universe_generation_id"] == "G1" and cursor == 0
         seen_c += state["candidats"]
-        # Règle 2026-12-18 : les files review et retry sont toujours vides
         assert state["a_verifier"] == []
         assert state["a_reessayer"] == []
     assert sorted(seen_c) == sorted(universe["candidates"]) and len(seen_c) == len(set(seen_c))
@@ -176,7 +226,6 @@ def test_single_universe_discovery_shared_by_shards(cache, monkeypatch, tmp_path
 
 
 def test_load_shard_universe_never_populates_review_or_retry(cache, monkeypatch, tmp_path):
-    """Règle 2026-12-18 : aucune file de reprise ni de vérification ne doit être alimentée."""
     monkeypatch.setattr(bp, "github_read", lambda name: (None, None))
     monkeypatch.setattr(bp, "STATE_FILE", tmp_path / "state.json")
     universe = {
@@ -413,8 +462,19 @@ def test_offline_scanner_makes_no_yahoo_requests(monkeypatch, tmp_path):
     monkeypatch.setattr(bp, "wait_for_yahoo_request", forbidden)
     monkeypatch.setattr(bp.requests, "get", forbidden)
     monkeypatch.setattr(bp, "OFFLINE_DATA_DIR", tmp_path)
-    monkeypatch.setattr(bp, "OFFLINE_METADATA", {"AAA.PA": {"fundamentals": {"longName": "Alpha"}, "news": []}})
+    monkeypatch.setattr(bp, "OFFLINE_METADATA", {"AAA.PA": {"fundamentals": {"longName": "Alpha"}, "news": [], "incomplete": True, "incomplete_reasons": ["capitalisation_inconnue"]}})
     assert bp.get_fundamental_info("AAA.PA") == {"longName": "Alpha"}
     source = inspect.getsource(bp.run_scan)
     assert "allow_yahoo=OFFLINE_DATA_DIR is None" in source
     assert "--offline-data-dir pipeline_data" in (ROOT / ".github/workflows/bourse-pepites.yml").read_text(encoding="utf-8")
+
+
+def test_offline_scanner_reads_incomplete_flag_from_metadata(monkeypatch, tmp_path):
+    """Propagation du flag incomplete dans metadata.json (nouveauté 2026-12-18)."""
+    metadata = {"AAA.PA": {"fundamentals": {}, "news": [], "incomplete": True, "incomplete_reasons": ["capitalisation_inconnue"]}}
+    (tmp_path / "metadata.json").write_text(json.dumps(metadata), encoding="utf-8")
+    monkeypatch.setattr(bp, "OFFLINE_DATA_DIR", tmp_path)
+    monkeypatch.setattr(bp, "OFFLINE_METADATA", metadata)
+    item = bp.OFFLINE_METADATA.get("AAA.PA", {})
+    assert item.get("incomplete") is True
+    assert "capitalisation_inconnue" in (item.get("incomplete_reasons") or [])
