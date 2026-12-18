@@ -186,11 +186,19 @@ def test_atr_logic_is_not_filtered_by_new_universe_rules():
     assert 'stop = max(0.8, ind["atr_pct"] * CFG.stop_atr)' in source
 
 
-def test_screener_uses_30_day_trash_memory():
+def test_screener_uses_differentiated_trash_ttl():
     source = (ROOT / "agents_bourse.py").read_text(encoding="utf-8")
     assert "CREATE TABLE IF NOT EXISTS trash_memory" in source
-    assert "now_ts + 30 * 86400" in source
+    assert "TRASH_TTL_BY_REASON" in source
+    assert '"default": 30 * 86400' in source
     assert "REJECTION_TTL_HOURS = 30 * 24" in source
+
+
+def test_volatile_trash_reasons_have_shorter_ttl():
+    source = (ROOT / "agents_bourse.py").read_text(encoding="utf-8")
+    for reason in ("prix_hors_plage", "spread_trop_eleve", "liquidite_sous_seuil"):
+        assert f'"{reason}": 7 * 86400' in source, f"TTL 7j manquant pour {reason}"
+    assert '"capitalisation_sous_seuil": 14 * 86400' in source
 
 
 def test_collection_cache_preserves_membership_and_review_queue():
@@ -365,3 +373,55 @@ def test_spread_unknown_promoted_diagnostic():
     source = (ROOT / "agents_bourse.py").read_text(encoding="utf-8")
     assert "spread_unknown_promoted" in source
     assert "spread is None" in source
+
+
+def test_screener_bands_filter_cfg_bounds(monkeypatch):
+    """Vérifie que screener_bands() n'interroge plus les bandes hors [PRIX_MIN, PRIX_MAX]."""
+    import sys
+    from dataclasses import replace
+    sys.path.insert(0, str(ROOT))
+    import agents_bourse as bp
+    monkeypatch.setattr(bp, "CFG", replace(bp.CFG, price_min=30.0, price_max=100.0))
+    bands = bp.screener_bands()
+    assert bands == [(30, 60), (60, 120)], bands
+
+
+def test_screener_bands_default_unchanged(monkeypatch):
+    """Avec les valeurs par défaut (1/250), les 6 bandes historiques restent inchangées."""
+    import sys
+    from dataclasses import replace
+    sys.path.insert(0, str(ROOT))
+    import agents_bourse as bp
+    monkeypatch.setattr(bp, "CFG", replace(bp.CFG, price_min=1.0, price_max=250.0))
+    bands = bp.screener_bands()
+    assert len(bands) == 6
+    assert bands[0][0] == 1.0 and bands[-1][1] == 250.0
+
+
+def test_github_write_writes_local_copy_on_success(monkeypatch, tmp_path):
+    """Vérifie que github_write écrit la copie locale même en cas de succès API."""
+    import json as _json
+    import sys
+    sys.path.insert(0, str(ROOT))
+    import agents_bourse as bp
+
+    monkeypatch.setattr(bp, "ROOT", tmp_path)
+    monkeypatch.setattr(bp, "DRY_RUN", False)
+    monkeypatch.setenv("GITHUB_TOKEN", "fake")
+    monkeypatch.setenv("GITHUB_REPOSITORY", "owner/repo")
+
+    class FakeResponse:
+        status_code = 200
+        text = ""
+
+        def json(self):
+            return {"content": {"sha": "abc"}}
+
+    monkeypatch.setattr(bp.requests, "put", lambda *a, **k: FakeResponse())
+    monkeypatch.setattr(bp, "github_read", lambda name: ({"old": True}, "abc"))
+
+    ok = bp.github_write("test.json", {"new": True}, "test")
+    assert ok is True
+    written = tmp_path / "test.json"
+    assert written.exists()
+    assert _json.loads(written.read_text(encoding="utf-8")) == {"new": True}
