@@ -66,8 +66,6 @@ UNIVERSE_TTL_DAYS = 30
 SIM_SEED = 7
 OFFLINE_DATA_DIR: Path | None = None
 OFFLINE_METADATA: dict[str, Any] = {}
-MIN_NET_GAIN_EUR = 40.0
-MIN_WIN_PROBABILITY = 0.60
 
 def env_float(name, default, minimum=None):
     try:
@@ -239,10 +237,7 @@ def replace_cached_history(conn, ticker, frame):
         LOG.exception("Remplacement de l'historique en cache impossible pour %s", ticker)
         raise
 
-# TTL différencié par raison de rejet : les raisons volatiles (prix, spread, liquidité)
-# sont réévaluées plus vite pour ne pas exclure durablement un titre sur une valeur
-# transitoire. Les raisons stables (instrument/devise non admissible, capitalisation,
-# régularité du volume) conservent le TTL historique de 30 jours.
+# TTL différencié par raison de rejet
 TRASH_TTL_BY_REASON = {
     "prix_hors_plage": 7 * 86400,
     "spread_trop_eleve": 7 * 86400,
@@ -420,6 +415,9 @@ class Config:
     tax_rate: float = env_float("TAUX_PRELEVEMENTS", 0.19, 0)
     pea_filter: bool = env_bool("FILTRE_PEA", False)
     max_alerts: int = env_int("MAX_ALERTES_PAR_RUN", 20, 1)
+    # Seuils de gain et de probabilité : valeurs par défaut inchangées (choix A assumé).
+    min_net_gain_eur: float = env_float("MIN_NET_GAIN_EUR", 40.0, 0)
+    min_win_probability: float = env_float("MIN_WIN_PROBABILITY", 0.60, 0)
 
 CFG = Config()
 if CFG.price_min >= CFG.price_max:
@@ -497,10 +495,6 @@ def github_write(name, data, message, sha=None):
             time.sleep(1 + attempt)
             continue
         if response.status_code in (200, 201):
-            # Copie locale systématique : le bloc `git add` du workflow Run 2
-            # s'appuie sur une copie locale alignée avec le remote. Sans cette
-            # ligne, memoire_alertes.json / memoire_rejets_24h.json /
-            # derniere_execution.json ne seraient à jour que côté GitHub.
             atomic_json(ROOT / name, data)
             return True
         if response.status_code in (409, 422) and attempt < 4:
@@ -531,9 +525,7 @@ def save_memory(memory):
         LOG.warning("save_memory fallback local (%s)", type(exc).__name__)
         atomic_json(MEMORY_FILE, cleaned)
 
-# ATTENTION : le nom du fichier est HISTORIQUE. Le TTL réel est de 30 jours
-# (REJECTION_TTL_HOURS), pas 24h. Ne pas se fier au suffixe "_24h".
-# Ne pas renommer sans coordination avec les workflows et les tests.
+# Nom historique : le TTL réel est de 30 jours (REJECTION_TTL_HOURS), pas 24h.
 REJECTION_FILE = ROOT / "memoire_rejets_24h.json"
 REJECTION_TTL_HOURS = 30 * 24
 
@@ -692,13 +684,13 @@ def wilson_lower(successes, trials, z=1.645):
 
 def derive_probability_min(target_pct, stop_pct):
     if CFG.probability_min > 0:
-        return max(MIN_WIN_PROBABILITY, CFG.probability_min)
+        return max(CFG.min_win_probability, CFG.probability_min)
     round_fees_pct = CFG.commission_rate * 2 * 100
     denom = target_pct * (1 - CFG.tax_rate) + stop_pct
     if denom <= 0:
-        return MIN_WIN_PROBABILITY
+        return CFG.min_win_probability
     p_break_even = (stop_pct + round_fees_pct) / denom
-    return min(0.75, max(MIN_WIN_PROBABILITY, p_break_even + 0.05))
+    return min(0.75, max(CFG.min_win_probability, p_break_even + 0.05))
 
 def clean_history(frame, drop_partial_last=True):
     if frame is None or frame.empty:
@@ -961,7 +953,7 @@ def _quote_daily_value_eur(quote):
         except (TypeError, ValueError):
             continue
     volume = None
-    for key in ("averageDailyVolume3Month", "averageDailyVolume10Day", "averageVolume"):
+    for key in ("averageDailyVolume3Month", "averageDailyVolume10Day", "averageVolume", "regularMarketVolume", "volume"):
         try:
             candidate = float(quote.get(key))
             if math.isfinite(candidate) and candidate >= 0:
@@ -1046,6 +1038,14 @@ def retry_register(retry_map, symbol, reason, current=None):
     return attempts
 
 def screener(bands=None):
+    """
+    Screener modifié (règle 2026-12-18) : les données inconnues ne bloquent plus.
+    Un titre avec des données incomplètes (liquidité, capitalisation, prix, type/devise, spread)
+    est ACCEPTÉ dans l'univers avec un flag `incomplete=True` et la liste des raisons.
+    Les rejets confirmés (type explicitement non-EQUITY, devise explicitement non-EUR,
+    prix explicitement hors plage, liquidité explicitement sous seuil, capitalisation
+    explicitement sous seuil, spread explicitement trop élevé) vont toujours en trash.
+    """
     global SCREENER_DIAGNOSTICS, SCREENER_REVIEW_SYMBOLS, SCREENER_SECONDARY_SYMBOLS, SCREENER_SECONDARY_REASONS, SCREENER_INCOMPLETE, SCREENER_LAST_SYMBOLS, SCREENER_REVIEW_REASONS, SCREENER_BAND_REPORT
     SCREENER_INCOMPLETE = False
     symbols = {}
@@ -1058,7 +1058,7 @@ def screener(bands=None):
     trash_updates = {}
     isin_updates = {}
     isin_lookup_updates = {}
-    diagnostics = {"received": 0, "trash_skipped": 0, "rejected_price": 0, "rejected_liquidity": 0, "unknown_liquidity": 0, "rejected_market_cap": 0, "unknown_market_cap": 0, "rejected_spread": 0, "unknown_spread": 0, "missing_isin": 0, "confirmed_missing_isin": 0, "unknown_isin": 0, "duplicate_isin": 0, "spread_unknown_promoted": 0}
+    diagnostics = {"received": 0, "trash_skipped": 0, "rejected_price": 0, "rejected_liquidity": 0, "unknown_liquidity": 0, "rejected_market_cap": 0, "unknown_market_cap": 0, "rejected_spread": 0, "unknown_spread": 0, "missing_isin": 0, "confirmed_missing_isin": 0, "unknown_isin": 0, "duplicate_isin": 0, "spread_unknown_promoted": 0, "liquidity_unknown_promoted": 0, "incomplete_accepted": 0}
     selected_bands = [tuple(b) for b in bands] if bands is not None else screener_bands()
     for band_position, (low, high) in enumerate(selected_bands):
         if yahoo_circuit_is_open() or (DEADLINE and time.monotonic() >= DEADLINE):
@@ -1078,64 +1078,72 @@ def screener(bands=None):
             if symbol in trash:
                 diagnostics["trash_skipped"] += 1
                 continue
+            incomplete_reasons = []
             quote_type_value = str(quote.get("quoteType") or "").upper()
             currency_value = str(quote.get("currency") or "").upper()
-            if not quote_type_value or not currency_value:
-                review_symbols.add(symbol)
-                review_reasons[symbol] = "type_ou_devise_inconnu"
-                diagnostics["unknown_type_or_currency"] = diagnostics.get("unknown_type_or_currency", 0) + 1
+            if quote_type_value and quote_type_value != "EQUITY":
+                trash_updates[symbol] = ("instrument_non_action_ou_devise_non_eur", "")
+                diagnostics["rejected_price"] += 0  # pas un rejet de prix
                 continue
-            if not (quote_type_value == "EQUITY" and currency_value == "EUR"):
+            if currency_value and currency_value != "EUR":
                 trash_updates[symbol] = ("instrument_non_action_ou_devise_non_eur", "")
                 continue
+            if not quote_type_value or not currency_value:
+                incomplete_reasons.append("type_ou_devise_inconnu")
+                diagnostics["unknown_type_or_currency"] = diagnostics.get("unknown_type_or_currency", 0) + 1
             try:
                 price = float(quote.get("regularMarketPrice") or quote.get("intradayprice"))
             except (TypeError, ValueError):
-                review_symbols.add(symbol)
-                review_reasons[symbol] = "prix_inconnu"
+                price = None
+            if price is not None and math.isfinite(price):
+                if not (CFG.price_min <= price <= CFG.price_max):
+                    diagnostics["rejected_price"] += 1
+                    trash_updates[symbol] = ("prix_hors_plage", "")
+                    continue
+            else:
+                incomplete_reasons.append("prix_inconnu")
                 diagnostics["unknown_liquidity"] += 1
-                continue
-            if not math.isfinite(price):
-                review_symbols.add(symbol)
-                review_reasons[symbol] = "prix_non_fini"
-                continue
-            if not (CFG.price_min <= price <= CFG.price_max):
-                diagnostics["rejected_price"] += 1
-                trash_updates[symbol] = ("prix_hors_plage", "")
-                continue
-            daily_value = _quote_daily_value_eur(quote)
-            if daily_value is None:
+                price = None
+            daily_value = _quote_daily_value_eur(quote) if price is not None else None
+            if daily_value is not None and math.isfinite(daily_value):
+                if daily_value < CFG.prefilter_daily_value:
+                    diagnostics["rejected_liquidity"] += 1
+                    trash_updates[symbol] = ("liquidite_sous_seuil", "")
+                    continue
+            else:
+                if "prix_inconnu" not in incomplete_reasons:
+                    incomplete_reasons.append("liquidite_inconnue")
                 diagnostics["unknown_liquidity"] += 1
-                review_symbols.add(symbol)
-                review_reasons[symbol] = "liquidite_inconnue"
-                continue
-            if daily_value < CFG.prefilter_daily_value:
-                diagnostics["rejected_liquidity"] += 1
-                trash_updates[symbol] = ("liquidite_sous_seuil", "")
-                continue
+                diagnostics["liquidity_unknown_promoted"] += 1
+                daily_value = None
             try:
                 market_cap = float(quote.get("marketCap"))
             except (TypeError, ValueError):
                 market_cap = None
-            if market_cap is None or not math.isfinite(market_cap):
+            if market_cap is not None and math.isfinite(market_cap):
+                if market_cap < CFG.min_market_cap:
+                    diagnostics["rejected_market_cap"] += 1
+                    trash_updates[symbol] = ("capitalisation_sous_seuil", "")
+                    continue
+            else:
+                incomplete_reasons.append("capitalisation_inconnue")
                 diagnostics["unknown_market_cap"] += 1
-                review_symbols.add(symbol)
-                review_reasons[symbol] = "capitalisation_inconnue"
-                continue
-            if market_cap < CFG.min_market_cap:
-                diagnostics["rejected_market_cap"] += 1
-                trash_updates[symbol] = ("capitalisation_sous_seuil", "")
-                continue
+                market_cap = None
             spread = _quote_spread_pct(quote)
-            if spread is not None and spread > CFG.max_spread_pct:
-                diagnostics["rejected_spread"] += 1
-                trash_updates[symbol] = ("spread_trop_eleve", "")
-                continue
-            if spread is None:
-                diagnostics["unknown_spread"] += 1
-                diagnostics["spread_unknown_promoted"] += 1
+            if spread is not None and math.isfinite(spread):
+                if spread > CFG.max_spread_pct:
+                    diagnostics["rejected_spread"] += 1
+                    trash_updates[symbol] = ("spread_trop_eleve", "")
+                    continue
+            else:
+                if spread is None:
+                    diagnostics["unknown_spread"] += 1
+                    diagnostics["spread_unknown_promoted"] += 1
+                    if "prix_inconnu" not in incomplete_reasons:
+                        incomplete_reasons.append("spread_inconnu")
+                spread = None
             isin, isin_source = _isin_for_quote(quote, symbol, isin_registry, isin_lookup_cache)
-            exchange_key = str(quote.get("exchange") or quote.get("exchangeCode") or "").upper()
+            exchange_key = str(quote.get("exchange") or quote.get("exchangeCode") or "").strip().upper()
             if not isin:
                 diagnostics["missing_isin"] += 1
                 if isin_source == "referentiel_confirmed_missing":
@@ -1147,8 +1155,20 @@ def screener(bands=None):
                     isin_lookup_updates[(symbol, exchange_key)] = ("", status, 6 * 3600)
             else:
                 isin_updates[symbol] = (isin, isin_source)
-            rank = (1 if quote.get("isPrimaryListing") is True else 0, daily_value, market_cap)
-            symbols[symbol] = {"isin": isin, "rank": rank, "isin_source": isin_source}
+            rank = (
+                1 if quote.get("isPrimaryListing") is True else 0,
+                daily_value if daily_value is not None else 0.0,
+                market_cap if market_cap is not None else 0.0,
+            )
+            if incomplete_reasons:
+                diagnostics["incomplete_accepted"] += 1
+            symbols[symbol] = {
+                "isin": isin,
+                "rank": rank,
+                "isin_source": isin_source,
+                "incomplete": bool(incomplete_reasons),
+                "incomplete_reasons": incomplete_reasons,
+            }
         band_ok = not SCREENER_INCOMPLETE and not yahoo_circuit_is_open() and not (DEADLINE and time.monotonic() >= DEADLINE)
         band_report["quotes"][f"{low}-{high}"] = diagnostics["received"] - received_before
         if band_ok:
@@ -1176,7 +1196,7 @@ def screener(bands=None):
     SCREENER_REVIEW_SYMBOLS = sorted(review_symbols)
     SCREENER_SECONDARY_SYMBOLS = []
     SCREENER_SECONDARY_REASONS = {}
-    LOG.info("Screener : %d titres retenus | poubelle active ignorée=%d | liquidité < %.0f €=%d | capi < %.0f €=%d | spread > %.1f%%=%d | spread inconnu (promu)=%d | ISIN absent confirmé=%d | ISIN à vérifier=%d", len(kept), diagnostics["trash_skipped"], CFG.prefilter_daily_value, diagnostics["rejected_liquidity"], CFG.min_market_cap, diagnostics["rejected_market_cap"], CFG.max_spread_pct, diagnostics["rejected_spread"], diagnostics["spread_unknown_promoted"], diagnostics["confirmed_missing_isin"], diagnostics["unknown_isin"])
+    LOG.info("Screener : %d titres retenus (dont %d incomplets acceptés) | poubelle ignorée=%d | liquidité < %.0f €=%d | capi < %.0f €=%d | spread > %.1f%%=%d | spread inconnu (promu)=%d | liquidité inconnue (promue)=%d | ISIN absent confirmé=%d | ISIN à vérifier=%d", len(kept), diagnostics["incomplete_accepted"], diagnostics["trash_skipped"], CFG.prefilter_daily_value, diagnostics["rejected_liquidity"], CFG.min_market_cap, diagnostics["rejected_market_cap"], CFG.max_spread_pct, diagnostics["rejected_spread"], diagnostics["spread_unknown_promoted"], diagnostics["liquidity_unknown_promoted"], diagnostics["confirmed_missing_isin"], diagnostics["unknown_isin"])
     return sorted(set(kept))
 
 def _load_discovery_state():
@@ -1198,7 +1218,13 @@ def _save_discovery_state(state):
         conn.close()
 
 def _normalise_symbol_record(data):
-    return {"isin": str((data or {}).get("isin") or ""), "rank": tuple((data or {}).get("rank") or (0, 0.0, 0.0)), "isin_source": str((data or {}).get("isin_source") or "")}
+    return {
+        "isin": str((data or {}).get("isin") or ""),
+        "rank": tuple((data or {}).get("rank") or (0, 0.0, 0.0)),
+        "isin_source": str((data or {}).get("isin_source") or ""),
+        "incomplete": bool((data or {}).get("incomplete", False)),
+        "incomplete_reasons": list((data or {}).get("incomplete_reasons") or []),
+    }
 
 def discover_universe(force_reset=False):
     """Découverte commune de l'univers : une génération, complète ou incomplète, avec reprise par tranche."""
@@ -1266,7 +1292,7 @@ def discover_universe(force_reset=False):
         "diagnostics": diagnostics,
         "candidates": sorted(set(kept)),
         "review": review,
-        "symbols": {} if complete else {sym: {"isin": d["isin"], "rank": list(d["rank"]), "isin_source": d["isin_source"]} for sym, d in symbols.items()},
+        "symbols": {} if complete else {sym: {"isin": d["isin"], "rank": list(d["rank"]), "isin_source": d["isin_source"], "incomplete": d["incomplete"], "incomplete_reasons": d["incomplete_reasons"]} for sym, d in symbols.items()},
     })
     _save_discovery_state(generation)
     LOG.info("Découverte %s : statut=%s, %d/%d tranches, %d titres retenus, %d à vérifier", generation["generation_id"], generation["discovery_status"], len(completed), len(bands), len(generation["candidates"]), len(review))
@@ -1311,7 +1337,12 @@ def import_discovery_memory(memory):
         conn.close()
 
 def load_shard_universe(universe, shard, total_shards):
-    """État d'un shard à partir de la génération commune ; ne lance jamais le screener."""
+    """
+    État d'un shard à partir de la génération commune.
+    Règle 2026-12-18 : la file a_verifier est vidée (les titres avec données incomplètes
+    sont désormais acceptés dans `candidats` avec un flag `incomplete`). Aucun titre
+    n'entre plus dans a_verifier.
+    """
     generation = str(universe["generation_id"])
     mine_candidates = _shard_filter(list(dict.fromkeys(str(x).upper() for x in universe.get("candidates", []))), shard, total_shards)
     mine_review = _shard_filter(list(dict.fromkeys(str(x).upper() for x in universe.get("review", []))), shard, total_shards)
@@ -1333,10 +1364,12 @@ def load_shard_universe(universe, shard, total_shards):
         trash = _active_trash_tickers()
         known = set(state.get("candidats", [])) | set(state.get("a_verifier", [])) | set(state.get("a_reessayer", [])) | set(state.get("candidats_secondaires", []))
         new_candidates = [s for s in mine_candidates if s not in known and s not in trash]
-        new_review = [s for s in mine_review if s not in known and s not in trash]
-        state["candidats"] = list(state["candidats"]) + new_candidates
-        state["a_verifier"] = list(state.get("a_verifier", [])) + new_review
-        LOG.info("Génération %s reprise : %d nouveaux titres prioritaires, %d nouveaux titres à vérifier", generation, len(new_candidates), len(new_review))
+        # Les titres de `review` sont désormais promus directement dans `candidats`
+        # avec un flag incomplet (plus de file de vérification séparée).
+        new_review_promoted = [s for s in mine_review if s not in known and s not in trash]
+        state["candidats"] = list(state["candidats"]) + new_candidates + new_review_promoted
+        state["a_verifier"] = []
+        LOG.info("Génération %s reprise : %d nouveaux titres prioritaires, %d titres incomplets promus directement (file a_verifier vidée)", generation, len(new_candidates), len(new_review_promoted))
         cursor = max(0, int(state.get("curseur", 0)))
         retries = [str(x).upper() for x in state.get("a_reessayer", []) if str(x).strip()]
         if cursor >= len(state["candidats"]) and not retries:
@@ -1345,13 +1378,14 @@ def load_shard_universe(universe, shard, total_shards):
             state["a_reessayer_secondaire"] = []
             cursor = 0
     else:
-        state = {"version": 4, "cree_le": now().isoformat(), "curseur": 0, "candidats": mine_candidates, "a_reessayer": [], "a_verifier": mine_review, "candidats_secondaires": [], "raisons_secondaires": {}, "curseur_secondaire": 0, "a_reessayer_secondaire": [], "screener_diagnostics": universe.get("diagnostics", {}), "raisons_verification": {s: reasons.get(s, "") for s in mine_review}}
+        all_candidates = list(dict.fromkeys(mine_candidates + mine_review))
+        state = {"version": 5, "cree_le": now().isoformat(), "curseur": 0, "candidats": all_candidates, "a_reessayer": [], "a_verifier": [], "candidats_secondaires": [], "raisons_secondaires": {}, "curseur_secondaire": 0, "a_reessayer_secondaire": [], "screener_diagnostics": universe.get("diagnostics", {}), "raisons_verification": {}}
         cursor = 0
-        LOG.info("Nouvelle génération %s : %d titres prioritaires et %d titres à vérifier pour le shard %d/%d", generation, len(mine_candidates), len(mine_review), shard, total_shards)
+        LOG.info("Nouvelle génération %s : %d titres prioritaires (dont %d incomplets promus), file a_verifier vidée pour le shard %d/%d", generation, len(all_candidates), len(mine_review), shard, total_shards)
     state["universe_generation_id"] = generation
     state["universe_discovery_status"] = universe.get("discovery_status")
     state["memoire_decouverte"] = generation
-    tickers = list(dict.fromkeys(list(state["candidats"]) + list(state.get("a_verifier", []))))
+    tickers = list(dict.fromkeys(list(state["candidats"])))
     return tickers, cursor, state
 
 def history_volume_coverage(history, lookback=60):
@@ -1381,9 +1415,8 @@ def load_scan_universe(force_reset=False):
             age = now() - created
             cursor = max(0, int(state.get("curseur", 0)))
             candidates = [str(x).upper() for x in state["candidats"]]
-            if timedelta(0) <= age < timedelta(days=30) and (candidates or state.get("candidats_secondaires") or state.get("a_verifier")):
+            if timedelta(0) <= age < timedelta(days=30) and (candidates or state.get("candidats_secondaires")):
                 retries = [str(x).upper() for x in state.get("a_reessayer", []) if str(x).strip()]
-                review_queue = list(dict.fromkeys(str(x).upper() for x in state.get("a_verifier", []) if str(x).strip()))
                 secondary = [str(x).upper() for x in state.get("candidats_secondaires", [])]
                 secondary_cursor = max(0, int(state.get("curseur_secondaire", 0)))
                 secondary_retries = [str(x).upper() for x in state.get("a_reessayer_secondaire", []) if str(x).strip()]
@@ -1391,7 +1424,7 @@ def load_scan_universe(force_reset=False):
                     if secondary and (secondary_cursor < len(secondary) or secondary_retries):
                         LOG.info("Univers prioritaire terminé : collecte de la réserve en attente")
                     else:
-                        LOG.info("Univers prioritaire et réserve terminés : nouveau cycle (file de vérification non vide : %d)", len(review_queue))
+                        LOG.info("Univers prioritaire et réserve terminés : nouveau cycle")
                         cursor = 0
                         state["curseur"] = 0
                         state["curseur_secondaire"] = 0
@@ -1400,9 +1433,7 @@ def load_scan_universe(force_reset=False):
                 tickers = list(dict.fromkeys(retries + remaining))
                 if not tickers and secondary:
                     tickers = list(dict.fromkeys(secondary_retries + secondary[secondary_cursor:]))
-                if not tickers and review_queue:
-                    tickers = review_queue[:]
-                LOG.info("Reprise univers : %d reprises historiques + %d nouveaux ; %d titres à vérifier ; %d/%d déjà parcourus", len(retries), len(remaining), len(review_queue), cursor, len(candidates))
+                LOG.info("Reprise univers : %d reprises historiques + %d nouveaux ; %d/%d déjà parcourus", len(retries), len(remaining), cursor, len(candidates))
                 return tickers, cursor, state
         except (KeyError, TypeError, ValueError):
             pass
@@ -1410,11 +1441,11 @@ def load_scan_universe(force_reset=False):
         LOG.error("Univers non renouvelé : coupe-circuit Yahoo encore actif")
         return [], 0, {}
     candidates = screener()
-    if not candidates and not SCREENER_SECONDARY_SYMBOLS and not SCREENER_REVIEW_SYMBOLS:
+    if not candidates:
         return [], 0, {}
-    state = {"version": 3, "cree_le": now().isoformat(), "curseur": 0, "candidats": candidates, "a_reessayer": [], "a_verifier": SCREENER_REVIEW_SYMBOLS, "candidats_secondaires": SCREENER_SECONDARY_SYMBOLS, "raisons_secondaires": SCREENER_SECONDARY_REASONS, "curseur_secondaire": 0, "a_reessayer_secondaire": [], "screener_diagnostics": SCREENER_DIAGNOSTICS}
-    LOG.info("Nouvel univers : %d titres prioritaires ; %d titres de réserve ; %d en vérification", len(candidates), len(SCREENER_SECONDARY_SYMBOLS), len(SCREENER_REVIEW_SYMBOLS))
-    return candidates or list(SCREENER_SECONDARY_SYMBOLS) or list(SCREENER_REVIEW_SYMBOLS), 0, state
+    state = {"version": 3, "cree_le": now().isoformat(), "curseur": 0, "candidats": candidates, "a_reessayer": [], "a_verifier": [], "candidats_secondaires": [], "raisons_secondaires": {}, "curseur_secondaire": 0, "a_reessayer_secondaire": [], "screener_diagnostics": SCREENER_DIAGNOSTICS}
+    LOG.info("Nouvel univers : %d titres prioritaires", len(candidates))
+    return candidates, 0, state
 
 def save_scan_progress(state, cursor, retry_tickers=None, *, secondary_cursor=None, secondary_retry_tickers=None, review_attempts=None):
     if not state:
@@ -1428,6 +1459,7 @@ def save_scan_progress(state, cursor, retry_tickers=None, *, secondary_cursor=No
         state["a_reessayer_secondaire"] = list(dict.fromkeys(secondary_retry_tickers))
     if review_attempts is not None:
         state["review_attempts"] = review_attempts
+    state["a_verifier"] = []
     state["mis_a_jour"] = now().isoformat()
     try:
         github_write(STATE_FILE.name, state, "Bourse : progression du scan")
@@ -1613,8 +1645,8 @@ def format_alerts(alerts):
         lines.append("")
     return "\n".join(lines).strip()
 
-def write_telemetry(n_candidates, n_histories, n_scored, n_alerts, alerts, t0, errors):
-    payload = {"run_at": now().isoformat(), "heure_paris": now().isoformat(), "duration_s": round(time.time() - t0, 2), "n_candidates": n_candidates, "n_histories": n_histories, "historiques_recus": n_histories, "n_scored": n_scored, "n_alerts": n_alerts, "stats": dict(STATS), "errors": errors, "alerts": [{"ticker": a["ticker"], "score": a["score"], "p_win": round(a["p_win"], 4), "p_low": round(a["p_low"], 4)} for a in alerts], "config": {"tax_rate": CFG.tax_rate, "commission_rate": CFG.commission_rate, "horizon": CFG.horizon, "simulations": CFG.simulations, "block_size": CFG.block_size, "target_pct": CFG.target_pct, "stop_atr": CFG.stop_atr, "probability_min": CFG.probability_min, "lower_bound_min": CFG.lower_bound_min}}
+def write_telemetry(n_candidates, n_histories, n_scored, n_alerts, alerts, t0, errors, near_misses=None, incomplete_processed=0):
+    payload = {"run_at": now().isoformat(), "heure_paris": now().isoformat(), "duration_s": round(time.time() - t0, 2), "n_candidates": n_candidates, "n_histories": n_histories, "historiques_recus": n_histories, "n_scored": n_scored, "n_alerts": n_alerts, "n_incomplete_processed": int(incomplete_processed), "stats": dict(STATS), "errors": errors, "alerts": [{"ticker": a["ticker"], "score": a["score"], "p_win": round(a["p_win"], 4), "p_low": round(a["p_low"], 4)} for a in alerts], "near_misses": near_misses or [], "config": {"tax_rate": CFG.tax_rate, "commission_rate": CFG.commission_rate, "horizon": CFG.horizon, "simulations": CFG.simulations, "block_size": CFG.block_size, "target_pct": CFG.target_pct, "stop_atr": CFG.stop_atr, "probability_min": CFG.probability_min, "lower_bound_min": CFG.lower_bound_min, "min_net_gain_eur": CFG.min_net_gain_eur, "min_win_probability": CFG.min_win_probability}}
     try:
         github_write(STATUS_FILE.name, payload, "Bourse : télémétrie exécution")
     except Exception as exc:
@@ -1626,372 +1658,4 @@ def launch_gui():
         import tkinter as tk
         from tkinter import messagebox, scrolledtext
     except ImportError:
-        print("tkinter indisponible : lance le scan en CLI avec --run-now.", file=sys.stderr)
-        return 1
-    class App:
-        def __init__(self, root):
-            self.root = root
-            self.proc = None
-            root.title("Scanner Pépites — Lancement manuel")
-            root.geometry("900x560")
-            root.minsize(700, 400)
-            toolbar = tk.Frame(root, padx=10, pady=10)
-            toolbar.pack(fill="x")
-            self.btn_run = tk.Button(toolbar, text="▶  Lancer le scan", command=self.lancer, bg="#2ecc71", fg="white", font=("Arial", 12, "bold"), padx=20, pady=8)
-            self.btn_run.pack(side="left")
-            self.btn_dry = tk.Button(toolbar, text="🧪 Dry-run (sans envoi)", command=self.dry_run, font=("Arial", 10), padx=10, pady=8)
-            self.btn_dry.pack(side="left", padx=8)
-            self.btn_reset = tk.Button(toolbar, text="♻ Reset univers", command=self.reset, font=("Arial", 10), padx=10, pady=8)
-            self.btn_reset.pack(side="left", padx=4)
-            self.btn_stop = tk.Button(toolbar, text="⏹ Arrêter", command=self.arreter, font=("Arial", 10), padx=10, pady=8, state="disabled")
-            self.btn_stop.pack(side="left", padx=4)
-            self.status = tk.Label(toolbar, text="Prêt", fg="gray", font=("Arial", 10, "italic"))
-            self.status.pack(side="right")
-            self.console = scrolledtext.ScrolledText(root, wrap="word", font=("Consolas", 9), bg="#1e1e1e", fg="#e0e0e0")
-            self.console.pack(fill="both", expand=True, padx=10, pady=(0, 10))
-            self.console.insert("end", "Prêt. Clique sur ▶ pour lancer le scan.\n")
-        def _lock_buttons(self, running):
-            normal = "disabled" if running else "normal"
-            self.btn_run.config(state=normal)
-            self.btn_dry.config(state=normal)
-            self.btn_reset.config(state=normal)
-            self.btn_stop.config(state="normal" if running else "disabled")
-        def _append(self, text):
-            self.console.insert("end", text)
-            self.console.see("end")
-        def _run(self, extra_args, label):
-            if self.proc is not None:
-                return
-            self.console.delete("1.0", "end")
-            cmd = [sys.executable, "-u", str(Path(__file__).resolve()), *extra_args]
-            self._append(f"$ {' '.join(cmd)}\n\n")
-            self.status.config(text=f"{label}…", fg="#2980b9")
-            self._lock_buttons(True)
-            creationflags = subprocess.CREATE_NO_WINDOW if sys.platform == "win32" else 0
-            def worker():
-                rc = -1
-                try:
-                    self.proc = subprocess.Popen(cmd, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, bufsize=1, cwd=str(ROOT), creationflags=creationflags)
-                    assert self.proc.stdout is not None
-                    for line in self.proc.stdout:
-                        self.root.after(0, self._append, line)
-                    rc = self.proc.wait()
-                except Exception as exc:
-                    self.root.after(0, self._append, f"\n[ERREUR] {exc}\n")
-                finally:
-                    self.proc = None
-                    self.root.after(0, self._done, rc)
-            threading.Thread(target=worker, daemon=True).start()
-        def _done(self, rc):
-            self._lock_buttons(False)
-            if rc == 0:
-                self.status.config(text="✓ Terminé", fg="#27ae60")
-            else:
-                self.status.config(text=f"✗ Erreur (code {rc})", fg="#c0392b")
-        def lancer(self):
-            self._run(["--run-now"], "Scan en cours")
-        def dry_run(self):
-            self._run(["--dry-run"], "Dry-run en cours")
-        def reset(self):
-            if not messagebox.askyesno("Reset univers", "Réinitialiser l'univers (nouveau screener Yahoo) ?\nLe curseur repartira à zéro."):
-                return
-            self._run(["--reset"], "Reset univers")
-        def arreter(self):
-            if self.proc is not None:
-                self.proc.terminate()
-                self.status.config(text="Arrêt demandé…", fg="#e67e22")
-    root = tk.Tk()
-    App(root)
-    root.mainloop()
-    return 0
-
-def parse_args():
-    p = argparse.ArgumentParser(description="Scanner d'actions européennes — Chasseur de Pépites.")
-    p.add_argument("--gui", action="store_true", help="Force l'interface graphique (bouton Run).")
-    p.add_argument("--run-now", action="store_true", help="Force un nouveau scan immédiat.")
-    p.add_argument("--reset", action="store_true", help="Remet le curseur d'univers à zéro (nouveau screener).")
-    p.add_argument("--dry-run", action="store_true", help="Aucun envoi Telegram, aucune écriture GitHub.")
-    p.add_argument("--limit", type=int, default=None, help="Limite facultative pour les essais manuels.")
-    p.add_argument("--seed", type=int, default=SIM_SEED, help="Graine du bootstrap (reproductibilité).")
-    p.add_argument("--tickers-file", type=Path, default=None, help="Fichier texte pour forcer l'univers.")
-    p.add_argument("--max-runtime", type=int, default=CFG.runtime_minutes, help="Durée max du run en minutes.")
-    p.add_argument("--offline-data-dir", type=Path, default=None, help="Données pré-téléchargées par le run mémoire.")
-    p.add_argument("--shard", type=int, default=0, help="Index du shard (0 à total-shards-1).")
-    p.add_argument("--total-shards", type=int, default=1, help="Nombre total de shards.")
-    return p.parse_args()
-
-def _safe_symbol(symbol):
-    return re.sub(r"[^A-Za-z0-9._=^+-]", "_", symbol)
-
-def _shard_filter(tickers, shard, total_shards):
-    if total_shards <= 1:
-        return tickers
-    filtered = []
-    for t in tickers:
-        h = int(hashlib.md5(t.encode()).hexdigest(), 16)
-        if h % total_shards == shard:
-            filtered.append(t)
-    return filtered
-
-def run_scan(args):
-    global DEADLINE, DRY_RUN, SIM_SEED, STATS, OFFLINE_DATA_DIR, OFFLINE_METADATA
-    STATS = {}
-    DRY_RUN = bool(args.dry_run)
-    SIM_SEED = int(args.seed)
-    OFFLINE_DATA_DIR = args.offline_data_dir.resolve() if args.offline_data_dir else None
-    OFFLINE_METADATA = {}
-    if OFFLINE_DATA_DIR is not None:
-        meta_path = OFFLINE_DATA_DIR / "metadata.json"
-        if not meta_path.is_file():
-            LOG.error("Artefact offline incomplet : metadata.json absent")
-            return 2
-        OFFLINE_METADATA = json.loads(meta_path.read_text(encoding="utf-8"))
-        LOG.info("Mode strictement offline : %d fiches, aucun appel Yahoo autorisé", len(OFFLINE_METADATA))
-    DEADLINE = time.monotonic() + args.max_runtime * 60 - CFG.safety_seconds
-    t0 = time.time()
-    if DRY_RUN:
-        LOG.info("DRY-RUN actif : aucun envoi Telegram ni écriture GitHub")
-    else:
-        _purge_expired_rejections()
-    LOG.info("=== Scanner Pépites — démarrage %s | cache max %dh | shard %d/%d ===", now().isoformat(), CACHE_TTL_HOURS, args.shard, args.total_shards)
-    errors = {}
-    rejection_memory = load_rejection_memory() if not DRY_RUN else {}
-    rejected_this_run = {}
-    if args.tickers_file:
-        try:
-            forced = [t.strip().upper() for t in args.tickers_file.read_text(encoding="utf-8").splitlines() if t.strip() and not t.strip().startswith("#")]
-            state = {"version": 3, "cree_le": now().isoformat(), "curseur": 0, "candidats": forced, "a_reessayer": []}
-            cursor = 0
-            retry_queue = []
-            unprocessed_retries = []
-            forced = list(dict.fromkeys(forced))
-            run_limit = args.limit if args.limit is not None else len(forced)
-            tickers = forced[:max(1, run_limit)]
-            new_candidate_count = len(tickers)
-            LOG.info("Univers forcé : %d/%d tickers (%s)", len(tickers), len(forced), args.tickers_file)
-        except OSError as exc:
-            LOG.error("Lecture --tickers-file impossible : %s", exc)
-            errors["tickers_file"] = 1
-            write_telemetry(0, 0, 0, 0, [], t0, errors)
-            return 1
-    elif OFFLINE_DATA_DIR is not None:
-        history_dir = OFFLINE_DATA_DIR / "histories"
-        tickers = sorted(p.name[:-7] for p in history_dir.glob("*.csv.gz"))
-        state = {"version": 4, "cree_le": now().isoformat(), "curseur": len(tickers), "candidats": tickers, "a_reessayer": []}
-        cursor = 0
-        retry_queue = []
-        unprocessed_retries = []
-        new_candidate_count = len(tickers)
-        LOG.info("Univers offline : %d historiques fournis par le run mémoire", len(tickers))
-    else:
-        _, cursor, state = load_scan_universe(force_reset=args.reset)
-        if not state:
-            tickers = []
-            retry_queue = []
-            unprocessed_retries = []
-            new_candidate_count = 0
-        else:
-            candidates = [str(x).upper() for x in state.get("candidats", [])]
-            if cursor >= len(candidates):
-                cursor = 0
-            remaining_candidates = candidates[cursor:]
-            remaining_candidates = _shard_filter(remaining_candidates, args.shard, args.total_shards)
-            total_available = len(remaining_candidates)
-            run_limit = args.limit if args.limit is not None else total_available
-            run_limit = max(1, run_limit)
-            candidate_set = set(candidates)
-            retry_batch = [str(x).upper() for x in state.get("a_reessayer", []) if str(x).upper() in candidate_set]
-            retry_set = set(retry_batch)
-            new_batch = [s for s in remaining_candidates[:run_limit] if s not in retry_set]
-            tickers = list(dict.fromkeys(retry_batch + new_batch))
-            unprocessed_retries = []
-            new_candidate_count = len(new_batch)
-            LOG.info("Analyse complète demandée : %d titres (%d reprises + %d nouveaux), limite de temps %d min", len(tickers), len(retry_batch), len(new_batch), args.max_runtime)
-    next_cursor = cursor + new_candidate_count
-    if not tickers:
-        LOG.warning("Aucun ticker à analyser.")
-        write_telemetry(0, 0, 0, 0, [], t0, errors)
-        return 1
-    scored = []
-    analysed_tickers = set()
-    retry_all = list(unprocessed_retries)
-    attempted_total = 0
-    histories_total = 0
-    batch_size = max(50, min(CFG.batch_size * CFG.screener_workers, 600))
-    total_batches = (len(tickers) + batch_size - 1) // batch_size
-    for batch_no, offset in enumerate(range(0, len(tickers), batch_size), start=1):
-        if DEADLINE and time.monotonic() >= DEADLINE:
-            LOG.warning("Deadline atteinte avant le lot %d/%d ; reprise des titres restants", batch_no, total_batches)
-            retry_all.extend(tickers[offset:])
-            break
-        current_batch = tickers[offset:offset + batch_size]
-        if OFFLINE_DATA_DIR is not None:
-            histories = {}
-            failed_tickers = []
-            attempted = 0
-            for symbol in current_batch:
-                file_path = OFFLINE_DATA_DIR / "histories" / f"{_safe_symbol(symbol)}.csv.gz"
-                try:
-                    frame = pd.read_csv(file_path, index_col=0, parse_dates=True, compression="gzip")
-                    cleaned = clean_history(frame)
-                    if len(cleaned) >= 210:
-                        histories[symbol] = cleaned
-                        attempted += 1
-                    else:
-                        failed_tickers.append(symbol)
-                except (OSError, ValueError, pd.errors.ParserError):
-                    failed_tickers.append(symbol)
-        else:
-            histories, failed_tickers, attempted = download_histories(current_batch)
-        attempted_total += attempted
-        histories_total += len(histories)
-        retry_all.extend(failed_tickers)
-        LOG.info("Lot %d/%d : %d téléchargements tentés, %d historiques valides", batch_no, total_batches, attempted, len(histories))
-        history_items = list(histories.items())
-        for history_index, (ticker, h) in enumerate(history_items):
-            if DEADLINE and time.monotonic() >= DEADLINE:
-                LOG.warning("Deadline atteinte pendant l'analyse du lot %d/%d", batch_no, total_batches)
-                retry_all.extend(t for t, _ in history_items[history_index:])
-                break
-            analysed_tickers.add(ticker)
-            if _history_is_stale(h):
-                count("history_stale")
-                remember_rejection(rejected_this_run, ticker, "history_stale")
-                continue
-            ind = indicators(h)
-            if not ind:
-                count("no_indicators")
-                remember_rejection(rejected_this_run, ticker, "no_indicators")
-                continue
-            tech_score, tech_reasons = technical_score(ind)
-            if tech_score < CFG.score_min:
-                count("below_technical_score")
-                remember_rejection(rejected_this_run, ticker, "below_technical_score")
-                continue
-            target_pct, stop_pct = resolve_targets(ind)
-            news_items = OFFLINE_METADATA.get(ticker, {}).get("news", []) if OFFLINE_DATA_DIR is not None else []
-            news = news_sentiment(news_items)
-            boot = bootstrap_probability(h, target_pct, stop_pct, seed=SIM_SEED, news_score=news["score"])
-            if not boot:
-                count("no_bootstrap")
-                remember_rejection(rejected_this_run, ticker, "no_bootstrap")
-                continue
-            p_min = derive_probability_min(target_pct, stop_pct)
-            if boot["p_win"] < p_min or boot["p_low"] < CFG.lower_bound_min:
-                count("below_probability_or_lower_bound")
-                remember_rejection(rejected_this_run, ticker, "below_probability_or_lower_bound")
-                continue
-            fund_score = None
-            fund_reasons = []
-            info = {}
-            if CFG.fundamental_local:
-                try:
-                    info = get_fundamental_info(ticker)
-                    fund_score, fund_reasons = fundamental_score(info)
-                    if CFG.pea_filter and not pea_eligible(info):
-                        count("not_pea")
-                        remember_rejection(rejected_this_run, ticker, "not_pea")
-                        continue
-                except Exception as exc:
-                    LOG.debug("Info KO %s : %s", ticker, type(exc).__name__)
-                    errors["info_error"] = errors.get("info_error", 0) + 1
-            else:
-                try:
-                    info = get_fundamental_info(ticker)
-                except Exception:
-                    pass
-            combined = combine_score(tech_score, fund_score)
-            price = ind["price"]
-            max_entry = price * 1.01
-            exit_price = price * (1 + target_pct / 100)
-            qty = quantity_for(price)
-            net, net_pct = net_gain(price, exit_price, qty)
-            if not math.isfinite(net) or net < MIN_NET_GAIN_EUR:
-                count("below_min_net_gain")
-                remember_rejection(rejected_this_run, ticker, "below_min_net_gain")
-                continue
-            name = info.get("longName") or info.get("shortName") or ticker
-            isin = info.get("isin") or ""
-            summary = info.get("longBusinessSummary") or ""
-            scored.append({"ticker": ticker, "name": name, "isin": isin, "summary": summary, "price": price, "max_entry": max_entry, "exit_price": exit_price, "net_gain": net, "net_pct": net_pct, "rsi": ind["rsi"], "target_pct": target_pct, "stop_pct": stop_pct, "tech_score": tech_score, "fund_score": fund_score, "score": combined, "p_win": boot["p_win"], "p_low": boot["p_low"], "trials": boot["trials"], "p_min": p_min, "news_score": news["score"], "news_articles": int(news["articles"]), "reasons": tech_reasons + fund_reasons, "last_date": ind.get("last_date", now().strftime("%Y-%m-%d"))})
-    retry_all = list(dict.fromkeys(retry_all))
-    if not histories_total and not analysed_tickers:
-        LOG.warning("Aucun historique valide analysé sur ce passage.")
-    scored.sort(key=lambda c: c["score"], reverse=True)
-    memory = load_memory() if not DRY_RUN else {}
-    alerts = []
-    for c in scored[:CFG.max_alerts]:
-        if c["net_gain"] < MIN_NET_GAIN_EUR:
-            continue
-        last = memory.get(c["ticker"])
-        if last:
-            try:
-                if (now() - datetime.fromisoformat(last)).days < CFG.anti_spam_days:
-                    count("spam_filtered")
-                    continue
-            except ValueError:
-                pass
-        alerts.append(c)
-    top_alerts = alerts[:2]
-    if top_alerts:
-        text = format_alerts(top_alerts)
-        if not DRY_RUN:
-            sent_ok = send_telegram(text, subject=None)
-            if sent_ok:
-                sent_at = now().isoformat()
-                for c in top_alerts:
-                    memory[c["ticker"]] = sent_at
-                try:
-                    from suivi import enregistrer_alerte
-                    for c in top_alerts:
-                        enregistrer_alerte({
-                            "ticker": c["ticker"],
-                            "nom": c["name"],
-                            "isin": c["isin"] or "Inconnu",
-                            "date_alerte": sent_at,
-                            "prix_actuel": c["price"],
-                            "prix_cible": c["exit_price"],
-                            "prix_stop": c["price"] * (1 - c["stop_pct"] / 100),
-                            "prix_achat_max": c["max_entry"],
-                            "horizon": CFG.horizon,
-                            "strategie": "explosif",
-                            "duree_estimee_seances": 15,
-                            "p_win": c["p_win"],
-                            "p_low": c["p_low"],
-                        })
-                except Exception as exc:
-                    LOG.exception("Alerte envoyée mais suivi non enregistré : %s", type(exc).__name__)
-            else:
-                LOG.error("Envoi Telegram échoué : alertes non mémorisées, nouvel essai au prochain passage")
-        else:
-            LOG.info("[DRY-RUN] %d alerte(s) formatée(s) :\n%s", len(top_alerts), text[:1000])
-    else:
-        LOG.info("Aucune alerte retenue sur ce run.")
-    if not DRY_RUN:
-        rejection_memory.update(rejected_this_run)
-        save_rejection_memory(rejection_memory)
-        save_memory(memory)
-        if OFFLINE_DATA_DIR is None:
-            save_scan_progress(state, next_cursor, retry_all)
-        try:
-            from suivi import actualiser_suivi
-            actualiser_suivi(offline_data_dir=OFFLINE_DATA_DIR, allow_yahoo=OFFLINE_DATA_DIR is None)
-        except Exception as exc:
-            LOG.exception("Actualisation suivi en échec : %s", type(exc).__name__)
-    write_telemetry(attempted_total, histories_total, len(scored), len(top_alerts), top_alerts, t0, errors)
-    LOG.info("Progression : curseur %s/%s | %d titres en attente de reprise", (state.get("curseur", 0) if state else 0), (len(state.get("candidats", [])) if state else 0), len(retry_all))
-    LOG.info("=== Terminé en %.1f s | %d alertes ===", time.time() - t0, len(top_alerts))
-    return 0
-
-def main():
-    args = parse_args()
-    if args.gui or (len(sys.argv) == 1 and not os.getenv("GITHUB_ACTIONS")):
-        return launch_gui()
-    return run_scan(args)
-
-if __name__ == "__main__":
-    try:
-        sys.exit(main())
-    except KeyboardInterrupt:
-        LOG.warning("Interrompu par l'utilisateur")
-        sys.exit(130)
+        print("tkinter indisponible :
