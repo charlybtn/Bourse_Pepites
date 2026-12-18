@@ -1,7 +1,7 @@
 {
   "version": 1,
   "ttl_hours": 720,
-  "updated_at": "2026-12-18T07:00:00.683108+01:00",
+  "updated_at": "2026-12-18T09:45:06.823565+01:00",
   "tickers": {
     "74SW.PA": {
       "rejected_at": "2026-12-18T06:59:48.318647+01:00",
@@ -61,11 +61,6 @@
     "ACA.PA": {
       "rejected_at": "2026-12-18T06:59:48.676502+01:00",
       "expires_at": "2027-01-17T06:59:48.676502+01:00",
-      "reason": "below_technical_score"
-    },
-    "ACKB.BR": {
-      "rejected_at": "2026-12-17T09:18:41.431257+01:00",
-      "expires_at": "2026-12-18T09:18:41.431257+01:00",
       "reason": "below_technical_score"
     },
     "ACOMO.AS": {
