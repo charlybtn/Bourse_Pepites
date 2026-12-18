@@ -65,7 +65,8 @@ def test_collection_timestamp_is_saved_even_without_alerts():
 def test_collector_checkpoints_and_uses_small_bounded_batches():
     source = (ROOT / "collect_market_data.py").read_text(encoding="utf-8")
     assert "batch_size = max(1, min(bp.CFG.batch_size, 50))" in source
-    assert "export_cumulative_cache(output)" in source
+    assert "export_cumulative_cache(output" in source
+    assert "incomplete_symbols=incomplete_symbols" in source
     assert "history_volume_coverage" in source
     assert "bp.save_scan_progress(" in source
     assert "list(dict.fromkeys(failed))" in source
@@ -74,16 +75,23 @@ def test_collector_checkpoints_and_uses_small_bounded_batches():
 
 def test_screener_applies_configured_universe_filters():
     source = (ROOT / "agents_bourse.py").read_text(encoding="utf-8")
-    # Règle 2026-12-18 : les valeurs explicitement non conformes sont rejetées,
-    # les valeurs inconnues sont acceptées avec un flag incomplete.
     assert 'quote_type_value != "EQUITY"' in source
     assert 'currency_value != "EUR"' in source
     assert "market_cap < CFG.min_market_cap" in source
     assert "spread > CFG.max_spread_pct" in source
-    assert 'diagnostics["duplicate_isin"] = duplicates' in source
+    assert 'diagnostics["duplicate_isin"] = duplicates' in source or 'diagnostics["duplicate_isin"] = duplicates_isin' in source
     assert "history_volume_coverage" in source
-    assert 'incomplete_reasons.append("type_ou_devise_inconnu")' in source
+    assert 'incomplete_reasons.append("type_inconnu")' in source
     assert 'incomplete_reasons.append("capitalisation_inconnue")' in source
+
+
+def test_currency_is_mandatory_eur():
+    """Règle devise : absente ou non-EUR -> trash (jamais incomplete)."""
+    source = (ROOT / "agents_bourse.py").read_text(encoding="utf-8")
+    assert 'trash_updates[symbol] = ("devise_inconnue", "")' in source
+    assert 'trash_updates[symbol] = ("devise_non_eur", "")' in source
+    assert '"devise_inconnue": 7 * 86400' in source
+    assert '"devise_non_eur": 7 * 86400' in source
 
 
 def test_yfinance_is_pinned_to_a_known_compatible_minor_line():
@@ -104,7 +112,17 @@ def test_exchange_query_values_are_valid_for_pinned_yfinance():
     sys.path.insert(0, str(ROOT))
     from agents_bourse import EXCHANGES, EquityQuery
     EquityQuery("is-in", ["exchange", *EXCHANGES])
-    assert {"BER", "FRA", "PAR", "AMS", "MIL", "LSE"} <= set(EXCHANGES)
+    assert {"FRA", "PAR", "AMS", "MIL", "LSE"} <= set(EXCHANGES)
+
+
+def test_exchanges_list_restricted_to_primary_markets():
+    """Règle 2026-12-18 : secondaires allemandes et MTF retirées."""
+    import sys
+    sys.path.insert(0, str(ROOT))
+    import agents_bourse as bp
+    assert len(bp.EXCHANGES) == 13
+    for removed in ("BER", "DUS", "HAM", "MUN", "STU", "TAL", "AQS", "IOB", "LIT", "RIS"):
+        assert removed not in bp.EXCHANGES, f"{removed} devrait être retiré"
 
 
 def test_collector_advances_cursor_without_recounting_previous_batches():
@@ -203,7 +221,7 @@ def test_screener_uses_differentiated_trash_ttl():
 
 def test_volatile_trash_reasons_have_shorter_ttl():
     source = (ROOT / "agents_bourse.py").read_text(encoding="utf-8")
-    for reason in ("prix_hors_plage", "spread_trop_eleve", "liquidite_sous_seuil"):
+    for reason in ("prix_hors_plage", "spread_trop_eleve", "liquidite_sous_seuil", "devise_inconnue", "devise_non_eur"):
         assert f'"{reason}": 7 * 86400' in source, f"TTL 7j manquant pour {reason}"
     assert '"capitalisation_sous_seuil": 14 * 86400' in source
 
@@ -234,7 +252,7 @@ def test_yahoo_calls_share_a_minimum_interval():
 def test_isin_is_validated_and_missing_data_is_not_trashed():
     source = (ROOT / "agents_bourse.py").read_text(encoding="utf-8")
     assert 'extra_sources._valid_isin(isin)' in source
-    assert 'incomplete_reasons.append("type_ou_devise_inconnu")' in source
+    assert 'incomplete_reasons.append("type_inconnu")' in source
     assert 'SCREENER_REVIEW_SYMBOLS = sorted(review_symbols)' in source
 
 
@@ -367,6 +385,14 @@ def test_no_retry_or_review_queue_rule_enforced():
     assert 'state["a_verifier"] = []' in bp_source
     assert "def verify_review_tickers" not in collector
     assert "verify_review_tickers" not in collector
+
+
+def test_dedupe_by_name_handles_unknown_isin():
+    """Règle 2026-12-18 : la dédup par nom normalisé complète la dédup par ISIN."""
+    source = (ROOT / "agents_bourse.py").read_text(encoding="utf-8")
+    assert "def _normalize_name(" in source
+    assert "duplicates_name" in source
+    assert "duplicate_name" in source
 
 
 def test_download_uses_multi_level_index_false_on_split():
