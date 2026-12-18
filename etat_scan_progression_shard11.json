@@ -5502,7 +5502,7 @@
   "universe_generation_id": "20261217T150139-f732d6",
   "universe_discovery_status": "complete",
   "memoire_decouverte": "20261217T150139-f732d6",
-  "mis_a_jour": "2026-12-18T03:53:06.744615+01:00",
+  "mis_a_jour": "2026-12-18T06:02:16.324523+01:00",
   "history_retry": {
     "1OQ0.DE": {
       "attempts": 2,
@@ -33037,12 +33037,12 @@
   },
   "verification_stats": {
     "dans_file_au_debut": 3432,
-    "verifies_ce_run": 1587,
+    "verifies_ce_run": 0,
     "promus_ce_run": 0,
     "rejetes_confirmes_ce_run": 0,
     "restants": 3432,
-    "incomplete_responses": 1587,
+    "incomplete_responses": 0,
     "reessais_differes": 3432,
-    "en_attente_de_delai": 1845
+    "en_attente_de_delai": 3432
   }
 }
