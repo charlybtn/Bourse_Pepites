@@ -30,6 +30,15 @@ def _number(value):
     return value if isinstance(value, (int, float)) and not isinstance(value, bool) else 0
 
 
+def _history_refresh_hours():
+    """Lit HISTORY_REFRESH_HOURS depuis agents_bourse si possible ; sinon 3.0 (valeur historique)."""
+    try:
+        import agents_bourse as bp
+        return float(bp.HISTORY_REFRESH_HOURS)
+    except Exception:
+        return 3.0
+
+
 def merge(shards_root, out_dir, expected_shards=12):
     shards_root, out = Path(shards_root), Path(out_dir)
     (out / "histories").mkdir(parents=True, exist_ok=True)
@@ -145,7 +154,7 @@ def merge(shards_root, out_dir, expected_shards=12):
         "history_archive_retention_days": None,
         "history_storage": "sqlite_permanent_incremental",
         "history_initial_period": "2y",
-        "history_refresh_hours": 3.0,
+        "history_refresh_hours": _history_refresh_hours(),
         "cumulative_cache_export": True,
         "scanner_uses_secondary": False,
     }
@@ -177,7 +186,15 @@ def main():
     if args.command == "merge":
         final = merge(args.shards_root, args.out, args.expected)
         print(f"Fusion : {final['shards_received']}/{final['shards_expected']} shards (manquants {final['shards_missing']}, incomplets {final['shards_incomplete']}), {final['histories_available']} historiques dont {final['histories_without_isin']} sans ISIN, {final['metadata_available']} fiches, {final['duplicate_isin_removed']} doublons ISIN")
-        return 0 if final["shards_received"] > 0 else 1
+        if final["shards_received"] == 0:
+            return 1
+        # Si tous les shards attendus sont présents MAIS avec des écarts de comptage
+        # entre manifests et fichiers, l'artefact est incohérent : on échoue au merge
+        # plutôt que de le publier et de laisser le run 2 échouer (symptôme décalé).
+        if final["shards_received"] == args.expected and final.get("count_mismatches"):
+            print(f"ATTENTION : {len(final['count_mismatches'])} écart(s) de comptage détecté(s) malgré {final['shards_received']}/{args.expected} shards reçus. Arrêt pour éviter de publier un artefact incohérent.")
+            return 2
+        return 0
     manifest = verify(args.dir)
     print(f"Artefact fusionné : {manifest['histories_available']} historiques, {manifest.get('metadata_available')} fiches, {manifest.get('duplicate_isin_removed', 0)} doublons ISIN")
     return 0
