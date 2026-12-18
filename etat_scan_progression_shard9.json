@@ -156,6 +156,8 @@
     "AGS.BR"
   ],
   "a_reessayer": [
+    "NXZ.DE",
+    "SNDK.VI",
     "0YB0.MU",
     "1CG.DE",
     "6B0.DE",
@@ -163,9 +165,7 @@
     "CPK.F",
     "SENSO.HE",
     "TKCC.DE",
-    "V71.DE",
-    "NXZ.DE",
-    "SNDK.VI"
+    "V71.DE"
   ],
   "a_verifier": [
     "04Q.DU",
@@ -5450,7 +5450,7 @@
   "universe_generation_id": "20261217T150139-f732d6",
   "universe_discovery_status": "complete",
   "memoire_decouverte": "20261217T150139-f732d6",
-  "mis_a_jour": "2026-12-18T10:18:16.753543+01:00",
+  "mis_a_jour": "2026-12-18T12:02:26.285214+01:00",
   "history_retry": {
     "0YB0.MU": {
       "attempts": 2,
