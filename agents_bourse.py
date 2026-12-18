@@ -1195,3 +1195,948 @@ def screener(bands=None):
     SCREENER_SECONDARY_REASONS = {}
     LOG.info("Screener : %d titres retenus (dont %d incomplets acceptés) | poubelle ignorée=%d | liquidité < %.0f €=%d | capi < %.0f €=%d | spread > %.1f%%=%d | spread inconnu (promu)=%d | liquidité inconnue (promue)=%d | ISIN absent confirmé=%d | ISIN à vérifier=%d", len(kept), diagnostics["incomplete_accepted"], diagnostics["trash_skipped"], CFG.prefilter_daily_value, diagnostics["rejected_liquidity"], CFG.min_market_cap, diagnostics["rejected_market_cap"], CFG.max_spread_pct, diagnostics["rejected_spread"], diagnostics["spread_unknown_promoted"], diagnostics["liquidity_unknown_promoted"], diagnostics["confirmed_missing_isin"], diagnostics["unknown_isin"])
     return sorted(set(kept))
+def _load_discovery_state():
+    conn = cache_connection()
+    try:
+        row = conn.execute("SELECT payload FROM discovery_state WHERE key='universe'").fetchone()
+        return json.loads(row[0]) if row else None
+    except (sqlite3.Error, TypeError, ValueError):
+        return None
+    finally:
+        conn.close()
+
+def _save_discovery_state(state):
+    conn = cache_connection()
+    try:
+        conn.execute("INSERT INTO discovery_state(key,payload,updated_at) VALUES('universe',?,?) ON CONFLICT(key) DO UPDATE SET payload=excluded.payload, updated_at=excluded.updated_at", (json.dumps(state, ensure_ascii=False, default=str), time.time()))
+        conn.commit()
+    finally:
+        conn.close()
+
+def _normalise_symbol_record(data):
+    return {
+        "isin": str((data or {}).get("isin") or ""),
+        "rank": tuple((data or {}).get("rank") or (0, 0.0, 0.0)),
+        "isin_source": str((data or {}).get("isin_source") or ""),
+        "incomplete": bool((data or {}).get("incomplete", False)),
+        "incomplete_reasons": list((data or {}).get("incomplete_reasons") or []),
+    }
+
+def discover_universe(force_reset=False):
+    """Découverte commune de l'univers : une génération, complète ou incomplète, avec reprise par tranche.
+
+    Règle 2026-12-18 : les titres avec données incomplètes sont ACCEPTÉS dans `candidates`
+    et leur liste de raisons est conservée dans `incomplete_symbols`. La file `review`
+    reste vide (aucun titre n'y va plus).
+    """
+    current = now()
+    state = None if force_reset else _load_discovery_state()
+    bands = [list(b) for b in screener_bands()]
+    if isinstance(state, dict) and state.get("discovery_status") == "complete" and state.get("generation_id"):
+        try:
+            created = datetime.fromisoformat(state.get("completed_at") or state["created_at"])
+            if created.tzinfo is None:
+                created = created.replace(tzinfo=PARIS)
+            if timedelta(0) <= current - created < timedelta(days=UNIVERSE_TTL_DAYS):
+                LOG.info("Génération d'univers %s complète et encore valide : réutilisation sans appel Yahoo", state["generation_id"])
+                state["reused"] = True
+                return state
+        except (KeyError, TypeError, ValueError):
+            pass
+        state = None
+    if isinstance(state, dict) and state.get("discovery_status") == "incomplete" and state.get("generation_id"):
+        generation = state
+        generation["resume_count"] = int(generation.get("resume_count", 0)) + 1
+        LOG.warning("Reprise de la génération incomplète %s (reprise n°%d) : tranches terminées conservées", generation["generation_id"], generation["resume_count"])
+    else:
+        generation = {"version": 1, "generation_id": f"{current.strftime('%Y%m%dT%H%M%S')}-{os.urandom(3).hex()}", "created_at": current.isoformat(), "started_ts": time.time(), "completed_bands": [], "symbols": {}, "review": {}, "diagnostics": {}, "resume_count": 0, "incomplete_symbols": {}}
+    generation["reused"] = False
+    done = {tuple(b) for b in generation.get("completed_bands", [])}
+    remaining = [tuple(b) for b in bands if tuple(b) not in done]
+    symbols = {sym: _normalise_symbol_record(d) for sym, d in (generation.get("symbols") or {}).items()}
+    review = dict(generation.get("review") or {})
+    diagnostics = dict(generation.get("diagnostics") or {})
+    report = {"completed": [], "incomplete": [list(b) for b in remaining], "quotes": {}}
+    if remaining and not yahoo_circuit_is_open():
+        screener(bands=remaining)
+        report = dict(SCREENER_BAND_REPORT)
+        for sym, d in SCREENER_LAST_SYMBOLS.items():
+            symbols[sym] = _normalise_symbol_record(d)
+        review.update(SCREENER_REVIEW_REASONS)
+        for key, value in (SCREENER_DIAGNOSTICS or {}).items():
+            if isinstance(value, (int, float)):
+                diagnostics[key] = diagnostics.get(key, 0) + value
+    elif remaining:
+        LOG.error("Découverte non lancée : coupe-circuit Yahoo actif")
+    for sym in list(review):
+        if sym in symbols:
+            del review[sym]
+    completed = sorted(done | {tuple(b) for b in report.get("completed", [])})
+    complete = len(completed) == len(bands)
+    kept = _dedupe_by_isin(symbols, diagnostics)
+    incomplete_symbols = {
+        sym: list(symbols[sym].get("incomplete_reasons") or [])
+        for sym in kept
+        if symbols[sym].get("incomplete")
+    }
+    symbols_meta = {
+        sym: {
+            "isin": symbols[sym]["isin"],
+            "rank": list(symbols[sym]["rank"]),
+            "isin_source": symbols[sym]["isin_source"],
+            "incomplete": bool(symbols[sym].get("incomplete", False)),
+            "incomplete_reasons": list(symbols[sym].get("incomplete_reasons") or []),
+        }
+        for sym in symbols
+    }
+    quotes = report.get("quotes", {})
+    last_partial = [b for b in report.get("incomplete", [])][:1]
+    generation.update({
+        "discovery_status": "complete" if complete else "incomplete",
+        "collection_complete": complete,
+        "completed_at": (generation.get("completed_at") or current.isoformat()) if complete else None,
+        "total_bands": len(bands),
+        "completed_bands": [list(b) for b in completed],
+        "incomplete_bands": [b for b in bands if tuple(b) not in set(completed)],
+        "last_band": (report.get("completed") or [generation.get("last_band")])[-1],
+        "partial_band": last_partial[0] if last_partial else None,
+        "partial_band_quotes": {k: v for k, v in quotes.items() if k in {f"{b[0]}-{b[1]}" for b in report.get("incomplete", [])}},
+        "last_offset_confirmed": (int(quotes.get(f"{last_partial[0][0]}-{last_partial[0][1]}", 0)) // 250) * 250 if last_partial else 0,
+        "pages_received": int(generation.get("pages_received", 0)) + sum(-(-int(v) // 250) for v in quotes.values()),
+        "resume_strategy": "tranche_entiere_dedupliquee_par_symbole",
+        "updated_at": current.isoformat(),
+        "diagnostics": diagnostics,
+        "candidates": sorted(set(kept)),
+        "review": review,
+        "symbols": {} if complete else symbols_meta,
+        "incomplete_symbols": incomplete_symbols,
+    })
+    _save_discovery_state(generation)
+    LOG.info("Découverte %s : statut=%s, %d/%d tranches, %d titres retenus (dont %d incomplets), %d à vérifier", generation["generation_id"], generation["discovery_status"], len(completed), len(bands), len(generation["candidates"]), len(incomplete_symbols), len(review))
+    return generation
+
+def build_universe_payload(state):
+    started_ts = float(state.get("started_ts", 0) or 0)
+    conn = cache_connection()
+    try:
+        trash = [list(r) for r in conn.execute("SELECT ticker, reason, isin, rejected_at, expires_at FROM trash_memory WHERE rejected_at >= ?", (started_ts,)).fetchall()]
+        isin = [list(r) for r in conn.execute("SELECT ticker, isin, source, verified_at FROM isin_registry WHERE verified_at >= ?", (started_ts,)).fetchall()]
+        lookup = [list(r) for r in conn.execute("SELECT ticker, exchange, isin, status, expires_at FROM isin_lookup_cache WHERE expires_at > ?", (time.time(),)).fetchall()]
+    finally:
+        conn.close()
+    review = state.get("review") or {}
+    incomplete_symbols = state.get("incomplete_symbols") or {}
+    return {
+        "version": 1,
+        "generation_id": state["generation_id"],
+        "created_at": state["created_at"],
+        "updated_at": state.get("updated_at"),
+        "discovery_status": state.get("discovery_status", "incomplete"),
+        "collection_complete": bool(state.get("collection_complete")),
+        "reused": bool(state.get("reused")),
+        "resume_count": int(state.get("resume_count", 0)),
+        "total_bands": state.get("total_bands"),
+        "completed_bands": state.get("completed_bands", []),
+        "incomplete_bands": state.get("incomplete_bands", []),
+        "last_band": state.get("last_band"),
+        "partial_band": state.get("partial_band"),
+        "last_offset_confirmed": state.get("last_offset_confirmed", 0),
+        "pages_received": state.get("pages_received", 0),
+        "diagnostics": state.get("diagnostics", {}),
+        "candidates": list(state.get("candidates", [])),
+        "review": sorted(review),
+        "review_reasons": dict(review),
+        "incomplete_symbols": dict(incomplete_symbols),
+        "memory": {"trash": trash, "isin": isin, "isin_lookup": lookup},
+    }
+
+def read_universe_file(path):
+    try:
+        payload = json.loads(Path(path).read_text(encoding="utf-8"))
+    except (OSError, ValueError) as exc:
+        raise ValueError(f"Artefact d'univers illisible ({type(exc).__name__})") from exc
+    if not isinstance(payload, dict) or not str(payload.get("generation_id") or "").strip():
+        raise ValueError("Artefact d'univers invalide : generation_id absent")
+    if payload.get("discovery_status") not in {"complete", "incomplete"}:
+        raise ValueError("Artefact d'univers invalide : discovery_status inconnu")
+    if not isinstance(payload.get("candidates"), list):
+        raise ValueError("Artefact d'univers invalide : liste candidates absente")
+    if not payload["candidates"]:
+        raise ValueError("Artefact d'univers vide")
+    return payload
+
+def import_discovery_memory(memory):
+    memory = memory or {}
+    conn = cache_connection()
+    try:
+        conn.executemany("INSERT INTO trash_memory(ticker,rejected_at,expires_at,reason,isin) VALUES(?,?,?,?,?) ON CONFLICT(ticker) DO UPDATE SET rejected_at=excluded.rejected_at, expires_at=excluded.expires_at, reason=excluded.reason, isin=excluded.isin WHERE excluded.rejected_at >= trash_memory.rejected_at", [(str(r[0]).upper(), float(r[3]), float(r[4]), str(r[1]), str(r[2] or "")) for r in memory.get("trash", [])])
+        conn.executemany("INSERT INTO isin_registry(ticker,isin,source,verified_at) VALUES(?,?,?,?) ON CONFLICT(ticker) DO UPDATE SET isin=excluded.isin, source=excluded.source, verified_at=excluded.verified_at WHERE excluded.verified_at >= isin_registry.verified_at", [(str(r[0]).upper(), str(r[1]), str(r[2]), float(r[3])) for r in memory.get("isin", [])])
+        conn.executemany("INSERT INTO isin_lookup_cache(ticker,exchange,isin,status,expires_at) VALUES(?,?,?,?,?) ON CONFLICT(ticker,exchange) DO UPDATE SET isin=excluded.isin, status=excluded.status, expires_at=excluded.expires_at WHERE excluded.expires_at >= isin_lookup_cache.expires_at", [(str(r[0]).upper(), str(r[1]), str(r[2] or ""), str(r[3]), float(r[4])) for r in memory.get("isin_lookup", [])])
+        conn.commit()
+    finally:
+        conn.close()
+
+def load_shard_universe(universe, shard, total_shards):
+    """
+    État d'un shard à partir de la génération commune.
+    Règle 2026-12-18 : la file a_verifier est vidée en permanence. Les titres marqués
+    `incomplete` dans universe.json sont acceptés dans `candidats` avec leur flag.
+    Aucune nouvelle entrée n'est ajoutée dans `a_verifier` ni dans `a_reessayer`.
+    """
+    generation = str(universe["generation_id"])
+    mine_candidates = _shard_filter(list(dict.fromkeys(str(x).upper() for x in universe.get("candidates", []))), shard, total_shards)
+    mine_candidates_set = set(mine_candidates)
+    universe_incomplete = universe.get("incomplete_symbols") or {}
+    mine_incomplete = {
+        sym.upper(): list(reasons)
+        for sym, reasons in universe_incomplete.items()
+        if sym.upper() in mine_candidates_set
+    }
+    state = None
+    try:
+        state, _ = github_read(STATE_FILE.name)
+    except Exception as exc:
+        LOG.warning("État distant indisponible (%s)", type(exc).__name__)
+    if not isinstance(state, dict) and STATE_FILE.exists():
+        try:
+            state = json.loads(STATE_FILE.read_text(encoding="utf-8"))
+        except (OSError, json.JSONDecodeError):
+            state = None
+    reuse = isinstance(state, dict) and state.get("universe_generation_id") == generation and isinstance(state.get("candidats"), list)
+    if not (reuse and state.get("memoire_decouverte") == generation):
+        import_discovery_memory(universe.get("memory"))
+    if reuse:
+        trash = _active_trash_tickers()
+        known = set(state.get("candidats", [])) | set(state.get("a_verifier", [])) | set(state.get("a_reessayer", [])) | set(state.get("candidats_secondaires", []))
+        new_candidates = [s for s in mine_candidates if s not in known and s not in trash]
+        state["candidats"] = list(state["candidats"]) + new_candidates
+        state["a_verifier"] = []
+        state["a_reessayer"] = []
+        state["incomplete_symbols"] = {**state.get("incomplete_symbols", {}), **mine_incomplete}
+        LOG.info("Génération %s reprise : %d nouveaux titres prioritaires, %d incomplets (file a_verifier vide)", generation, len(new_candidates), len(mine_incomplete))
+        cursor = max(0, int(state.get("curseur", 0)))
+        if cursor >= len(state["candidats"]):
+            state["curseur"] = 0
+            state["curseur_secondaire"] = 0
+            state["a_reessayer_secondaire"] = []
+            cursor = 0
+    else:
+        state = {
+            "version": 6,
+            "cree_le": now().isoformat(),
+            "curseur": 0,
+            "candidats": mine_candidates,
+            "a_reessayer": [],
+            "a_verifier": [],
+            "candidats_secondaires": [],
+            "raisons_secondaires": {},
+            "curseur_secondaire": 0,
+            "a_reessayer_secondaire": [],
+            "screener_diagnostics": universe.get("diagnostics", {}),
+            "raisons_verification": {},
+            "incomplete_symbols": mine_incomplete,
+        }
+        cursor = 0
+        LOG.info("Nouvelle génération %s : %d titres prioritaires (dont %d incomplets), shard %d/%d", generation, len(mine_candidates), len(mine_incomplete), shard, total_shards)
+    state["universe_generation_id"] = generation
+    state["universe_discovery_status"] = universe.get("discovery_status")
+    state["memoire_decouverte"] = generation
+    tickers = list(dict.fromkeys(list(state["candidats"])))
+    return tickers, cursor, state
+
+def history_volume_coverage(history, lookback=60):
+    cleaned = clean_history(history)
+    if len(cleaned) < lookback:
+        return 0.0
+    volumes = pd.to_numeric(cleaned["Volume"].tail(lookback), errors="coerce").fillna(0)
+    return float((volumes > 0).mean())
+
+def load_scan_universe(force_reset=False):
+    """Univers local (mode --run-now). Règle 2026-12-18 : pas de file de reprise."""
+    state = None
+    if not force_reset:
+        try:
+            state, _ = github_read(STATE_FILE.name)
+        except Exception as exc:
+            LOG.warning("État distant indisponible (%s)", type(exc).__name__)
+        if not isinstance(state, dict) and STATE_FILE.exists():
+            try:
+                state = json.loads(STATE_FILE.read_text(encoding="utf-8"))
+            except (OSError, json.JSONDecodeError):
+                state = None
+    if isinstance(state, dict) and isinstance(state.get("candidats"), list):
+        try:
+            created = datetime.fromisoformat(state["cree_le"])
+            if created.tzinfo is None:
+                created = created.replace(tzinfo=PARIS)
+            age = now() - created
+            cursor = max(0, int(state.get("curseur", 0)))
+            candidates = [str(x).upper() for x in state["candidats"]]
+            if timedelta(0) <= age < timedelta(days=30) and candidates:
+                if cursor >= len(candidates):
+                    LOG.info("Univers prioritaire terminé : nouveau cycle")
+                    cursor = 0
+                    state["curseur"] = 0
+                remaining = candidates[cursor:]
+                LOG.info("Reprise univers : %d nouveaux ; %d/%d déjà parcourus", len(remaining), cursor, len(candidates))
+                return remaining, cursor, state
+        except (KeyError, TypeError, ValueError):
+            pass
+    if yahoo_circuit_is_open():
+        LOG.error("Univers non renouvelé : coupe-circuit Yahoo encore actif")
+        return [], 0, {}
+    candidates = screener()
+    if not candidates:
+        return [], 0, {}
+    incomplete_symbols = {
+        sym: list(SCREENER_LAST_SYMBOLS[sym].get("incomplete_reasons") or [])
+        for sym in candidates
+        if SCREENER_LAST_SYMBOLS.get(sym, {}).get("incomplete")
+    }
+    state = {
+        "version": 6,
+        "cree_le": now().isoformat(),
+        "curseur": 0,
+        "candidats": candidates,
+        "a_reessayer": [],
+        "a_verifier": [],
+        "candidats_secondaires": [],
+        "raisons_secondaires": {},
+        "curseur_secondaire": 0,
+        "a_reessayer_secondaire": [],
+        "screener_diagnostics": SCREENER_DIAGNOSTICS,
+        "incomplete_symbols": incomplete_symbols,
+    }
+    LOG.info("Nouvel univers : %d titres prioritaires (dont %d incomplets)", len(candidates), len(incomplete_symbols))
+    return candidates, 0, state
+
+def save_scan_progress(state, cursor, retry_tickers=None, *, secondary_cursor=None, secondary_retry_tickers=None, review_attempts=None):
+    """Règle 2026-12-18 : force a_reessayer=[] et a_verifier=[] à chaque sauvegarde."""
+    if not state:
+        return
+    state["curseur"] = max(0, cursor)
+    state["a_reessayer"] = []
+    state["a_verifier"] = []
+    if secondary_cursor is not None:
+        state["curseur_secondaire"] = max(0, secondary_cursor)
+    state["a_reessayer_secondaire"] = []
+    state["mis_a_jour"] = now().isoformat()
+    try:
+        github_write(STATE_FILE.name, state, "Bourse : progression du scan")
+    except Exception as exc:
+        LOG.warning("Progression non publiée (%s)", type(exc).__name__)
+        atomic_json(STATE_FILE, state)
+
+def download_histories(tickers):
+    global YAHOO_CIRCUIT_OPEN
+    result = {}
+    missing = []
+    attempted = 0
+    conn = cache_connection()
+    try:
+        initial = []
+        incremental = []
+        cached_frames = {}
+        for ticker in tickers:
+            row = conn.execute("SELECT fetched_at, payload FROM histories WHERE ticker = ?", (ticker,)).fetchone()
+            if row:
+                try:
+                    frame = clean_history(pickle.loads(row[1]))
+                    if len(frame) >= 210:
+                        cached_frames[ticker] = frame
+                        if time.time() - float(row[0]) < HISTORY_REFRESH_HOURS * 3600:
+                            result[ticker] = frame
+                            count("history_cache_hits")
+                        else:
+                            incremental.append(ticker)
+                        continue
+                except Exception:
+                    LOG.warning("Cache historique corrompu pour %s; téléchargement initial", ticker)
+            initial.append(ticker)
+        attempted = len(result)
+        if not initial and not incremental:
+            return result, missing, attempted
+        if yahoo_circuit_is_open():
+            missing.extend(initial + incremental)
+            return result, missing, attempted
+        groups = [(initial, "initial"), (incremental, "incremental")]
+        max_retries = 3
+        for group_tickers, mode in groups:
+            batches = [group_tickers[i:i + CFG.batch_size] for i in range(0, len(group_tickers), CFG.batch_size)]
+            for batch_index, batch in enumerate(batches):
+                if (DEADLINE and time.monotonic() >= DEADLINE) or yahoo_circuit_is_open():
+                    missing.extend(batch)
+                    missing.extend(t for later in batches[batch_index + 1:] for t in later)
+                    break
+                raw = None
+                last_error_type = "inconnu"
+                for attempt in range(max_retries):
+                    if attempt > 0:
+                        wait_time = 5 * (2 ** (attempt - 1))
+                        LOG.info("Retry historique %s lot %d/%d dans %ds (tentative %d/%d)", mode, batch_index + 1, len(batches), wait_time, attempt + 1, max_retries)
+                        time.sleep(wait_time)
+                    try:
+                        wait_for_yahoo_request(f"historiques {mode} lot {batch_index + 1}/{len(batches)}")
+                        period_or_start = "2y" if mode == "initial" else None
+                        start_date = None
+                        if mode == "incremental":
+                            starts = []
+                            for t in batch:
+                                if t in cached_frames and len(cached_frames[t]):
+                                    idx_last = pd.Timestamp(cached_frames[t].index[-1])
+                                    if idx_last.tzinfo is not None:
+                                        idx_last = idx_last.tz_localize(None)
+                                    starts.append(idx_last)
+                            if starts:
+                                start_date = (min(starts) - pd.Timedelta(days=8)).date().isoformat()
+                            else:
+                                period_or_start = "1mo"
+                        cached_raw = _load_parquet_cache(batch, period_or_start, start_date)
+                        if cached_raw is not None:
+                            raw = cached_raw
+                            count("parquet_cache_hits")
+                        else:
+                            if mode == "initial" or period_or_start == "1mo":
+                                raw = yf.download(batch, period=period_or_start, interval="1d", auto_adjust=True, group_by="ticker", threads=CFG.yahoo_max_workers, progress=False)
+                            else:
+                                raw = yf.download(batch, start=start_date, interval="1d", auto_adjust=True, group_by="ticker", threads=CFG.yahoo_max_workers, progress=False)
+                            if raw is not None and not raw.empty:
+                                _save_parquet_cache(batch, period_or_start, start_date, raw)
+                        if raw is not None and not raw.empty:
+                            break
+                        last_error_type = "réponse vide"
+                        LOG.warning("Réponse historique vide %s lot %d/%d (tentative %d/%d)", mode, batch_index + 1, len(batches), attempt + 1, max_retries)
+                    except Exception as exc:
+                        last_error_type = type(exc).__name__
+                        if is_yahoo_rate_limit_error(exc):
+                            LOG.exception("Échec Yahoo historique %s lot %d/%d (rate limit)", mode, batch_index + 1, len(batches))
+                            open_yahoo_circuit(f"historiques: {last_error_type}: {exc}")
+                            break
+                        LOG.warning("Échec Yahoo historique %s lot %d/%d (tentative %d/%d) : %s", mode, batch_index + 1, len(batches), attempt + 1, max_retries, last_error_type)
+                if raw is None or raw.empty:
+                    LOG.warning("Historiques %s lot %d/%d définitivement échoués après %d tentatives (%s)", mode, batch_index + 1, len(batches), max_retries, last_error_type)
+                    missing.extend(batch)
+                    continue
+                attempted += len(batch)
+                for ticker in batch:
+                    try:
+                        if isinstance(raw.columns, pd.MultiIndex):
+                            if ticker not in raw.columns.get_level_values(0):
+                                part = pd.DataFrame()
+                            else:
+                                part = raw[ticker]
+                        else:
+                            part = raw
+                        delta = clean_history(part)
+                        if delta.empty and ticker in cached_frames:
+                            result[ticker] = cached_frames[ticker]
+                            missing.append(ticker)
+                            count("history_incremental_empty")
+                            continue
+                        if ticker in cached_frames and _detect_split(cached_frames[ticker], delta):
+                            LOG.warning("%s : split détecté, re-téléchargement complet", ticker)
+                            try:
+                                wait_for_yahoo_request(f"historiques split {ticker}")
+                                raw_full = yf.download(ticker, period="2y", interval="1d", auto_adjust=True, threads=CFG.yahoo_max_workers, progress=False, multi_level_index=False)
+                                if raw_full is not None and not raw_full.empty:
+                                    full = clean_history(raw_full)
+                                    if len(full) >= 210:
+                                        result[ticker] = full
+                                        replace_cached_history(conn, ticker, full)
+                                        cached_frames[ticker] = full
+                                        count("history_split_redownload")
+                                        continue
+                            except Exception:
+                                LOG.exception("%s : re-téléchargement complet après split impossible", ticker)
+                            missing.append(ticker)
+                            continue
+                        if ticker in cached_frames:
+                            merged = pd.concat([cached_frames[ticker], delta]).sort_index(kind="mergesort")
+                            merged = merged[~merged.index.duplicated(keep="last")]
+                        else:
+                            merged = delta
+                        merged = clean_history(merged)
+                        if len(merged) >= 210:
+                            result[ticker] = merged
+                            save_cached_history(conn, ticker, merged)
+                            cached_frames[ticker] = merged
+                            count("history_incremental_updates" if mode == "incremental" else "history_initial_downloads")
+                        else:
+                            LOG.warning("%s : historique insuffisant (%d séances)", ticker, len(merged))
+                            missing.append(ticker)
+                    except Exception:
+                        LOG.exception("%s : erreur de lecture/fusion historique", ticker)
+                        missing.append(ticker)
+                conn.commit()
+                LOG.info("Lot %s %d/%d : %d historiques valides", mode, batch_index + 1, len(batches), len(result))
+    finally:
+        conn.close()
+    if missing:
+        count("missing_histories", len(missing))
+    return result, list(dict.fromkeys(missing)), attempted
+
+def get_short_description(summary):
+    if not summary or not isinstance(summary, str):
+        return "Description non disponible."
+    sentences = re.split(r'(?<=[.!?])\s+', summary.strip())
+    return " ".join(sentences[:3])
+
+def format_alerts(alerts):
+    lines = []
+    for a in alerts:
+        name_isin = f"Pépite : {a['name']}"
+        if a['isin']:
+            name_isin += f" ({a['isin']})"
+        lines.append(name_isin)
+        lines.append(f"Ticker : {a['ticker']} | Date du cours : {a.get('last_date', now().strftime('%Y-%m-%d'))}")
+        lines.append(f"Prix d'entrée : {a['price']:.2f} € | Prix max d'entrée : {a['max_entry']:.2f} € | Sortie à : {a['exit_price']:.2f} €")
+        stop_price = a['price'] * (1 - a['stop_pct'] / 100)
+        stop_loss_eur = a['price'] * quantity_for(a['price']) * (a['stop_pct'] / 100)
+        lines.append(f"Stop : {stop_price:.2f} € (-{a['stop_pct']:.1f}%) | Perte max ~{stop_loss_eur:.2f} €")
+        lines.append(f"Gain après taxe/impôt : {a['net_gain']:.2f} € ({a['net_pct']:.1f}%)")
+        lines.append(f"Score : {a['score']}/100 | Chance d'atteindre la cible : {a['p_win']*100:.1f}%")
+        news_score = float(a.get("news_score", 0.0))
+        news_label = "favorable" if news_score > 0.10 else ("défavorable" if news_score < -0.10 else "neutre")
+        lines.append(f"Actualités : {news_label} ({a.get('news_articles', 0)} article(s), score {news_score:+.2f})")
+        desc = get_short_description(a['summary'])
+        lines.append(f"Description : {desc}")
+        lines.append("")
+    return "\n".join(lines).strip()
+
+def write_telemetry(n_candidates, n_histories, n_scored, n_alerts, alerts, t0, errors, near_misses=None, incomplete_processed=0):
+    payload = {
+        "run_at": now().isoformat(),
+        "heure_paris": now().isoformat(),
+        "duration_s": round(time.time() - t0, 2),
+        "n_candidates": n_candidates,
+        "n_histories": n_histories,
+        "historiques_recus": n_histories,
+        "n_scored": n_scored,
+        "n_alerts": n_alerts,
+        "n_incomplete_processed": int(incomplete_processed),
+        "stats": dict(STATS),
+        "errors": errors,
+        "alerts": [{"ticker": a["ticker"], "score": a["score"], "p_win": round(a["p_win"], 4), "p_low": round(a["p_low"], 4)} for a in alerts],
+        "near_misses": near_misses or [],
+        "config": {
+            "tax_rate": CFG.tax_rate,
+            "commission_rate": CFG.commission_rate,
+            "horizon": CFG.horizon,
+            "simulations": CFG.simulations,
+            "block_size": CFG.block_size,
+            "target_pct": CFG.target_pct,
+            "stop_atr": CFG.stop_atr,
+            "probability_min": CFG.probability_min,
+            "lower_bound_min": CFG.lower_bound_min,
+            "min_net_gain_eur": CFG.min_net_gain_eur,
+            "min_win_probability": CFG.min_win_probability,
+        },
+    }
+    try:
+        github_write(STATUS_FILE.name, payload, "Bourse : télémétrie exécution")
+    except Exception as exc:
+        LOG.warning("Télémétrie non publiée (%s)", type(exc).__name__)
+        atomic_json(STATUS_FILE, payload)
+
+def launch_gui():
+    try:
+        import tkinter as tk
+        from tkinter import messagebox, scrolledtext
+    except ImportError:
+        print("tkinter indisponible : lance le scan en CLI avec --run-now.", file=sys.stderr)
+        return 1
+    class App:
+        def __init__(self, root):
+            self.root = root
+            self.proc = None
+            root.title("Scanner Pépites — Lancement manuel")
+            root.geometry("900x560")
+            root.minsize(700, 400)
+            toolbar = tk.Frame(root, padx=10, pady=10)
+            toolbar.pack(fill="x")
+            self.btn_run = tk.Button(toolbar, text="▶  Lancer le scan", command=self.lancer, bg="#2ecc71", fg="white", font=("Arial", 12, "bold"), padx=20, pady=8)
+            self.btn_run.pack(side="left")
+            self.btn_dry = tk.Button(toolbar, text="🧪 Dry-run (sans envoi)", command=self.dry_run, font=("Arial", 10), padx=10, pady=8)
+            self.btn_dry.pack(side="left", padx=8)
+            self.btn_reset = tk.Button(toolbar, text="♻ Reset univers", command=self.reset, font=("Arial", 10), padx=10, pady=8)
+            self.btn_reset.pack(side="left", padx=4)
+            self.btn_stop = tk.Button(toolbar, text="⏹ Arrêter", command=self.arreter, font=("Arial", 10), padx=10, pady=8, state="disabled")
+            self.btn_stop.pack(side="left", padx=4)
+            self.status = tk.Label(toolbar, text="Prêt", fg="gray", font=("Arial", 10, "italic"))
+            self.status.pack(side="right")
+            self.console = scrolledtext.ScrolledText(root, wrap="word", font=("Consolas", 9), bg="#1e1e1e", fg="#e0e0e0")
+            self.console.pack(fill="both", expand=True, padx=10, pady=(0, 10))
+            self.console.insert("end", "Prêt. Clique sur ▶ pour lancer le scan.\n")
+        def _lock_buttons(self, running):
+            normal = "disabled" if running else "normal"
+            self.btn_run.config(state=normal)
+            self.btn_dry.config(state=normal)
+            self.btn_reset.config(state=normal)
+            self.btn_stop.config(state="normal" if running else "disabled")
+        def _append(self, text):
+            self.console.insert("end", text)
+            self.console.see("end")
+        def _run(self, extra_args, label):
+            if self.proc is not None:
+                return
+            self.console.delete("1.0", "end")
+            cmd = [sys.executable, "-u", str(Path(__file__).resolve()), *extra_args]
+            self._append(f"$ {' '.join(cmd)}\n\n")
+            self.status.config(text=f"{label}…", fg="#2980b9")
+            self._lock_buttons(True)
+            creationflags = subprocess.CREATE_NO_WINDOW if sys.platform == "win32" else 0
+            def worker():
+                rc = -1
+                try:
+                    self.proc = subprocess.Popen(cmd, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, bufsize=1, cwd=str(ROOT), creationflags=creationflags)
+                    assert self.proc.stdout is not None
+                    for line in self.proc.stdout:
+                        self.root.after(0, self._append, line)
+                    rc = self.proc.wait()
+                except Exception as exc:
+                    self.root.after(0, self._append, f"\n[ERREUR] {exc}\n")
+                finally:
+                    self.proc = None
+                    self.root.after(0, self._done, rc)
+            threading.Thread(target=worker, daemon=True).start()
+        def _done(self, rc):
+            self._lock_buttons(False)
+            if rc == 0:
+                self.status.config(text="✓ Terminé", fg="#27ae60")
+            else:
+                self.status.config(text=f"✗ Erreur (code {rc})", fg="#c0392b")
+        def lancer(self):
+            self._run(["--run-now"], "Scan en cours")
+        def dry_run(self):
+            self._run(["--dry-run"], "Dry-run en cours")
+        def reset(self):
+            if not messagebox.askyesno("Reset univers", "Réinitialiser l'univers (nouveau screener Yahoo) ?\nLe curseur repartira à zéro."):
+                return
+            self._run(["--reset"], "Reset univers")
+        def arreter(self):
+            if self.proc is not None:
+                self.proc.terminate()
+                self.status.config(text="Arrêt demandé…", fg="#e67e22")
+    root = tk.Tk()
+    App(root)
+    root.mainloop()
+    return 0
+
+def parse_args():
+    p = argparse.ArgumentParser(description="Scanner d'actions européennes — Chasseur de Pépites.")
+    p.add_argument("--gui", action="store_true", help="Force l'interface graphique (bouton Run).")
+    p.add_argument("--run-now", action="store_true", help="Force un nouveau scan immédiat.")
+    p.add_argument("--reset", action="store_true", help="Remet le curseur d'univers à zéro (nouveau screener).")
+    p.add_argument("--dry-run", action="store_true", help="Aucun envoi Telegram, aucune écriture GitHub.")
+    p.add_argument("--limit", type=int, default=None, help="Limite facultative pour les essais manuels.")
+    p.add_argument("--seed", type=int, default=SIM_SEED, help="Graine du bootstrap (reproductibilité).")
+    p.add_argument("--tickers-file", type=Path, default=None, help="Fichier texte pour forcer l'univers.")
+    p.add_argument("--max-runtime", type=int, default=CFG.runtime_minutes, help="Durée max du run en minutes.")
+    p.add_argument("--offline-data-dir", type=Path, default=None, help="Données pré-téléchargées par le run mémoire.")
+    p.add_argument("--shard", type=int, default=0, help="Index du shard (0 à total-shards-1).")
+    p.add_argument("--total-shards", type=int, default=1, help="Nombre total de shards.")
+    return p.parse_args()
+
+def _safe_symbol(symbol):
+    return re.sub(r"[^A-Za-z0-9._=^+-]", "_", symbol)
+
+def _shard_filter(tickers, shard, total_shards):
+    if total_shards <= 1:
+        return tickers
+    filtered = []
+    for t in tickers:
+        h = int(hashlib.md5(t.encode()).hexdigest(), 16)
+        if h % total_shards == shard:
+            filtered.append(t)
+    return filtered
+
+def run_scan(args):
+    global DEADLINE, DRY_RUN, SIM_SEED, STATS, OFFLINE_DATA_DIR, OFFLINE_METADATA
+    STATS = {}
+    DRY_RUN = bool(args.dry_run)
+    SIM_SEED = int(args.seed)
+    OFFLINE_DATA_DIR = args.offline_data_dir.resolve() if args.offline_data_dir else None
+    OFFLINE_METADATA = {}
+    if OFFLINE_DATA_DIR is not None:
+        meta_path = OFFLINE_DATA_DIR / "metadata.json"
+        if not meta_path.is_file():
+            LOG.error("Artefact offline incomplet : metadata.json absent")
+            return 2
+        OFFLINE_METADATA = json.loads(meta_path.read_text(encoding="utf-8"))
+        LOG.info("Mode strictement offline : %d fiches, aucun appel Yahoo autorisé", len(OFFLINE_METADATA))
+    DEADLINE = time.monotonic() + args.max_runtime * 60 - CFG.safety_seconds
+    t0 = time.time()
+    if DRY_RUN:
+        LOG.info("DRY-RUN actif : aucun envoi Telegram ni écriture GitHub")
+    else:
+        _purge_expired_rejections()
+    LOG.info("=== Scanner Pépites — démarrage %s | cache max %dh | shard %d/%d | seuils : gain net >= %.2f €, p_win >= %.2f ===", now().isoformat(), CACHE_TTL_HOURS, args.shard, args.total_shards, CFG.min_net_gain_eur, CFG.min_win_probability)
+    errors = {}
+    rejection_memory = load_rejection_memory() if not DRY_RUN else {}
+    rejected_this_run = {}
+    if args.tickers_file:
+        try:
+            forced = [t.strip().upper() for t in args.tickers_file.read_text(encoding="utf-8").splitlines() if t.strip() and not t.strip().startswith("#")]
+            state = {"version": 6, "cree_le": now().isoformat(), "curseur": 0, "candidats": forced, "a_reessayer": [], "a_verifier": [], "incomplete_symbols": {}}
+            cursor = 0
+            forced = list(dict.fromkeys(forced))
+            run_limit = args.limit if args.limit is not None else len(forced)
+            tickers = forced[:max(1, run_limit)]
+            new_candidate_count = len(tickers)
+            LOG.info("Univers forcé : %d/%d tickers (%s)", len(tickers), len(forced), args.tickers_file)
+        except OSError as exc:
+            LOG.error("Lecture --tickers-file impossible : %s", exc)
+            errors["tickers_file"] = 1
+            write_telemetry(0, 0, 0, 0, [], t0, errors)
+            return 1
+    elif OFFLINE_DATA_DIR is not None:
+        history_dir = OFFLINE_DATA_DIR / "histories"
+        tickers = sorted(p.name[:-7] for p in history_dir.glob("*.csv.gz"))
+        state = {"version": 6, "cree_le": now().isoformat(), "curseur": len(tickers), "candidats": tickers, "a_reessayer": [], "a_verifier": [], "incomplete_symbols": {}}
+        cursor = 0
+        new_candidate_count = len(tickers)
+        LOG.info("Univers offline : %d historiques fournis par le run mémoire", len(tickers))
+    else:
+        _, cursor, state = load_scan_universe(force_reset=args.reset)
+        if not state:
+            tickers = []
+            new_candidate_count = 0
+        else:
+            candidates = [str(x).upper() for x in state.get("candidats", [])]
+            if cursor >= len(candidates):
+                cursor = 0
+            remaining_candidates = candidates[cursor:]
+            remaining_candidates = _shard_filter(remaining_candidates, args.shard, args.total_shards)
+            total_available = len(remaining_candidates)
+            run_limit = args.limit if args.limit is not None else total_available
+            run_limit = max(1, run_limit)
+            tickers = remaining_candidates[:run_limit]
+            new_candidate_count = len(tickers)
+            LOG.info("Analyse demandée : %d titres (aucune reprise), limite de temps %d min", len(tickers), args.max_runtime)
+    next_cursor = cursor + new_candidate_count
+    if not tickers:
+        LOG.warning("Aucun ticker à analyser.")
+        write_telemetry(0, 0, 0, 0, [], t0, errors)
+        return 1
+    scored = []
+    analysed_tickers = set()
+    total_failed = 0
+    attempted_total = 0
+    histories_total = 0
+    incomplete_processed = 0
+    near_misses_candidates = []
+    batch_size = max(50, min(CFG.batch_size * CFG.screener_workers, 600))
+    total_batches = (len(tickers) + batch_size - 1) // batch_size
+    incomplete_map = state.get("incomplete_symbols", {}) if state else {}
+    for batch_no, offset in enumerate(range(0, len(tickers), batch_size), start=1):
+        if DEADLINE and time.monotonic() >= DEADLINE:
+            LOG.warning("Deadline atteinte avant le lot %d/%d", batch_no, total_batches)
+            break
+        current_batch = tickers[offset:offset + batch_size]
+        if OFFLINE_DATA_DIR is not None:
+            histories = {}
+            failed_tickers = []
+            attempted = 0
+            for symbol in current_batch:
+                file_path = OFFLINE_DATA_DIR / "histories" / f"{_safe_symbol(symbol)}.csv.gz"
+                try:
+                    frame = pd.read_csv(file_path, index_col=0, parse_dates=True, compression="gzip")
+                    cleaned = clean_history(frame)
+                    if len(cleaned) >= 210:
+                        histories[symbol] = cleaned
+                        attempted += 1
+                    else:
+                        failed_tickers.append(symbol)
+                except (OSError, ValueError, pd.errors.ParserError):
+                    failed_tickers.append(symbol)
+        else:
+            histories, failed_tickers, attempted = download_histories(current_batch)
+        attempted_total += attempted
+        histories_total += len(histories)
+        total_failed += len(failed_tickers)
+        LOG.info("Lot %d/%d : %d téléchargements tentés, %d historiques valides, %d échecs (non rejoués)", batch_no, total_batches, attempted, len(histories), len(failed_tickers))
+        history_items = list(histories.items())
+        for history_index, (ticker, h) in enumerate(history_items):
+            if DEADLINE and time.monotonic() >= DEADLINE:
+                LOG.warning("Deadline atteinte pendant l'analyse du lot %d/%d", batch_no, total_batches)
+                break
+            analysed_tickers.add(ticker)
+            is_incomplete = False
+            if OFFLINE_DATA_DIR is not None:
+                meta_item = OFFLINE_METADATA.get(ticker, {}) or {}
+                is_incomplete = bool(meta_item.get("incomplete", False))
+            else:
+                is_incomplete = bool(incomplete_map.get(ticker))
+            if is_incomplete:
+                incomplete_processed += 1
+            if _history_is_stale(h):
+                count("history_stale")
+                remember_rejection(rejected_this_run, ticker, "history_stale")
+                continue
+            ind = indicators(h)
+            if not ind:
+                count("no_indicators")
+                remember_rejection(rejected_this_run, ticker, "no_indicators")
+                continue
+            tech_score, tech_reasons = technical_score(ind)
+            if tech_score < CFG.score_min:
+                count("below_technical_score")
+                remember_rejection(rejected_this_run, ticker, "below_technical_score")
+                continue
+            target_pct, stop_pct = resolve_targets(ind)
+            news_items = OFFLINE_METADATA.get(ticker, {}).get("news", []) if OFFLINE_DATA_DIR is not None else []
+            news = news_sentiment(news_items)
+            boot = bootstrap_probability(h, target_pct, stop_pct, seed=SIM_SEED, news_score=news["score"])
+            if not boot:
+                count("no_bootstrap")
+                remember_rejection(rejected_this_run, ticker, "no_bootstrap")
+                continue
+            p_min = derive_probability_min(target_pct, stop_pct)
+            if boot["p_win"] < p_min or boot["p_low"] < CFG.lower_bound_min:
+                count("below_probability_or_lower_bound")
+                remember_rejection(rejected_this_run, ticker, "below_probability_or_lower_bound")
+                proximity = min(1.0, boot["p_win"] / max(0.01, p_min))
+                near_misses_candidates.append({
+                    "ticker": ticker,
+                    "score": tech_score,
+                    "p_win": round(boot["p_win"], 4),
+                    "p_min": round(p_min, 4),
+                    "p_low": round(boot["p_low"], 4),
+                    "net_gain": None,
+                    "min_net_gain": CFG.min_net_gain_eur,
+                    "proximity": round(proximity, 3),
+                    "reason": "probability",
+                })
+                continue
+            fund_score = None
+            fund_reasons = []
+            info = {}
+            if CFG.fundamental_local:
+                try:
+                    info = get_fundamental_info(ticker)
+                    fund_score, fund_reasons = fundamental_score(info)
+                    if CFG.pea_filter and not pea_eligible(info):
+                        count("not_pea")
+                        remember_rejection(rejected_this_run, ticker, "not_pea")
+                        continue
+                except Exception as exc:
+                    LOG.debug("Info KO %s : %s", ticker, type(exc).__name__)
+                    errors["info_error"] = errors.get("info_error", 0) + 1
+            else:
+                try:
+                    info = get_fundamental_info(ticker)
+                except Exception:
+                    pass
+            combined = combine_score(tech_score, fund_score)
+            price = ind["price"]
+            max_entry = price * 1.01
+            exit_price = price * (1 + target_pct / 100)
+            qty = quantity_for(price)
+            net, net_pct = net_gain(price, exit_price, qty)
+            if not math.isfinite(net) or net < CFG.min_net_gain_eur:
+                count("below_min_net_gain")
+                remember_rejection(rejected_this_run, ticker, "below_min_net_gain")
+                proximity = min(1.0, max(0.0, net / CFG.min_net_gain_eur)) if math.isfinite(net) and CFG.min_net_gain_eur > 0 else 0.0
+                near_misses_candidates.append({
+                    "ticker": ticker,
+                    "score": combined,
+                    "p_win": round(boot["p_win"], 4),
+                    "p_min": round(p_min, 4),
+                    "p_low": round(boot["p_low"], 4),
+                    "net_gain": round(net, 2) if math.isfinite(net) else None,
+                    "min_net_gain": CFG.min_net_gain_eur,
+                    "proximity": round(proximity, 3),
+                    "reason": "net_gain",
+                })
+                continue
+            name = info.get("longName") or info.get("shortName") or ticker
+            isin = info.get("isin") or ""
+            summary = info.get("longBusinessSummary") or ""
+            scored.append({
+                "ticker": ticker, "name": name, "isin": isin, "summary": summary,
+                "price": price, "max_entry": max_entry, "exit_price": exit_price,
+                "net_gain": net, "net_pct": net_pct, "rsi": ind["rsi"],
+                "target_pct": target_pct, "stop_pct": stop_pct,
+                "tech_score": tech_score, "fund_score": fund_score, "score": combined,
+                "p_win": boot["p_win"], "p_low": boot["p_low"], "trials": boot["trials"], "p_min": p_min,
+                "news_score": news["score"], "news_articles": int(news["articles"]),
+                "reasons": tech_reasons + fund_reasons,
+                "last_date": ind.get("last_date", now().strftime("%Y-%m-%d")),
+                "incomplete": is_incomplete,
+            })
+    if not histories_total and not analysed_tickers:
+        LOG.warning("Aucun historique valide analysé sur ce passage.")
+    scored.sort(key=lambda c: c["score"], reverse=True)
+    near_misses_candidates.sort(key=lambda c: c["proximity"], reverse=True)
+    near_misses = near_misses_candidates[:10]
+    memory = load_memory() if not DRY_RUN else {}
+    alerts = []
+    for c in scored[:CFG.max_alerts]:
+        if c["net_gain"] < CFG.min_net_gain_eur:
+            continue
+        last = memory.get(c["ticker"])
+        if last:
+            try:
+                if (now() - datetime.fromisoformat(last)).days < CFG.anti_spam_days:
+                    count("spam_filtered")
+                    continue
+            except ValueError:
+                pass
+        alerts.append(c)
+    top_alerts = alerts[:2]
+    if top_alerts:
+        text = format_alerts(top_alerts)
+        if not DRY_RUN:
+            sent_ok = send_telegram(text, subject=None)
+            if sent_ok:
+                sent_at = now().isoformat()
+                for c in top_alerts:
+                    memory[c["ticker"]] = sent_at
+                try:
+                    from suivi import enregistrer_alerte
+                    for c in top_alerts:
+                        enregistrer_alerte({
+                            "ticker": c["ticker"], "nom": c["name"],
+                            "isin": c["isin"] or "Inconnu", "date_alerte": sent_at,
+                            "prix_actuel": c["price"], "prix_cible": c["exit_price"],
+                            "prix_stop": c["price"] * (1 - c["stop_pct"] / 100),
+                            "prix_achat_max": c["max_entry"], "horizon": CFG.horizon,
+                            "strategie": "explosif", "duree_estimee_seances": 15,
+                            "p_win": c["p_win"], "p_low": c["p_low"],
+                        })
+                except Exception as exc:
+                    LOG.exception("Alerte envoyée mais suivi non enregistré : %s", type(exc).__name__)
+            else:
+                LOG.error("Envoi Telegram échoué : alertes non mémorisées")
+        else:
+            LOG.info("[DRY-RUN] %d alerte(s) formatée(s) :\n%s", len(top_alerts), text[:1000])
+    else:
+        LOG.info("Aucune alerte retenue sur ce run.")
+    if not DRY_RUN:
+        rejection_memory.update(rejected_this_run)
+        save_rejection_memory(rejection_memory)
+        save_memory(memory)
+        if OFFLINE_DATA_DIR is None:
+            save_scan_progress(state, next_cursor, [])
+        try:
+            from suivi import actualiser_suivi
+            actualiser_suivi(offline_data_dir=OFFLINE_DATA_DIR, allow_yahoo=OFFLINE_DATA_DIR is None)
+        except Exception as exc:
+            LOG.exception("Actualisation suivi en échec : %s", type(exc).__name__)
+    write_telemetry(attempted_total, histories_total, len(scored), len(top_alerts), top_alerts, t0, errors, near_misses=near_misses, incomplete_processed=incomplete_processed)
+    LOG.info("Progression : curseur %s/%s | %d échecs non rejoués | %d incomplets traités | %d near misses", (state.get("curseur", 0) if state else 0), (len(state.get("candidats", [])) if state else 0), total_failed, incomplete_processed, len(near_misses))
+    LOG.info("=== Terminé en %.1f s | %d alertes ===", time.time() - t0, len(top_alerts))
+    return 0
+
+def main():
+    args = parse_args()
+    if args.gui or (len(sys.argv) == 1 and not os.getenv("GITHUB_ACTIONS")):
+        return launch_gui()
+    return run_scan(args)
+
+if __name__ == "__main__":
+    try:
+        sys.exit(main())
+    except KeyboardInterrupt:
+        LOG.warning("Interrompu par l'utilisateur")
+        sys.exit(130)
