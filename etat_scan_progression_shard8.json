@@ -5276,55 +5276,55 @@
   "universe_generation_id": "20261217T150139-f732d6",
   "universe_discovery_status": "complete",
   "memoire_decouverte": "20261217T150139-f732d6",
-  "mis_a_jour": "2026-12-18T12:02:43.827474+01:00",
+  "mis_a_jour": "2026-12-18T12:02:47.049073+01:00",
   "history_retry": {
     "48CA.DE": {
-      "attempts": 2,
-      "last_attempt": "2026-12-18T00:02:43.409692+01:00",
+      "attempts": 3,
+      "last_attempt": "2026-12-18T12:02:45.562829+01:00",
       "last_error": "historique_indisponible",
-      "next_retry": "2026-12-18T12:02:43.409692+01:00",
+      "next_retry": "2026-12-19T12:02:45.562829+01:00",
       "status": "history_unavailable_retry"
     },
     "813.DE": {
-      "attempts": 2,
-      "last_attempt": "2026-12-18T00:02:43.409724+01:00",
+      "attempts": 3,
+      "last_attempt": "2026-12-18T12:02:45.562868+01:00",
       "last_error": "historique_indisponible",
-      "next_retry": "2026-12-18T12:02:43.409724+01:00",
+      "next_retry": "2026-12-19T12:02:45.562868+01:00",
       "status": "history_unavailable_retry"
     },
     "ALDAT.PA": {
-      "attempts": 2,
-      "last_attempt": "2026-12-18T00:02:43.409731+01:00",
+      "attempts": 3,
+      "last_attempt": "2026-12-18T12:02:45.562877+01:00",
       "last_error": "historique_indisponible",
-      "next_retry": "2026-12-18T12:02:43.409731+01:00",
+      "next_retry": "2026-12-19T12:02:45.562877+01:00",
       "status": "history_unavailable_retry"
     },
     "AYB.DE": {
-      "attempts": 2,
-      "last_attempt": "2026-12-18T00:02:43.409736+01:00",
+      "attempts": 3,
+      "last_attempt": "2026-12-18T12:02:45.562884+01:00",
       "last_error": "historique_indisponible",
-      "next_retry": "2026-12-18T12:02:43.409736+01:00",
+      "next_retry": "2026-12-19T12:02:45.562884+01:00",
       "status": "history_unavailable_retry"
     },
     "ET9.DE": {
-      "attempts": 2,
-      "last_attempt": "2026-12-18T00:02:43.409740+01:00",
+      "attempts": 3,
+      "last_attempt": "2026-12-18T12:02:45.562890+01:00",
       "last_error": "historique_indisponible",
-      "next_retry": "2026-12-18T12:02:43.409740+01:00",
+      "next_retry": "2026-12-19T12:02:45.562890+01:00",
       "status": "history_unavailable_retry"
     },
     "RUI.VI": {
-      "attempts": 2,
-      "last_attempt": "2026-12-18T00:02:43.409744+01:00",
+      "attempts": 3,
+      "last_attempt": "2026-12-18T12:02:45.562897+01:00",
       "last_error": "historique_indisponible",
-      "next_retry": "2026-12-18T12:02:43.409744+01:00",
+      "next_retry": "2026-12-19T12:02:45.562897+01:00",
       "status": "history_unavailable_retry"
     },
     "SPIE.VI": {
-      "attempts": 2,
-      "last_attempt": "2026-12-18T00:02:43.409748+01:00",
+      "attempts": 3,
+      "last_attempt": "2026-12-18T12:02:45.562902+01:00",
       "last_error": "historique_indisponible",
-      "next_retry": "2026-12-18T12:02:43.409748+01:00",
+      "next_retry": "2026-12-19T12:02:45.562902+01:00",
       "status": "history_unavailable_retry"
     },
     "1ANT.F": {
