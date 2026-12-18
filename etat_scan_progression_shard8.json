@@ -5276,7 +5276,7 @@
   "universe_generation_id": "20261217T150139-f732d6",
   "universe_discovery_status": "complete",
   "memoire_decouverte": "20261217T150139-f732d6",
-  "mis_a_jour": "2026-12-18T09:44:01.611997+01:00",
+  "mis_a_jour": "2026-12-18T10:18:07.872494+01:00",
   "history_retry": {
     "48CA.DE": {
       "attempts": 2,
@@ -31433,13 +31433,13 @@
     "ZZXG.HM": 2
   },
   "verification_stats": {
-    "dans_file_au_debut": 3264,
-    "verifies_ce_run": 1170,
+    "dans_file_au_debut": 3259,
+    "verifies_ce_run": 0,
     "promus_ce_run": 0,
-    "rejetes_confirmes_ce_run": 5,
+    "rejetes_confirmes_ce_run": 0,
     "restants": 3259,
-    "incomplete_responses": 1165,
+    "incomplete_responses": 0,
     "reessais_differes": 3259,
-    "en_attente_de_delai": 2094
+    "en_attente_de_delai": 3259
   }
 }
