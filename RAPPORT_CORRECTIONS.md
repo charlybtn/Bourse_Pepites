@@ -1,5 +1,11 @@
 > Document historique (13 décembre 2026). Les consignes ci-dessous décrivent l'état de l'époque et peuvent contredire les règles actuelles (ISIN facultatif, découverte unique, retries progressifs) ; les règles en vigueur sont dans AGENTS.md, section 2 bis.
 
+> ⚠️ **[OBSOLÈTE]** La section « Paramètres conservés » ci-dessous contient des
+> valeurs qui ne sont PLUS en vigueur : 500 vérifications/run (aujourd'hui
+> 2 000/shard), pause Yahoo 5 s (aujourd'hui 2 s), lots de 10 historiques
+> (aujourd'hui 25), ISIN obligatoire (aujourd'hui facultatif). Se référer à
+> `AGENTS.md` §2 bis et à `GUIDE_COMPLET_DEPOT.md` §3 pour l'état actuel.
+
 Analyse et corrections — runs du 13 décembre 2026
 Runs examinés
 Run mémoire #38 : https://github.com/charlybtn/Bourse_Pepites/actions/runs/49113492196
@@ -27,15 +33,16 @@ collect_market_data.py : journalisation des titres contrôlés, promus, rejetés
 .github/workflows/tests/test_scanner_static.py : tests de non-régression pour la file autonome, le champ currentPrice et l'absence d'artefact.
 etat_scan_progression.json : restauration de la file de 19 431 titres à vérifier. Le fichier garde les candidats et reprises précédemment mémorisés ; le collecteur élimine les candidats actuellement en mémoire poubelle au chargement.
 Paramètres conservés
+[OBSOLÈTE - voir AGENTS.md §2 bis]
 Prix : 1 à 250 €.
 Valeur quotidienne minimale : 5 000 €.
 Capitalisation minimale : 20 M€.
 Spread maximal : 2 %.
 Régularité minimale du volume : 90 % sur les 60 séances récentes.
-ISIN obligatoire pour la promotion ; ISIN inconnu conservé en vérification.
-Un worker, lots de 10 historiques, intervalle Yahoo de 5 secondes.
-500 vérifications maximum par run mémoire.
-Run mémoire : 170 minutes de collecte, job de 180 minutes.
+ISIN obligatoire pour la promotion ; ISIN inconnu conservé en vérification. [OBSOLÈTE : ISIN facultatif aujourd'hui]
+Un worker, lots de 10 historiques, intervalle Yahoo de 5 secondes. [OBSOLÈTE : 25 tickers et 2s aujourd'hui]
+500 vérifications maximum par run mémoire. [OBSOLÈTE : 2000/shard aujourd'hui]
+Run mémoire : 170 minutes de collecte, job de 180 minutes. [OBSOLÈTE : 185 min aujourd'hui]
 TTL des fondamentaux : 48 heures ; mise à jour incrémentale des historiques après 3 heures.
 Run 2 : analyse hors ligne, limite de 300 minutes.
 Aucun filtre ATR ni critère du funnel final n'a été assoupli.
