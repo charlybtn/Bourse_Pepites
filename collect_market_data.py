@@ -193,4 +193,284 @@ def export_cumulative_cache(output):
 def run_discovery(args, output):
     state = bp.discover_universe(force_reset=args.reset_universe)
     payload = bp.build_universe_payload(state)
-    (output / "universe.json").write_text(json.dumps(payload, ensure
+    (output / "universe.json").write_text(json.dumps(payload, ensure_ascii=False), encoding="utf-8")
+    summary = {k: payload.get(k) for k in ("generation_id", "created_at", "updated_at", "discovery_status", "collection_complete", "reused", "resume_count", "total_bands", "completed_bands", "incomplete_bands", "last_band", "partial_band", "last_offset_confirmed", "pages_received", "diagnostics")}
+    summary.update({"candidates_count": len(payload["candidates"]), "review_count": len(payload["review"]), "trash_rows": len(payload["memory"]["trash"]), "yahoo_requests": bp.STATS.get("yahoo_requests", 0), "yahoo_pauses": bp.STATS.get("yahoo_pauses", 0), "yahoo_wait_seconds": bp.STATS.get("yahoo_wait_seconds", 0), "yahoo_circuit_open": bool(bp.yahoo_circuit_is_open())})
+    (output / "universe_manifest.json").write_text(json.dumps(summary, ensure_ascii=False, indent=2), encoding="utf-8")
+    LOG.info("Univers commun %s : statut=%s, %d titres prioritaires, %d à vérifier (les incomplets sont désormais promus dans candidats)", summary["generation_id"], summary["discovery_status"], summary["candidates_count"], summary["review_count"])
+    return 0 if (payload["candidates"] or payload["review"]) else 1
+
+def main():
+    parser = argparse.ArgumentParser()
+    parser.add_argument("--output-dir", type=Path, default=Path("pipeline_data"))
+    parser.add_argument("--max-runtime", type=int, default=170)
+    parser.add_argument("--reset-universe", action="store_true")
+    parser.add_argument("--shard", type=int, default=0)
+    parser.add_argument("--total-shards", type=int, default=1)
+    parser.add_argument("--discover-only", action="store_true")
+    parser.add_argument("--universe-file", type=Path, default=None)
+    args = parser.parse_args()
+    bp.STATS = {}
+    bp.DRY_RUN = False
+    bp.YAHOO_CIRCUIT_OPEN = bp.yahoo_circuit_is_open()
+    bp.SCREENER_INCOMPLETE = False
+    global YAHOO_CIRCUIT_OPEN, NEWS_FETCH_FAILED
+    YAHOO_CIRCUIT_OPEN = False
+    NEWS_FETCH_FAILED = set()
+    bp.DEADLINE = time.monotonic() + args.max_runtime * 60 - bp.CFG.safety_seconds
+    bp._purge_parquet_cache()
+    output = args.output_dir
+    if args.discover_only:
+        output.mkdir(parents=True, exist_ok=True)
+        return run_discovery(args, output)
+    (output / "histories").mkdir(parents=True, exist_ok=True)
+    (output / "histories_secondary").mkdir(parents=True, exist_ok=True)
+    metadata_path = output / "metadata.json"
+    if args.universe_file is None and args.total_shards > 1:
+        LOG.error("--universe-file est obligatoire en collecte répartie : aucune découverte de secours n'est lancée par les shards")
+        return 2
+    if args.universe_file is not None:
+        try:
+            universe = bp.read_universe_file(args.universe_file)
+        except ValueError as exc:
+            LOG.error("%s : arrêt de la collecte sans découverte de secours", exc)
+            return 2
+        tickers_from_state, cursor, state = bp.load_shard_universe(universe, args.shard, args.total_shards)
+    else:
+        universe = None
+        tickers_from_state, cursor, state = bp.load_scan_universe(force_reset=args.reset_universe)
+    if not tickers_from_state or not state:
+        LOG.error("Aucun ticker disponible pour ce shard ; aucun second run ne sera déclenché")
+        return 1
+    original_primary = list(dict.fromkeys(str(x).upper() for x in state.get("candidats", [])))
+    original_primary = _shard_filter(original_primary, args.shard, args.total_shards)
+    active_trash = bp._active_trash_tickers()
+    primary = [symbol for symbol in original_primary if symbol not in active_trash]
+    cursor = sum(1 for symbol in original_primary[:max(0, int(cursor))] if symbol not in active_trash)
+    state["candidats"] = primary
+    secondary = []
+    secondary_reasons = {}
+    state["candidats_secondaires"] = []
+    state["raisons_secondaires"] = {}
+    _set_universe_membership(primary, secondary, secondary_reasons, trash=active_trash)
+    cursor = max(0, min(int(cursor), len(primary)))
+    # Règle 2026-12-18 : plus de file a_reessayer ni de file a_verifier.
+    # Les échecs de téléchargement sont comptés dans la télémétrie mais ne sont
+    # pas rejoués au prochain cycle.
+    primary_retries = []
+    secondary_cursor = 0
+    secondary_retries = []
+    if cursor < len(primary):
+        phase = "primary"
+        phase_retries = []
+        phase_cursor = cursor
+        phase_universe = primary
+    else:
+        phase = "complete"
+        phase_retries = []
+        phase_cursor = 0
+        phase_universe = []
+    if not phase_universe and phase != "complete":
+        LOG.error("Aucun titre à collecter dans la phase %s", phase)
+        return 1
+    remaining = phase_universe[phase_cursor:]
+    tickers = list(remaining)
+    LOG.info("Phase %s : %d titres à traiter (aucune reprise : file a_reessayer vidée par règle 2026-12-18). Prioritaires=%d", phase, len(tickers), len(primary))
+    batch_size = max(1, min(bp.CFG.batch_size, 50))
+    attempted_total = valid_total = 0
+    volume_quality_rejected = 0
+    failed = []
+    processed_symbols = []
+    primary_processed_this_run = 0
+    errors = {}
+    new_processed_total = 0
+    next_cursor = cursor
+    try:
+        metadata = json.loads(metadata_path.read_text(encoding="utf-8"))
+    except (OSError, json.JSONDecodeError):
+        metadata = {}
+    for offset in range(0, len(tickers), batch_size):
+        if time.monotonic() >= bp.DEADLINE or bp.yahoo_circuit_is_open():
+            failed.extend(tickers[offset:])
+            break
+        batch = tickers[offset:offset + batch_size]
+        histories, missing, attempted = bp.download_histories(batch)
+        processed_symbols.extend(batch)
+        primary_processed_this_run += len(batch)
+        attempted_total += attempted
+        failed.extend(missing)
+        history_items = list(histories.items())
+        volume_trash_updates = {}
+        for history_index, (symbol, history) in enumerate(history_items):
+            if time.monotonic() >= bp.DEADLINE or bp.YAHOO_CIRCUIT_OPEN or YAHOO_CIRCUIT_OPEN:
+                failed.extend(sym for sym, _ in history_items[history_index:])
+                break
+            try:
+                coverage = bp.history_volume_coverage(history, lookback=60)
+                if coverage < bp.CFG.min_active_volume_ratio:
+                    volume_quality_rejected += 1
+                    volume_trash_updates[symbol] = ("regularite_volume_sous_seuil", "")
+                    LOG.info("Historique prioritaire non transmis au scanner %s : volume présent sur %.1f%% des 60 dernières séances", symbol, coverage * 100)
+                    continue
+                valid_total += 1
+                indicators = bp.indicators(history)
+                if not indicators:
+                    continue
+                score, _ = bp.technical_score(indicators)
+                if score < bp.CFG.score_min:
+                    continue
+                fundamentals_failed = False
+                fundamentals_enriched = False
+                try:
+                    fundamentals = bp.get_fundamental_info(symbol)
+                    cached_isin = bp.get_cached_isin(symbol)
+                    if cached_isin:
+                        fundamentals["isin"] = cached_isin
+                        fundamentals["isin_source"] = bp.get_cached_isin_source(symbol)
+                        if not fundamentals.get("longBusinessSummary") or not fundamentals.get("sector"):
+                            profile = extra_sources.fetch_aandelenpagina_profile(cached_isin)
+                            if profile:
+                                summary = profile.get("business_description") or profile.get("description")
+                                sector = profile.get("sector")
+                                industry = profile.get("industry")
+                                if summary and not fundamentals.get("longBusinessSummary"):
+                                    fundamentals["longBusinessSummary"] = str(summary)
+                                if sector and not fundamentals.get("sector"):
+                                    fundamentals["sector"] = str(sector)
+                                if industry and not fundamentals.get("industry"):
+                                    fundamentals["industry"] = str(industry)
+                                fundamentals["external_profile_source"] = "aandelenpagina.nl"
+                                fundamentals["external_profile_attribution"] = "Aandelenpagina.nl"
+                                if profile.get("sources"):
+                                    fundamentals["external_profile_sources"] = profile["sources"]
+                                if profile.get("source_url"):
+                                    fundamentals["external_profile_url"] = profile["source_url"]
+                                fundamentals_enriched = True
+                except Exception as exc:
+                    LOG.exception("Fondamentaux indisponibles pour %s", symbol)
+                    fundamentals = {}
+                    fundamentals_failed = True
+                    if bp.is_yahoo_rate_limit_error(exc):
+                        bp.open_yahoo_circuit(f"fondamentaux {symbol}: {type(exc).__name__}: {exc}")
+                if bp.YAHOO_CIRCUIT_OPEN or YAHOO_CIRCUIT_OPEN:
+                    failed.extend(sym for sym, _ in history_items[history_index:])
+                    break
+                if fundamentals_enriched:
+                    try:
+                        bp._save_fundamental_cache(symbol, fundamentals)
+                    except Exception:
+                        LOG.debug("Enregistrement du profil enrichi impossible pour %s", symbol)
+                company_name = str(fundamentals.get("longName") or fundamentals.get("shortName") or "")
+                news = fetch_news(symbol, company_name)
+                metadata[symbol] = {"fundamentals": fundamentals, "news": news}
+                if fundamentals_failed:
+                    failed.append(symbol)
+                if bp.YAHOO_CIRCUIT_OPEN or YAHOO_CIRCUIT_OPEN:
+                    failed.extend(sym for sym, _ in history_items[history_index + 1:])
+                    break
+            except Exception:
+                errors["serialize_or_enrich"] = errors.get("serialize_or_enrich", 0) + 1
+                failed.append(symbol)
+                LOG.exception("Préparation des données impossible pour %s", symbol)
+        bp._record_trash_many(volume_trash_updates)
+        metadata_path.write_text(json.dumps(metadata, ensure_ascii=False, default=str), encoding="utf-8")
+        new_processed_in_batch = len(batch)
+        new_processed_total += new_processed_in_batch
+        next_cursor = min(len(primary), cursor + new_processed_total)
+        bp.save_scan_progress(state, next_cursor, [])
+        LOG.info("Phase %s : %d/%d titres parcourus | %d historiques reçus | %d échecs non rejoués", phase, len(processed_symbols), len(tickers), valid_total, len(failed))
+        if bp.YAHOO_CIRCUIT_OPEN or YAHOO_CIRCUIT_OPEN:
+            failed.extend(tickers[offset + len(batch):])
+            LOG.error("Coupe-circuit Yahoo activé : arrêt propre, les titres restants ne seront pas rejoués")
+            break
+        if time.monotonic() >= bp.DEADLINE:
+            failed.extend(tickers[offset + len(batch):])
+            LOG.warning("Deadline atteinte après sauvegarde du lot : arrêt propre")
+            break
+    failed = list(dict.fromkeys(failed))
+    primary_complete = next_cursor >= len(primary)
+    primary_histories, secondary_histories, metadata_count, duplicate_isin_excluded = export_cumulative_cache(output)
+    conn = bp.cache_connection()
+    try:
+        primary_cached = conn.execute("SELECT COUNT(*) FROM histories h JOIN universe_membership u ON u.ticker=h.ticker WHERE u.tier='primary'").fetchone()[0]
+        primary_histories_needing_refresh = conn.execute("SELECT COUNT(*) FROM histories h JOIN universe_membership u ON u.ticker=h.ticker WHERE u.tier='primary' AND h.fetched_at < ?", (time.time() - bp.HISTORY_REFRESH_HOURS * 3600,)).fetchone()[0]
+    finally:
+        conn.close()
+    manifest = {
+        "created_at": bp.now().isoformat(),
+        "source_workflow": "Bourse Pepites Memoire",
+        "collection_phase": phase,
+        "tickers_requested": len(primary),
+        "tickers_processed": int(primary_cached),
+        "tickers_processed_this_run": primary_processed_this_run,
+        "universe_total": len(primary),
+        "histories_available": primary_histories,
+        "primary_histories_cached": int(primary_cached),
+        "primary_histories_needing_refresh": int(primary_histories_needing_refresh),
+        "history_archive_retention_days": None,
+        "history_storage": "sqlite_permanent_incremental",
+        "history_initial_period": "2y",
+        "history_refresh_hours": bp.HISTORY_REFRESH_HOURS,
+        "collection_complete": bool(primary_complete),
+        "primary_collection_complete": bool(primary_complete),
+        "secondary_tickers_requested": 0,
+        "secondary_tickers_processed": 0,
+        "secondary_histories_available": secondary_histories,
+        "secondary_collection_complete": True,
+        "pending_or_unavailable": max(0, len(primary) - int(primary_cached)),
+        "metadata_available": metadata_count,
+        "failed_or_pending": len(failed),
+        "failed_primary": len(failed),
+        "failed_secondary": 0,
+        "history_cache_hits": bp.STATS.get("history_cache_hits", 0),
+        "fundamental_cache_hits": bp.STATS.get("fundamental_cache_hits", 0),
+        "news_cache_hits": bp.STATS.get("news_cache_hits", 0),
+        "yahoo_calls_allowed": not bool(bp.YAHOO_CIRCUIT_OPEN or YAHOO_CIRCUIT_OPEN),
+        "yahoo_circuit_open": bool(bp.YAHOO_CIRCUIT_OPEN or YAHOO_CIRCUIT_OPEN),
+        "screener_diagnostics": state.get("screener_diagnostics", bp.SCREENER_DIAGNOSTICS),
+        "screener_incomplete_accepted": int((state.get("screener_diagnostics") or {}).get("incomplete_accepted", 0)),
+        "screener_liquidity_unknown_promoted": int((state.get("screener_diagnostics") or {}).get("liquidity_unknown_promoted", 0)),
+        "screener_spread_unknown_promoted": int((state.get("screener_diagnostics") or {}).get("spread_unknown_promoted", 0)),
+        "screener_review_count": 0,
+        "screener_review_symbols": [],
+        "review_verification": {},
+        "verification_stats": {},
+        "secondary_rejection_reasons": state.get("raisons_secondaires", {}),
+        "duplicate_isin_excluded": duplicate_isin_excluded,
+        "history_volume_coverage_min": bp.CFG.min_active_volume_ratio,
+        "history_volume_lookback_sessions": 60,
+        "volume_quality_rejected_this_run": volume_quality_rejected,
+        "cumulative_cache_export": True,
+        "scanner_uses_secondary": False,
+        "review_queue_disabled": True,
+        "retry_queue_disabled": True,
+        "shard": args.shard,
+        "total_shards": args.total_shards,
+        "universe_generation_id": state.get("universe_generation_id"),
+        "universe_discovery_status": state.get("universe_discovery_status"),
+        "universe_complete": state.get("universe_discovery_status") == "complete",
+        "review_retry_pending": 0,
+        "history_retry_pending": 0,
+        "yahoo_requests": bp.STATS.get("yahoo_requests", 0),
+        "yahoo_pauses": bp.STATS.get("yahoo_pauses", 0),
+        "yahoo_wait_seconds": bp.STATS.get("yahoo_wait_seconds", 0),
+        "errors": errors,
+    }
+    (output / "manifest.json").write_text(json.dumps(manifest, ensure_ascii=False, indent=2), encoding="utf-8")
+    bp.save_scan_progress(state, next_cursor, [])
+    if args.shard == 0:
+        try:
+            from suivi import actualiser_suivi
+            actualiser_suivi(cache_db=bp.CACHE_FILE)
+        except Exception as exc:
+            LOG.warning("Actualisation des positions suivies indisponible (%s)", type(exc).__name__)
+        try:
+            from suivi import enregistrer_collecte
+            enregistrer_collecte(bp.now().isoformat())
+        except Exception as exc:
+            LOG.warning("Enregistrement de la date de collecte indisponible (%s)", type(exc).__name__)
+    LOG.info("Artefact cumulatif : %d historiques prioritaires, %d fiches fondamentales/actualités ; phase=%s ; échecs non rejoués=%d", primary_histories, metadata_count, phase, len(failed))
+    return 0 if primary_histories > 0 else 1
+
+if __name__ == "__main__":
+    raise SystemExit(main())
