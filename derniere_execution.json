@@ -1,19 +1,132 @@
 {
-  "run_at": "2026-12-18T12:04:11.555940+01:00",
-  "heure_paris": "2026-12-18T12:04:11.555959+01:00",
-  "duration_s": 13.62,
-  "n_candidates": 1533,
-  "n_histories": 1533,
-  "historiques_recus": 1533,
+  "run_at": "2026-12-18T21:34:12.703340+01:00",
+  "heure_paris": "2026-12-18T21:34:12.703356+01:00",
+  "duration_s": 6.51,
+  "n_candidates": 363,
+  "n_histories": 363,
+  "historiques_recus": 363,
   "n_scored": 0,
   "n_alerts": 0,
+  "n_incomplete_processed": 0,
   "stats": {
-    "below_technical_score": 880,
-    "below_probability_or_lower_bound": 650,
-    "below_min_net_gain": 3
+    "below_technical_score": 233,
+    "below_probability_or_lower_bound": 129,
+    "below_min_net_gain": 1
   },
   "errors": {},
   "alerts": [],
+  "near_misses": [
+    {
+      "ticker": "TELIA1.HE",
+      "score": 55,
+      "p_win": 0.5972,
+      "p_min": 0.6,
+      "p_low": 0.5857,
+      "net_gain": null,
+      "min_net_gain": 40.0,
+      "proximity": 0.995,
+      "reason": "probability"
+    },
+    {
+      "ticker": "J4V.SG",
+      "score": 55,
+      "p_win": 0.5826,
+      "p_min": 0.6,
+      "p_low": 0.5711,
+      "net_gain": null,
+      "min_net_gain": 40.0,
+      "proximity": 0.971,
+      "reason": "probability"
+    },
+    {
+      "ticker": "NOS.LS",
+      "score": 55,
+      "p_win": 0.5744,
+      "p_min": 0.6,
+      "p_low": 0.5629,
+      "net_gain": null,
+      "min_net_gain": 40.0,
+      "proximity": 0.957,
+      "reason": "probability"
+    },
+    {
+      "ticker": "BCP.LS",
+      "score": 55,
+      "p_win": 0.5726,
+      "p_min": 0.6,
+      "p_low": 0.5611,
+      "net_gain": null,
+      "min_net_gain": 40.0,
+      "proximity": 0.954,
+      "reason": "probability"
+    },
+    {
+      "ticker": "EDP.LS",
+      "score": 55,
+      "p_win": 0.5684,
+      "p_min": 0.6,
+      "p_low": 0.5568,
+      "net_gain": null,
+      "min_net_gain": 40.0,
+      "proximity": 0.947,
+      "reason": "probability"
+    },
+    {
+      "ticker": "1CU.SG",
+      "score": 55,
+      "p_win": 0.5574,
+      "p_min": 0.6,
+      "p_low": 0.5458,
+      "net_gain": null,
+      "min_net_gain": 40.0,
+      "proximity": 0.929,
+      "reason": "probability"
+    },
+    {
+      "ticker": "0ISM.L",
+      "score": 70,
+      "p_win": 0.5448,
+      "p_min": 0.6,
+      "p_low": 0.5332,
+      "net_gain": null,
+      "min_net_gain": 40.0,
+      "proximity": 0.908,
+      "reason": "probability"
+    },
+    {
+      "ticker": "IAG.MC",
+      "score": 55,
+      "p_win": 0.5354,
+      "p_min": 0.6,
+      "p_low": 0.5238,
+      "net_gain": null,
+      "min_net_gain": 40.0,
+      "proximity": 0.892,
+      "reason": "probability"
+    },
+    {
+      "ticker": "PJXC.F",
+      "score": 55,
+      "p_win": 0.5312,
+      "p_min": 0.6,
+      "p_low": 0.5196,
+      "net_gain": null,
+      "min_net_gain": 40.0,
+      "proximity": 0.885,
+      "reason": "probability"
+    },
+    {
+      "ticker": "EGL.LS",
+      "score": 55,
+      "p_win": 0.5258,
+      "p_min": 0.6,
+      "p_low": 0.5142,
+      "net_gain": null,
+      "min_net_gain": 40.0,
+      "proximity": 0.876,
+      "reason": "probability"
+    }
+  ],
   "config": {
     "tax_rate": 0.19,
     "commission_rate": 0.0034999999999999996,
@@ -23,6 +136,8 @@
     "target_pct": 0.0,
     "stop_atr": 2.0,
     "probability_min": 0.0,
-    "lower_bound_min": 0.4
+    "lower_bound_min": 0.4,
+    "min_net_gain_eur": 40.0,
+    "min_win_probability": 0.6
   }
 }
