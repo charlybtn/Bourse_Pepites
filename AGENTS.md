@@ -4,7 +4,7 @@
 
 Pipeline en deux exécutions GitHub Actions + tableau de bord PWA statique :
 
-- `collect_market_data.py` : **Run 1 (collecte)**. S'exécute en 12 shards parallèles (matrix GitHub Actions). Consomme l'univers commun (`--universe-file`, jamais de screener par shard ; en mode `--discover-only`, exécute la découverte unique via `discover_universe`), filtre les tickers par shard (hash MD5), collecte séquentiellement sur Yahoo Finance les historiques (`2y` initial, puis deltas incrémentaux avec `threads=True`), fondamentaux et actualités (avec cache SQLite WAL), met à jour `suivi.json` et exporte `pipeline_data/`. Ne contient plus `verify_review_tickers`.
+- `collect_market_data.py` : **Run 1 (collecte)**. S'exécute en 12 shards parallèles (matrix GitHub Actions). Consomme l'univers commun (`--universe-file`, jamais de screener par shard ; en mode `--discover-only`, exécute la découverte unique via `discover_universe`), filtre les tickers par shard (hash MD5), collecte séquentiellement sur Yahoo Finance les historiques (`2y` initial, puis deltas incrémentaux avec `threads=True`), fondamentaux et actualités (avec cache SQLite WAL), met à jour `suivi.json` et exporte `pipeline_data/`. Ne contient plus `verify_review_tickers`. Exporte le flag `incomplete` par titre dans `metadata.json`.
 - `market_data_sources.py` : **Sources publiques complémentaires** (`resolve_isin`, `fetch_aandelenpagina_profile`, `fetch_gdelt_news`, `_valid_isin`). Appelées uniquement en secours quand Yahoo est incomplet.
 - `merge_shards.py` : **Fusion des shards** (`merge`, `verify`). Additionne les compteurs, conserve la provenance du shard, déduplique par ISIN (fichiers sans ISIN conservés), compare les totaux aux fichiers présents et écrit le manifest final (attendus, reçus, fusionnés, manquants, incomplets, doublons).
 - `persist_history.py` : **Stockage permanent SQLite** (`restore`, `save`). Sauvegarde et restaure `cache_bourse.sqlite3` sur des branches Git dédiées (`history-store-0` à `history-store-11` et `history-store-discovery`). Une branche absente autorise un premier cycle ; une erreur Git ou réseau est fatale ; sélection intégrité, complétude, fraîcheur ; sauvegarde refusée après une restauration non vérifiée ; référence distante déplacée seulement après validation complète. Contrôle `PRAGMA integrity_check` en pré-sauvegarde et en post-restauration, checkpoint WAL avant sauvegarde.
@@ -19,11 +19,13 @@ Pipeline en deux exécutions GitHub Actions + tableau de bord PWA statique :
 
 ## 2. Fonctions, paramètres et seuils verrouillés
 
-- **Univers & préfiltrage** : prix [1 € ; 250 €], valeur quotidienne min 5 000 €, cap min 20 M€, spread max 2 %, régularité volume 90 % sur 60 séances, ISIN facultatif (déduplication par ISIN lorsqu'il est connu).
+- **Univers & préfiltrage** : prix [1 € ; 250 €], valeur quotidienne min 5 000 €, cap min 20 M€, spread max 2 %, régularité volume 90 % sur 60 séances, ISIN facultatif (déduplication ISIN + nom normalisé).
+- **Devise obligatoire EUR** : devise absente (`devise_inconnue`) ou non-EUR (`devise_non_eur`) → trash avec TTL 7 jours. Une devise inconnue n'est jamais acceptée en `incomplete`.
+- **Places principales uniquement (13)** : `PAR, AMS, BRU, LIS, MIL, MCE, LSE, HEL, VIE, ISE, ATH, FRA, GER`. Les secondaires allemandes (`BER, DUS, HAM, MUN, STU`) et MTF (`TAL, AQS, IOB, LIT, RIS`) sont retirées.
 - **Mémoire poubelle** : TTL différencié par raison via `TRASH_TTL_BY_REASON` :
-  - 7 jours : `prix_hors_plage`, `spread_trop_eleve`, `liquidite_sous_seuil` (raisons volatiles, réévaluation rapide)
+  - 7 jours : `prix_hors_plage`, `spread_trop_eleve`, `liquidite_sous_seuil`, `devise_inconnue`, `devise_non_eur`
   - 14 jours : `capitalisation_sous_seuil`
-  - 30 jours : `instrument_non_action_ou_devise_non_eur`, `instrument_non_action`, `devise_non_eur`, `regularite_volume_sous_seuil`, `default`
+  - 30 jours : `instrument_non_action_ou_devise_non_eur`, `instrument_non_action`, `regularite_volume_sous_seuil`, `default`
 - **Mémoire rejets** : `REJECTION_TTL_HOURS = 30 * 24` (30 jours), purgée au début de chaque scan par `_purge_expired_rejections()`. Le fichier `memoire_rejets_24h.json` porte un nom **historique** (le TTL est de 30 jours).
 - **Historique** : `2y` initial, delta incrémental avec recouvrement ~5 séances, rafraîchissement 3h, fenêtre 740 jours.
 - **Cache TTL** : 48h pour fondamentaux et actualités. Cache parquet 3h pour les réponses brutes.
@@ -39,9 +41,10 @@ Pipeline en deux exécutions GitHub Actions + tableau de bord PWA statique :
 
 ## 2 bis. Règles métier de référence (source unique)
 
-- L'ISIN n'est pas obligatoire à l'entrée : un titre sans ISIN est promu ; la déduplication par ISIN ne s'applique que lorsqu'il est connu.
-- **Règle 2026-12-18** : aucune file `a_verifier` ni `a_reessayer`. Les données inconnues (prix, liquidité, capitalisation, type, devise, spread) sont acceptées dans l'univers avec un flag `incomplete=True` et la liste des raisons. Le titre est traité normalement.
-- Seuls les rejets confirmés vont en trash_memory : type explicitement non-EQUITY, devise explicitement non-EUR, prix explicitement hors plage, liquidité explicitement sous seuil, capitalisation explicitement sous seuil, spread explicitement trop élevé, régularité de volume sous seuil.
+- L'ISIN n'est pas obligatoire à l'entrée : un titre sans ISIN est promu ; la déduplication par ISIN s'applique lorsqu'il est connu, complétée par une déduplication par nom normalisé (≥ 4 caractères, sans fusion si les ISIN diffèrent).
+- **Devise obligatoire EUR** : devise absente ou non-EUR → trash (`devise_inconnue` / `devise_non_eur`, TTL 7j).
+- **Règle 2026-12-18** : aucune file `a_verifier` ni `a_reessayer`. Les données inconnues (prix, liquidité, capitalisation, type) sont acceptées dans l'univers avec un flag `incomplete=True` et la liste des raisons. Le titre est traité normalement. Le flag est propagé au run 2 via `metadata.json`.
+- Seuls les rejets confirmés vont en trash_memory : type explicitement non-EQUITY, devise explicitement non-EUR ou absente, prix explicitement hors plage, liquidité explicitement sous seuil, capitalisation explicitement sous seuil, spread explicitement trop élevé, régularité de volume sous seuil.
 - Un titre qui échoue au téléchargement d'historique n'est pas rejoué au prochain cycle : le curseur avance, la télémétrie compte les échecs.
 - Choix A assumé : `MIN_NET_GAIN_EUR = 40.0` et `MIN_WIN_PROBABILITY = 0.60` sont conservés. Le système est un détecteur d'événements rares. Les near_misses sont publiés dans `derniere_execution.json`.
 
@@ -54,6 +57,7 @@ Pipeline en deux exécutions GitHub Actions + tableau de bord PWA statique :
 - Ne jamais ajouter de dépendance dans `requirements.txt` sans demande explicite (sauf `curl_cffi` déjà présent).
 - Ne jamais réintroduire de file `a_verifier` ni `a_reessayer` (règle 2026-12-18).
 - Ne jamais modifier les seuils `MIN_NET_GAIN_EUR` (40.0) et `MIN_WIN_PROBABILITY` (0.60) sans décision explicite du propriétaire.
+- Ne jamais réintroduire les places secondaires allemandes ni les MTF dans `EXCHANGES` sans décision explicite.
 
 ## 4. Conventions techniques
 
