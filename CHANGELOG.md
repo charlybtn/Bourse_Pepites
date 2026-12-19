@@ -1,12 +1,24 @@
 # CHANGELOG — Bourse Pépites
 
+## [2026-12-19] — Exchanges resserrés, devise EUR obligatoire, dédup par nom, incomplete propagé
+
+- **`EXCHANGES` restreint aux 13 places principales** : `PAR, AMS, BRU, LIS, MIL, MCE, LSE, HEL, VIE, ISE, ATH, FRA, GER`. Retrait des secondaires allemandes (`BER, DUS, HAM, MUN, STU`) et des MTF (`TAL, AQS, IOB, LIT, RIS`). Effet attendu : la découverte ne ramène plus des dizaines de milliers de cotations secondaires sans historique exploitable et tient dans le budget de 60 minutes.
+- **Devise EUR obligatoire** : devise absente (`devise_inconnue`) ou non-EUR (`devise_non_eur`) → trash avec TTL 7 jours. Une devise inconnue n'est jamais acceptée en `incomplete`.
+- **Dédup par nom normalisé** : `_normalize_name()` + fusion dans `_dedupe_by_isin` (même signature). Fusion par ISIN quand connu, sinon par nom normalisé (≥ 4 caractères) quand au moins un des deux n'a pas d'ISIN ou que les ISIN sont identiques. Ne fusionne jamais deux ISIN différents avec le même nom. Compteurs `duplicate_isin` et `duplicate_name`.
+- **Propagation `incomplete` dans `metadata.json`** : `export_cumulative_cache(output, incomplete_symbols=...)` ajoute `incomplete` et `incomplete_reasons` par symbole. Le run 2 lit ces flags et incrémente `n_incomplete_processed` correctement.
+- **Diagnostics enrichis** : `duplicate_name`, `rejected_currency_unknown`, `rejected_currency`, `rejected_type`, `unknown_type` dans `SCREENER_DIAGNOSTICS` et dans le manifest shard (`screener_duplicate_name`, `screener_rejected_currency_unknown`, `screener_rejected_currency`, `screener_rejected_type`).
+- **Manifest shard** : ajout de `incomplete_symbols_count`.
+- **`run_discovery`** : ajout de `incomplete_count` dans `universe_manifest.json`.
+- **Tests** : ajout de `test_exchanges_list_restricted_to_primary_markets`, `test_unknown_currency_is_trashed`, `test_non_eur_currency_is_trashed`, `test_dedupe_by_name_when_no_isin`, `test_dedupe_by_isin_still_works`, `test_dedupe_does_not_merge_distinct_isins_with_same_name`, `test_currency_is_mandatory_eur`, `test_offline_scanner_reads_incomplete_flag_from_metadata`.
+- **Documentation** : README, AGENTS, CHANGELOG, NOTES_CORRECTIONS mis à jour.
+
 ## [2026-12-18 soir] — Choix A assumé, pas de file de reprise, near misses, incomplets acceptés
 
-- **Choix A assumé** : `MIN_NET_GAIN_EUR` (40.0) et `MIN_WIN_PROBABILITY` (0.60) sont conservés. Ils sont désormais exposés en variables d'environnement via `Config.min_net_gain_eur` et `Config.min_win_probability`. Le système reste un détecteur d'événements rares ; des runs sans alerte sont normaux.
-- **Télémétrie** : ajout de `near_misses` (10 titres les plus proches du seuil de probabilité ou de gain net) dans `derniere_execution.json`. Un run à 0 alerte devient diagnosticable.
-- **Règle 2026-12-18 — plus de file `a_verifier` ni `a_reessayer`** : les deux files sont vidées en permanence par `save_scan_progress`. Les titres avec données incomplètes (liquidité, capitalisation, prix, type, devise, spread inconnus) sont ACCEPTÉS dans l'univers avec un flag `incomplete=True` et la liste des raisons dans `incomplete_reasons`. Seuls les rejets confirmés vont en `trash_memory`.
+- **Choix A assumé** : `MIN_NET_GAIN_EUR` (40.0) et `MIN_WIN_PROBABILITY` (0.60) sont conservés. Ils sont désormais exposés en variables d'environnement via `Config.min_net_gain_eur` et `Config.min_win_probability`.
+- **Télémétrie** : ajout de `near_misses` (10 titres les plus proches du seuil de probabilité ou de gain net) dans `derniere_execution.json`.
+- **Règle 2026-12-18 — plus de file `a_verifier` ni `a_reessayer`** : les deux files sont vidées en permanence par `save_scan_progress`. Les titres avec données incomplètes sont ACCEPTÉS avec un flag `incomplete=True` et la liste des raisons dans `incomplete_reasons`. Seuls les rejets confirmés vont en `trash_memory`.
 - **`agents_bourse.screener`** : les données inconnues n'envoient plus de titre en review. Elles sont acceptées avec `incomplete_reasons`. Compteur `incomplete_accepted` dans les diagnostics. `screener_bands()` filtré contre `CFG.price_min`/`price_max`.
-- **`agents_bourse.discover_universe`** : nouveau champ `incomplete_symbols` propagé dans l'état et dans `universe.json`. `build_universe_payload` l'expose.
+- **`agents_bourse.discover_universe`** : nouveau champ `incomplete_symbols` propagé dans l'état et dans `universe.json`.
 - **`agents_bourse.load_shard_universe`** : les files `a_verifier` et `a_reessayer` sont toujours vidées. `incomplete_symbols` conservé par shard.
 - **`collect_market_data.py`** : suppression de `verify_review_tickers` et de toute la logique de review/retry. Manifest enrichi (`review_queue_disabled: true`, `retry_queue_disabled: true`, `screener_incomplete_accepted`).
 - **`github_write`** : copie locale systématique au succès API (chaîne `github_write` + `git add` en Run 2 linéaire).
@@ -20,7 +32,7 @@
 - **`screener_bands()` filtré contre `CFG.price_min`/`price_max`**.
 - **`github_write` : copie locale systématique** au succès API.
 - **`merge_shards.py`** : `history_refresh_hours` dynamique + retour `2` si `count_mismatches` sur 12/12.
-- **`collect_market_data.py`** : `_purge_parquet_cache()` appelée une seule fois au démarrage ; `exchange.strip()` dans `verify_review_tickers` (fonction supprimée depuis).
+- **`collect_market_data.py`** : `_purge_parquet_cache()` appelée une seule fois au démarrage.
 - **`memoire_rejets_24h.json`** : commentaire ajouté précisant que le nom est historique (TTL réel 30 j).
 - **Documentation** : `GUIDE_COMPLET_DEPOT.md` réécrit ; bandeau `[OBSOLÈTE]` dans `RAPPORT_CORRECTIONS.md`.
 - **Tests ajoutés** : `test_screener_uses_differentiated_trash_ttl`, `test_volatile_trash_reasons_have_shorter_ttl`, `test_screener_bands_filter_cfg_bounds`, `test_screener_bands_default_unchanged`, `test_github_write_writes_local_copy_on_success`.
@@ -90,3 +102,5 @@
 7. Le funnel final ne doit pas être assoupli.
 8. L'architecture parallèle (12 shards) requiert de conserver `SHARD` dans l'environnement et de ne pas écraser les branches `history-store-*`.
 9. Ne jamais réintroduire de file `a_verifier` ni `a_reessayer` (règle 2026-12-18).
+10. Ne jamais réintroduire les secondaires allemandes ni les MTF dans `EXCHANGES`.
+11. Devise EUR obligatoire : jamais d'`incomplete` pour devise inconnue.
