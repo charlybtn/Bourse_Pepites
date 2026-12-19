@@ -18,13 +18,30 @@ Notes complémentaires (18/12/2026 soir) — choix A + règle 2026-12-18
 Choix A assumé : MIN_NET_GAIN_EUR (40.0) et MIN_WIN_PROBABILITY (0.60) sont conservés. Ils sont désormais exposés en variables d'environnement via Config.min_net_gain_eur et Config.min_win_probability. Des runs sans alerte sont normaux : le système est un détecteur d'événements rares.
 
 Règle 2026-12-18 : aucune file a_verifier ni a_reessayer.
-- Les titres avec données incomplètes (liquidité, capitalisation, prix, type, devise, spread inconnus) sont ACCEPTÉS dans l'univers avec un flag incomplete=True et la liste des raisons dans incomplete_reasons.
-- Le flag incomplete est propagé dans screener → discover_universe → universe.json → load_shard_universe → state["incomplete_symbols"] → run_scan.
+- Les titres avec données incomplètes (liquidité, capitalisation, prix, type inconnus) sont ACCEPTÉS dans l'univers avec un flag incomplete=True et la liste des raisons dans incomplete_reasons.
+- Le flag incomplete est propagé dans screener → discover_universe → universe.json → load_shard_universe → state["incomplete_symbols"] → run_scan → export_cumulative_cache → metadata.json → run 2.
 - save_scan_progress force state["a_reessayer"] = [] et state["a_verifier"] = [] à chaque sauvegarde.
 - verify_review_tickers est supprimée de collect_market_data.py.
 - Les fonctions retry_register, retry_is_due, retry_delay_hours existent pour compatibilité mais ne sont plus utilisées en production.
-- Seuls les rejets confirmés (type non-EQUITY, devise non-EUR, prix hors plage, liquidité sous seuil, capitalisation sous seuil, spread trop élevé, régularité volume insuffisante) vont en trash_memory.
+- Seuls les rejets confirmés (type non-EQUITY, devise absente ou non-EUR, prix hors plage, liquidité sous seuil, capitalisation sous seuil, spread trop élevé, régularité volume insuffisante) vont en trash_memory.
 
 Near misses : ajout de near_misses dans derniere_execution.json (10 titres les plus proches du seuil de probabilité ou de gain net). Permet de diagnostiquer un run à 0 alerte sans relancer manuellement.
 
-Vérification recommandée après déploiement : pytest -q .github/workflows/tests. Les nouveaux tests couvrent le TTL différencié, le filtrage des bandes par CFG, la copie locale de github_write, l'acceptation des données incomplètes, l'absence de file de reprise/vérification.
+---
+Notes complémentaires (19/12/2026) — exchanges resserrés, devise EUR obligatoire, dédup par nom
+
+Contexte : les logs du run du 18/12 ont montré que la découverte ne bouclait que 1/6 tranches en 60 minutes, avec ~34 700 résultats sur les tranches 1-15 €, et que 90 % des historiques téléchargés étaient insuffisants (1 séance). Cause : les cotations secondaires allemandes (.SG, .MU, .HM, .DU, .F) et MTF sont renvoyées en masse par Yahoo pour chaque petite société, sans historique quotidien exploitable.
+
+Corrections appliquées :
+- EXCHANGES restreint aux 13 places principales : PAR, AMS, BRU, LIS, MIL, MCE, LSE, HEL, VIE, ISE, ATH, FRA, GER. Retrait de BER, DUS, HAM, MUN, STU, TAL, AQS, IOB, LIT, RIS.
+- Devise obligatoire EUR : devise absente (devise_inconnue) ou non-EUR (devise_non_eur) → trash avec TTL 7 jours. Une devise inconnue n'est jamais acceptée en incomplete.
+- Dédup par nom normalisé : _normalize_name() + fusion dans _dedupe_by_isin. Fusion par ISIN quand connu, sinon par nom normalisé (≥ 4 caractères) quand au moins un des deux n'a pas d'ISIN ou que les ISIN sont identiques. Ne fusionne jamais deux ISIN différents avec le même nom.
+- Propagation incomplete dans metadata.json : export_cumulative_cache(output, incomplete_symbols=...) ajoute incomplete et incomplete_reasons par symbole. Le run 2 lit ces flags et n_incomplete_processed est correct.
+- Diagnostics enrichis : duplicate_name, rejected_currency_unknown, rejected_currency, rejected_type, unknown_type dans SCREENER_DIAGNOSTICS et dans le manifest shard.
+
+Vérification recommandée après déploiement : pytest -q .github/workflows/tests.
+
+---
+Notes complémentaires (19/12/2026) — prochaine étape
+
+Après ces corrections, la découverte devrait tenir dans le budget de 60 minutes avec 1 seul shard (le job discover-universe). Si ce n'est toujours pas le cas, envisager le sharding par EXCHANGES (et non par prix) : 23 places → 12 groupes de 2 places par shard, chaque titre appartient à une seule place donc zéro doublon. Le sharding par prix est déconseillé (bornes 5,00 € / 15,00 € piégeuses, subdivisions multiples).
